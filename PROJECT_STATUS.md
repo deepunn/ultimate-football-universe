@@ -1,8 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 1 - Development infrastructure (Godot foundation)
+- **Phase:** 1 - Development infrastructure (Godot foundation complete, CI pipeline live)
 - **Date:** 2026-12-22
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
+- **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
 
@@ -12,10 +13,10 @@
 - [x] Godot editor verified NOT runnable under PRoot (real blocker, ADR-004)
 - [x] GDScript execution verified locally (`--headless --script`)
 - [x] Godot project created with first 3D scene (pitch, camera, light, animated ball)
-- [x] Android export preset + GitHub Actions build workflow prepared
-- [ ] Remote CI build verified (needs GitHub repository/credentials)
-- [ ] Godot APK installed and launched on device
-- [ ] Gameplay migration from prototype
+- [x] GitHub repository connected (token auth, push verified)
+- [x] **GitHub Actions pipeline verified: Godot APK built, signed, arm64-verified**
+- [ ] Godot APK installed and launched on device (user action pending)
+- [ ] Gameplay migration from prototype (main menu, new career, dashboard)
 
 ## Honest scope statement
 

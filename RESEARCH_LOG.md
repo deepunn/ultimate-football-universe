@@ -31,6 +31,15 @@ Findings:
 - Conclusion: remote CI for import/export is mandatory (ADR-004).
 - Device GPU: Mali (MT6789 / Helio G99 class), OpenGL ES 3.2, `/dev/mali0` present; Vulkan not confirmed.
 
+## 2026-12-22 - GitHub Actions pipeline
+
+- GitHub repo: deepunn/ultimate-football-universe (public, main branch).
+- Token: fine-grained PAT stored outside repo (chmod 600); after permission fix (Contents/Workflows/Actions read+write) push works.
+- First CI run failed at `android-actions/setup-android@v3` (old sdkmanager, package `tools` removed).
+  Fix: drop the action, use runner's preinstalled SDK at /usr/local/lib/android/sdk via ANDROID_HOME; setup-java@v5.
+- Second run: success. Godot 4.8 imported and exported the project on ubuntu-latest; APK artifact verified locally
+  (arm64-v8a, debug-signed, 27 MB).
+
 ## Pending research topics
 
 - aapt2 arm64 workaround with modern AGP

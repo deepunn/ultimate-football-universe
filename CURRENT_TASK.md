@@ -1,13 +1,17 @@
 # CURRENT TASK
 
-**Task:** Verify the first APK on the device, then start the design system.
+**Task:** User installs the first Godot APK (`~/ufu-godot-debug.apk` in Termux); then start the
+Godot gameplay migration (main menu + new career + dashboard) and the Godot design system.
 
-**Blocked on user:**
-1. Run `termux-setup-storage` in Termux (outside proot) so the APK can be copied to Download,
-   OR enable wireless debugging so adb can install it.
-2. Install and open the APK; confirm "ULTIMATE FOOTBALL UNIVERSE / First light" screen.
+**Commands for the user (Termux, outside proot):**
+```
+termux-open ~/ufu-godot-debug.apk
+```
+If the installer does not open: `termux-setup-storage && cp ~/ufu-godot-debug.apk ~/storage/downloads/`
+then open it from the Files app. Allow "install unknown apps" for Termux when asked.
 
 **Then (agent):**
-- Design system foundations (palette, typography, spacing, components)
-- App navigation shell
-- Core simulation clock + save system
+- Godot UI theme + main menu
+- New career flow (manager name + club selection) ported from prototype
+- Dashboard
+- Save system
