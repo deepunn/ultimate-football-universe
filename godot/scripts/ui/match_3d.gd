@@ -30,11 +30,6 @@ var _rng := RandomNumberGenerator.new()
 var _ball: MeshInstance3D
 var _ball_shadow: MeshInstance3D
 var _ball_pos := Vector3.ZERO
-var _ball_from := Vector3.ZERO
-var _ball_to := Vector3.ZERO
-var _ball_t := 1.0
-var _ball_arc := 0.0
-var _ball_duration := 0.4
 
 var _camera: Camera3D
 var _cam_look := Vector3.ZERO
@@ -48,7 +43,6 @@ var _home_short := Color("0E2B1C")
 var _away_short := Color("3A0B0B")
 var _home_gk_color := Color("F9A825")
 var _away_gk_color := Color("00ACC1")
-var _last_team := ""
 var _celebrate_timer := 0.0
 var _scorer_rig = null
 var _last_event_side := ""
