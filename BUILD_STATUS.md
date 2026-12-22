@@ -1,5 +1,12 @@
 # BUILD STATUS
 
+## 2026-12-22 - v0.5.0 GitHub Release (PUBLISHED, VERIFIED)
+
+- Tag `v0.5.0` -> commit `b746890`; workflow run **51160427313**: `build-apk` success, `release` success
+- Release: https://github.com/deepunn/ultimate-football-universe/releases/tag/v0.5.0
+- Assets: `ufu-v0.5.0-debug-arm64.apk` (28,100,035 bytes, SHA-256 `60be537e22697d75d6d9fa17931db60a7af7b21a2965c3f16e4099848489eab3`), `SHA256SUMS.txt`
+- Post-download verification: checksum OK, aapt badging OK (0.5.0 / code 5 / minSdk 24 / target 36), arm64-v8a libs, real database, 2D match/phone/training scripts included, stable debug cert `CN=UFU Debug`
+
 ## 2026-12-22 - v0.4.0 GitHub Release (PUBLISHED, VERIFIED)
 
 - Tag `v0.4.0` -> commit `a5a0a49`; workflow run **51151336247**: `build-apk` success, `release` success
