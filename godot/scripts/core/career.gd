@@ -1,0 +1,259 @@
+extends RefCounted
+## Career state: manager, club, world, calendar, news, personal finances.
+
+const Rng = preload("res://scripts/core/rng.gd")
+const WorldGenerator = preload("res://scripts/data/world_generator.gd")
+const LeagueSim = preload("res://scripts/sim/league_sim.gd")
+const MatchEngine = preload("res://scripts/sim/match_engine.gd")
+
+const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+var manager_name := ""
+var manager_reputation := 45
+var club_id := ""
+var league_id := ""
+var world = null
+var date_year := 2026
+var date_month := 8
+var date_day := 1
+var news := []
+var personal := {"bank": 50000, "salary": 8000}
+var last_match := {}
+var season_archive := []
+var matches_managed := 0
+var wins := 0
+var draws := 0
+var losses := 0
+
+
+static func create(p_manager_name: String, p_club_id: String, seed_value: int):
+	var c = load("res://scripts/core/career.gd").new()
+	c.manager_name = p_manager_name
+	c.world = WorldGenerator.generate(seed_value)
+	c.club_id = p_club_id
+	c.league_id = c.world.clubs[p_club_id].league_id
+	c.date_year = c.world.season
+	c.date_month = 8
+	c.date_day = 1
+	c._add_news("Welcome to %s, %s. The board expects a competitive season." % [c.current_club().name, c.manager_name])
+	return c
+
+
+static func create_with_world(p_manager_name: String, p_club_id: String, p_world):
+	var c = load("res://scripts/core/career.gd").new()
+	c.manager_name = p_manager_name
+	c.world = p_world
+	c.club_id = p_club_id
+	c.league_id = p_world.clubs[p_club_id].league_id
+	c.date_year = c.world.season
+	c.date_month = 8
+	c.date_day = 1
+	c._add_news("Welcome to %s, %s. The board expects a competitive season." % [c.current_club().name, c.manager_name])
+	return c
+
+
+func current_club():
+	return world.clubs[club_id]
+
+
+func current_league():
+	return world.leagues[league_id]
+
+
+func date_string() -> String:
+	return "%s %d, %d" % [MONTHS[clampi(date_month - 1, 0, 11)], date_day, date_year]
+
+
+func season_label() -> String:
+	return "%d/%d" % [world.season, world.season + 1]
+
+
+func next_fixture() -> Dictionary:
+	var fx: Dictionary = current_league().next_fixture_for(club_id)
+	if fx.is_empty():
+		return {}
+	return {"round": fx["round"], "home": world.clubs[fx["home"]], "away": world.clubs[fx["away"]]}
+
+
+func season_over() -> bool:
+	return current_league().is_season_over()
+
+
+func league_table() -> Array:
+	var league = current_league()
+	var out: Array = []
+	var pos := 1
+	for cid in league.standings():
+		var t: Dictionary = league.table.get(cid, {})
+		var club = world.clubs.get(cid)
+		if club == null:
+			continue
+		var gf := int(t.get("gf", 0))
+		var ga := int(t.get("ga", 0))
+		out.append({
+			"pos": pos, "club_id": cid, "club_name": club.name, "short_name": club.short_name,
+			"played": int(t.get("played", 0)), "won": int(t.get("won", 0)), "drawn": int(t.get("drawn", 0)),
+			"lost": int(t.get("lost", 0)), "gf": gf, "ga": ga, "gd": gf - ga, "pts": int(t.get("pts", 0)),
+			"is_user": cid == club_id,
+		})
+		pos += 1
+	return out
+
+
+func user_position() -> int:
+	return current_league().position_of(club_id)
+
+
+func play_next_match() -> Dictionary:
+	var league = current_league()
+	var fx: Dictionary = league.next_fixture_for(club_id)
+	if fx.is_empty():
+		return {}
+	var home = world.clubs[fx["home"]]
+	var away = world.clubs[fx["away"]]
+	var round_idx: int = league.round_index
+	var rng = Rng.new(world.seed_value * 31 + league.season * 1009 + round_idx * 7919 + 17)
+	var user_res: Dictionary = MatchEngine.simulate(world, home, away, rng)
+	LeagueSim.simulate_round(world, league, rng, user_res)
+	# Simulate the other leagues so the world keeps moving.
+	for lid in world.league_order:
+		if lid == league_id:
+			continue
+		var ol = world.leagues[lid]
+		if ol.is_season_over():
+			continue
+		var orng = Rng.new(world.seed_value * 37 + ol.season * 1013 + ol.round_index * 7919 + hash(lid))
+		LeagueSim.simulate_round(world, ol, orng)
+	last_match = user_res
+	_record_result(user_res)
+	_add_news(_match_report(user_res))
+	_add_news("Round %d complete. %s are %s." % [round_idx + 1, current_club().name, _ordinal(user_position())])
+	personal["bank"] = int(personal.get("bank", 0)) + int(personal.get("salary", 0))
+	_advance_days(7)
+	return user_res
+
+
+func _record_result(res: Dictionary) -> void:
+	var is_home: bool = str(res["home_id"]) == club_id
+	var ours: int = int(res["home_goals"]) if is_home else int(res["away_goals"])
+	var theirs: int = int(res["away_goals"]) if is_home else int(res["home_goals"])
+	var club = current_club()
+	matches_managed += 1
+	if ours > theirs:
+		wins += 1
+		club.board_confidence = mini(100, club.board_confidence + 2)
+		club.fan_confidence = mini(100, club.fan_confidence + 3)
+	elif ours < theirs:
+		losses += 1
+		club.board_confidence = maxi(0, club.board_confidence - 3)
+		club.fan_confidence = maxi(0, club.fan_confidence - 3)
+	else:
+		draws += 1
+		club.board_confidence = maxi(0, club.board_confidence - 1)
+		club.fan_confidence = maxi(0, club.fan_confidence - 1)
+	manager_reputation = clampi(manager_reputation + (2 if ours > theirs else (-1 if ours < theirs else 0)), 1, 100)
+
+
+func _match_report(res: Dictionary) -> String:
+	var is_home: bool = str(res["home_id"]) == club_id
+	var ours: int = int(res["home_goals"]) if is_home else int(res["away_goals"])
+	var theirs: int = int(res["away_goals"]) if is_home else int(res["home_goals"])
+	var outcome := "win" if ours > theirs else ("loss" if ours < theirs else "draw")
+	var report := "Matchday %d: %s %d-%d %s (%s)" % [current_league().round_index, res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
+	var goals: Array = []
+	for ev in res["events"]:
+		if ev["type"] == "goal":
+			var p = world.players.get(ev["player"])
+			if p != null:
+				goals.append("%s %d'" % [p.short_name(), int(ev["minute"])])
+	if not goals.is_empty():
+		report += " Goals: " + ", ".join(goals)
+	return report
+
+
+func _ordinal(n: int) -> String:
+	if n <= 0:
+		return "-"
+	var suffix := "th"
+	if n % 100 < 11 or n % 100 > 13:
+		match n % 10:
+			1: suffix = "st"
+			2: suffix = "nd"
+			3: suffix = "rd"
+	return "%d%s" % [n, suffix]
+
+
+func start_next_season() -> void:
+	var final_table := league_table()
+	var champion := ""
+	var user_pos := 0
+	if not final_table.is_empty():
+		champion = final_table[0]["club_name"]
+		for row in final_table:
+			if row["is_user"]:
+				user_pos = int(row["pos"])
+	season_archive.append({"season": world.season, "champion": champion, "user_position": user_pos})
+	LeagueSim.advance_season(world, Rng.new(world.seed_value + world.season * 104729))
+	date_year = world.season
+	date_month = 8
+	date_day = 1
+	last_match = {}
+	_add_news("Season %s begins. %s finished %s last season." % [season_label(), current_club().name, _ordinal(user_pos)])
+	_add_news("Champion of the previous season: %s." % champion)
+
+
+func _advance_days(n: int) -> void:
+	date_day += n
+	while date_day > _days_in_month(date_month, date_year):
+		date_day -= _days_in_month(date_month, date_year)
+		date_month += 1
+		if date_month > 12:
+			date_month = 1
+			date_year += 1
+
+
+func _days_in_month(month: int, year: int) -> int:
+	if month == 2:
+		var leap: bool = (year % 4 == 0 and year % 100 != 0) or year % 400 == 0
+		return 29 if leap else 28
+	if month in [4, 6, 9, 11]:
+		return 30
+	return 31
+
+
+func _add_news(text: String) -> void:
+	news.push_front({"date": date_string(), "text": text})
+	if news.size() > 60:
+		news.resize(60)
+
+
+func to_dict() -> Dictionary:
+	return {
+		"manager_name": manager_name, "manager_reputation": manager_reputation,
+		"club_id": club_id, "league_id": league_id, "world": world.to_dict(),
+		"date_year": date_year, "date_month": date_month, "date_day": date_day,
+		"news": news.duplicate(true), "personal": personal.duplicate(), "last_match": last_match.duplicate(true),
+		"season_archive": season_archive.duplicate(true), "matches_managed": matches_managed,
+		"wins": wins, "draws": draws, "losses": losses,
+	}
+
+
+static func from_dict(d: Dictionary):
+	var c = load("res://scripts/core/career.gd").new()
+	c.manager_name = str(d.get("manager_name", "Manager"))
+	c.manager_reputation = int(d.get("manager_reputation", 45))
+	c.club_id = str(d.get("club_id", ""))
+	c.league_id = str(d.get("league_id", ""))
+	c.world = load("res://scripts/data/world.gd").from_dict(d.get("world", {}))
+	c.date_year = int(d.get("date_year", 2026))
+	c.date_month = int(d.get("date_month", 8))
+	c.date_day = int(d.get("date_day", 1))
+	c.news = d.get("news", []).duplicate(true)
+	c.personal = d.get("personal", {"bank": 0, "salary": 0}).duplicate()
+	c.last_match = d.get("last_match", {}).duplicate(true)
+	c.season_archive = d.get("season_archive", []).duplicate(true)
+	c.matches_managed = int(d.get("matches_managed", 0))
+	c.wins = int(d.get("wins", 0))
+	c.draws = int(d.get("draws", 0))
+	c.losses = int(d.get("losses", 0))
+	return c

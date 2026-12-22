@@ -1,17 +1,12 @@
 # CURRENT TASK
 
-**Task:** User installs the first Godot APK (`~/ufu-godot-debug.apk` in Termux); then start the
-Godot gameplay migration (main menu + new career + dashboard) and the Godot design system.
+**Task:** v0.2.0 vertical slice is built, tested locally and pushed. CI builds the APK, tests run before export,
+and pushing a `v*` tag publishes a GitHub Release with the APK + SHA256SUMS.
 
-**Commands for the user (Termux, outside proot):**
-```
-termux-open ~/ufu-godot-debug.apk
-```
-If the installer does not open: `termux-setup-storage && cp ~/ufu-godot-debug.apk ~/storage/downloads/`
-then open it from the Files app. Allow "install unknown apps" for Termux when asked.
+**Next (agent):**
+- Watch CI run for this push; verify APK artifact + signature fingerprint (stable debug keystore).
+- Tactics screen, then transfer market v1.
+- Tag `v0.2.0` when the release assets are verified.
 
-**Then (agent):**
-- Godot UI theme + main menu
-- New career flow (manager name + club selection) ported from prototype
-- Dashboard
-- Save system
+**Next (user):**
+- Download the APK from GitHub Releases and install it on the tablet; report whether it launches and renders.

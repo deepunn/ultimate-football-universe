@@ -1,0 +1,42 @@
+extends SceneTree
+
+var _app
+
+func _init() -> void:
+	call_deferred("_run")
+
+func _frames(n: int = 4) -> void:
+	for i in range(n):
+		await process_frame
+
+func _shot(name: String) -> void:
+	await _frames(6)
+	var img: Image = get_root().get_texture().get_image()
+	var path := "/tmp/shots/%s.png" % name
+	img.save_png(path)
+	print("SHOT ", path, " ", img.get_width(), "x", img.get_height())
+
+func _run() -> void:
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	_app = scene.instantiate()
+	root.add_child(_app)
+	await _shot("01_menu")
+	_app.show_new_career()
+	await _frames(4)
+	_app.current_screen._name_edit.text = "Alex Morgan"
+	_app.current_screen._on_club_selected(_app.current_screen._clubs[0].id)
+	await _shot("02_new_career")
+	_app.start_new_career("Alex Morgan", _app.current_screen._selected_club_id)
+	await _shot("03_dashboard")
+	_app.current_screen._show_tab("squad")
+	await _shot("04_squad")
+	_app.current_screen._show_player(_app.career.current_club().player_ids[0])
+	await _shot("05_player")
+	_app.current_screen._show_tab("table")
+	await _shot("06_table")
+	_app.play_next_match()
+	await _frames(30)
+	await _shot("07_match_live")
+	_app.current_screen._on_skip()
+	await _shot("08_match_end")
+	quit()

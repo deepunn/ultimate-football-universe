@@ -3,12 +3,13 @@ name: Android Build
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -20,12 +21,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Check Android SDK (preinstalled on runner)
-        run: |
-          ls "$ANDROID_HOME" || true
-          ls "$ANDROID_HOME/build-tools" || true
-          find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner 2>/dev/null || true
-
       - name: Download Godot 4.8
         run: |
           mkdir -p "$HOME/godot"
@@ -34,6 +29,14 @@ jobs:
           sudo ln -sf "$HOME/godot/Godot_v4.8-stable_linux.x86_64" /usr/local/bin/godot
           godot --version
 
+      - name: Run core tests (headless)
+        working-directory: godot
+        run: godot --headless --path . --script res://tests/run_tests.gd
+
+      - name: Run UI smoke test (headless)
+        working-directory: godot
+        run: godot --headless --path . --script res://tests/test_ui.gd
+
       - name: Download export templates
         run: |
           mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
@@ -41,13 +44,11 @@ jobs:
           unzip -q /tmp/templates.tpz -d /tmp/templates
           mv /tmp/templates/templates/* "$HOME/.local/share/godot/export_templates/4.8.stable/"
 
-      - name: Create debug keystore
+      - name: Decode stable debug keystore
         run: |
           mkdir -p "$HOME/.android"
-          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -keypass android -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          base64 -d ci/debug.keystore.b64 > "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android | head -n 5
 
       - name: Configure signing path
         working-directory: godot
@@ -68,8 +69,49 @@ jobs:
         run: |
           ls -lh build/ufu-debug.apk
           "$ANDROID_HOME"/build-tools/*/aapt dump badging build/ufu-debug.apk | head -n 3
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs build/ufu-debug.apk | head -n 4
+          sha256sum build/ufu-debug.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: ufu-debug-apk
           path: godot/build/ufu-debug.apk
+
+  release:
+    needs: build-apk
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ufu-debug-apk
+          path: dist
+
+      - name: Prepare release assets
+        run: |
+          cd dist
+          mv ufu-debug.apk "ufu-${GITHUB_REF_NAME}-debug-arm64.apk"
+          sha256sum *.apk > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Ultimate Football Universe ${{ github.ref_name }}"
+          generate_release_notes: true
+          body: |
+            ## Ultimate Football Universe - Android debug build (${{ github.ref_name }})
+
+            Godot 4.8 (GL Compatibility) · arm64-v8a · debug-signed · minSdk 24 · targetSdk 36
+
+            **Install:** download the APK below, allow "install unknown apps" for your file manager/browser, and open it.
+
+            **What is in this build:** fictional football world (6 countries, 12 leagues, 192 clubs, 4,608 players), new career flow, dashboard, squad and player profiles, league table, deterministic match engine with 3D match presentation, JSON save slots with checksum + backup, season rollover. See `FEATURE_COMPLETION_MATRIX.md` in the repository for the honest, verified status of every system.
+
+            Debug-signed (stable debug keystore): not for store distribution.
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt

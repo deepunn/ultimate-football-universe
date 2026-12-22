@@ -1,0 +1,101 @@
+extends RefCounted
+## Club model: identity, squad, tactics, finances and board/fan confidence.
+
+const FORMATIONS := ["4-3-3", "4-4-2", "4-2-3-1", "3-5-2"]
+const FORMATION_SLOTS := {
+	"4-3-3": ["GK", "DL", "DC", "DC", "DR", "DM", "MC", "MC", "AML", "AMR", "ST"],
+	"4-4-2": ["GK", "DL", "DC", "DC", "DR", "ML", "MC", "MC", "MR", "ST", "ST"],
+	"4-2-3-1": ["GK", "DL", "DC", "DC", "DR", "DM", "DM", "AML", "AMC", "AMR", "ST"],
+	"3-5-2": ["GK", "DC", "DC", "DC", "DL", "DM", "MC", "MC", "DR", "ST", "ST"],
+}
+
+var id := ""
+var name := ""
+var short_name := ""
+var city := ""
+var country := ""
+var league_id := ""
+var reputation := 50
+var budget := 1000000
+var wage_budget := 200000
+var stadium_name := ""
+var stadium_capacity := 15000
+var board_confidence := 65
+var fan_confidence := 65
+var primary_color := "1B5E3B"
+var secondary_color := "D4AF37"
+var formation := "4-3-3"
+var tactics := {"mentality": 2, "pressing": 2, "tempo": 2, "width": 2, "passing_risk": 2}
+var player_ids := []
+
+
+func slot_list() -> Array:
+	return FORMATION_SLOTS.get(formation, FORMATION_SLOTS["4-3-3"])
+
+
+func best_xi(players: Dictionary) -> Array:
+	## Pick the strongest available XI for the current formation.
+	var slots := slot_list()
+	var available: Array = []
+	for pid in player_ids:
+		if players.has(pid):
+			var p = players[pid]
+			if p.injury_days <= 0:
+				available.append(p)
+	var used := {}
+	var xi: Array = []
+	for slot in slots:
+		var best = null
+		var best_score := -1.0
+		for p in available:
+			if used.has(p.id):
+				continue
+			var score: float = float(p.overall) * p.fit_for(slot)
+			if score > best_score:
+				best_score = score
+				best = p
+		if best != null:
+			used[best.id] = true
+			xi.append(best.id)
+	# Fallback if squad is short: fill remaining slots with unused players.
+	if xi.size() < slots.size():
+		for p in available:
+			if xi.size() >= slots.size():
+				break
+			if not used.has(p.id):
+				used[p.id] = true
+				xi.append(p.id)
+	return xi
+
+
+func to_dict() -> Dictionary:
+	return {
+		"id": id, "name": name, "short_name": short_name, "city": city, "country": country,
+		"league_id": league_id, "reputation": reputation, "budget": budget, "wage_budget": wage_budget,
+		"stadium_name": stadium_name, "stadium_capacity": stadium_capacity, "board_confidence": board_confidence,
+		"fan_confidence": fan_confidence, "primary_color": primary_color, "secondary_color": secondary_color,
+		"formation": formation, "tactics": tactics.duplicate(), "player_ids": player_ids.duplicate(),
+	}
+
+
+static func from_dict(d: Dictionary):
+	var c = load("res://scripts/data/club.gd").new()
+	c.id = str(d.get("id", ""))
+	c.name = str(d.get("name", ""))
+	c.short_name = str(d.get("short_name", ""))
+	c.city = str(d.get("city", ""))
+	c.country = str(d.get("country", ""))
+	c.league_id = str(d.get("league_id", ""))
+	c.reputation = int(d.get("reputation", 50))
+	c.budget = int(d.get("budget", 1000000))
+	c.wage_budget = int(d.get("wage_budget", 200000))
+	c.stadium_name = str(d.get("stadium_name", ""))
+	c.stadium_capacity = int(d.get("stadium_capacity", 15000))
+	c.board_confidence = int(d.get("board_confidence", 65))
+	c.fan_confidence = int(d.get("fan_confidence", 65))
+	c.primary_color = str(d.get("primary_color", "1B5E3B"))
+	c.secondary_color = str(d.get("secondary_color", "D4AF37"))
+	c.formation = str(d.get("formation", "4-3-3"))
+	c.tactics = d.get("tactics", {"mentality": 2, "pressing": 2, "tempo": 2, "width": 2, "passing_risk": 2}).duplicate()
+	c.player_ids = d.get("player_ids", []).duplicate()
+	return c

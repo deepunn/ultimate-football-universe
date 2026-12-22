@@ -4,27 +4,28 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 
 | Feature | Level | Notes |
 |---|---|---|
-| Project infrastructure / git | 2 | Docs + repo; toolchain pending |
-| Godot project foundation | 3 | 4.8 runs locally; first 3D scene loads (smoke tested); editor blocked by PRoot (remote CI) |
-| Remote CI APK pipeline | 4 | GitHub Actions: Godot 4.8 import + export verified; arm64 debug APK artifact; device launch pending |
-| Android app shell | 2 | First APK built and signed; on-device launch pending |
-| Build pipeline (on-device APK) | 4 | Gradle+SDK+qemu aapt2 working; verified by successful build |
-| Design system | 2 | Dark-first UFU theme; components growing |
-| App navigation shell | 2 | Adaptive: rail on tablet, bottom bar on phone; 3 destinations |
-| New career flow | 2 | Manager name + club selection -> dashboard; in-memory only |
-| Save system | 0 | - |
-| World database | 0 | - |
-| Player simulation | 0 | - |
-| Club management | 0 | - |
-| Tactics | 0 | - |
-| Match engine (simulation) | 0 | - |
-| Match visualization 2D | 0 | - |
-| Match visualization 3D | 0 | Long-term |
-| Career / manager life | 0 | - |
-| Media & social | 0 | - |
-| Transfers & scouting | 0 | - |
-| Youth development | 0 | - |
-| Economy | 0 | - |
-| In-game phone | 0 | - |
-| Database editor / mods | 0 | - |
-| Audio | 0 | - |
+| Project infrastructure / git | 4 | Docs, repo, checkpointed commits, token auth |
+| Godot project foundation | 4 | 4.8 runs locally; local headless + xvfb OpenGL3 rendering verified; editor blocked by PRoot (remote CI) |
+| Remote CI APK pipeline | 4 | GitHub Actions: core+UI tests, import, export, aapt/apksigner verification, artifact; stable debug keystore |
+| GitHub Release pipeline | 3 | Tag `v*` job publishes APK + SHA256SUMS via softprops/action-gh-release (pending first run) |
+| Android app shell | 3 | APK built, signed, arm64 verified; on-device launch still pending user action |
+| Design system | 4 | Dark/gold UFU theme, reusable components, verified in screenshots |
+| App navigation shell | 4 | Menu -> new career -> career shell (dashboard/squad/player/table) -> match -> back |
+| New career flow | 4 | Manager name, country, league, club picker with club profile; deterministic seed; tested |
+| Save system | 4 | 8 JSON slots, SHA-256 checksum, backup fallback, metadata, autosave after match; corruption test passes |
+| World database | 3 | 6 countries, 12 leagues, 192 clubs, 4,608 players, fictional clubs/players, deterministic; full prompt scale (158 countries) not yet |
+| Player simulation | 3 | 30 attributes, positional weights/roles, overall/potential, value/wage/contracts, growth/decline, fitness/morale/form |
+| Club management | 2 | Formation, tactics dict, budgets, board/fan confidence; no UI for tactics/budget yet |
+| Tactics | 2 | Formation + 5 tactical sliders affect match engine; no tactics UI yet |
+| Match engine (simulation) | 4 | Deterministic, ratings/xG/chances/goals/scorers/assists/cards/stats, avg 2.38 goals/match over 60 sims; tested |
+| League simulation | 4 | Double round-robin (30 rounds), standings, all 12 leagues advance, season rollover with aging/development; tested |
+| Match visualization 2D | 0 | Not started |
+| Match visualization 3D | 3 | Stylized pitch, goals, 22 capsule players, ball, event timeline, scoreboard, skip, stats; real 3D animation is basic (players drift toward ball) |
+| Career / manager life | 2 | Calendar, news feed, manager record/reputation, personal bank; no interactions yet |
+| Media & social | 0 | Not started (only generated club news text) |
+| Transfers & scouting | 0 | Not started |
+| Youth development | 0 | Not started (only player growth) |
+| Economy | 1 | Transfer/wage budgets, wages, personal salary modelled in data; no transfer market UI |
+| In-game phone | 0 | Not started |
+| Database editor / mods | 0 | Not started |
+| Audio | 0 | Not started |
