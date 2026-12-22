@@ -12,7 +12,11 @@
 - [x] aapt2 arm64 workaround (qemu-x86_64)
 - [x] **First signed debug APK built and verified** (`app-debug.apk`, 8.3 MB)
 - [ ] APK installed and launched on device (blocked on user action)
-- [ ] Design system foundations
+- [x] Design system foundations (dark-first theme)
+- [x] Adaptive navigation shell (rail/bottom bar)
+- [x] New career flow (name + club -> dashboard, in-memory)
+- [ ] Persistent save system (Room/SQLite)
+- [ ] World database
 
 ## Honest scope statement
 

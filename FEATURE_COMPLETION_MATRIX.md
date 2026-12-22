@@ -7,7 +7,9 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Project infrastructure / git | 2 | Docs + repo; toolchain pending |
 | Android app shell | 2 | First APK built and signed; on-device launch pending |
 | Build pipeline (on-device APK) | 4 | Gradle+SDK+qemu aapt2 working; verified by successful build |
-| Design system | 0 | - |
+| Design system | 2 | Dark-first UFU theme; components growing |
+| App navigation shell | 2 | Adaptive: rail on tablet, bottom bar on phone; 3 destinations |
+| New career flow | 2 | Manager name + club selection -> dashboard; in-memory only |
 | Save system | 0 | - |
 | World database | 0 | - |
 | Player simulation | 0 | - |
