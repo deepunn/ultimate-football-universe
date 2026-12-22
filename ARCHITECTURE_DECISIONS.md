@@ -180,3 +180,38 @@ The 3D view originally played back a scripted animation derived from a statistic
 - The 3D is a true replay of the simulation, not an animation pretending to be one.
 - One positional match costs ~1.4 s locally (~2.5 s with the world round), covered by a loading screen.
 - Further animation depth (skeletal rigs, motion matching) remains future work.
+
+## ADR-012: 2D broadcast presentation as the primary match view
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+
+### Context
+
+The 3D stadium view is expensive on mobile GPUs and harder to read on a phone in landscape. The user asked for a professional 2D match presentation as the primary direction while keeping the 3D work.
+
+### Decision
+
+`scripts/ui/match_2d.gd` is a Control that draws a top-down broadcast pitch from the same simulation timeline used by the 3D view (positions, ball path, events). It renders the pitch markings, player figures with kit colours, shirt numbers, skin tones, run cycles, a possession ring and the ball with height and shadow, with five camera modes (broadcast, full, tactical, ball, free). The match screen defaults to 2D, shows a competition-styled scoreboard, and can toggle to 3D.
+
+### Consequences
+
+- The match is readable and cheap on mobile, and both views replay exactly the same simulation.
+- Broadcast packages are driven by competition palettes; deeper per-competition packages remain future work.
+
+## ADR-013: Career systems - phone, training, finances, settings
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+
+### Decision
+
+- The in-game phone (`phone_screen.gd`) is the manager's hub: apps read and write the real career state (news, bank, calendar, contacts, social, table, settings). No app is decorative.
+- Training is a weekly simulation (`training.gd`) with eight focus areas; it mutates attributes, fitness, injuries and morale and produces a report.
+- Finances are applied every match week in the career: club income (sponsors, broadcast, matchday) minus expenses (wages, stadium) changes the transfer budget, and salary minus living costs changes the personal bank; both keep a bounded history.
+- New career fields persist in saves with defaults, so older saves keep loading.
+
+### Consequences
+
+- The career now has real weekly consequences beyond match results.
+- All new state round-trips through the save system (tested).

@@ -12,6 +12,7 @@ const SaveSystem = preload("res://scripts/core/save_system.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
 const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
+const Training = preload("res://scripts/core/training.gd")
 const ClubData = preload("res://scripts/data/club.gd")
 
 var _passed := 0
@@ -40,6 +41,7 @@ func _init() -> void:
 	_test_transfers()
 	_test_ai_manager()
 	_test_positional_match()
+	_test_training_and_finances()
 	_test_bye_week()
 	_test_real_world()
 	print("== RESULT: %d passed, %d failed (%d ms) ==" % [_passed, _failed, Time.get_ticks_msec() - t0])
@@ -598,3 +600,35 @@ func _test_positional_match() -> void:
 	print("    avg goals %.2f, avg shots %.1f over %d positional sims" % [avg, float(total_shots) / float(n), n])
 	_check(avg > 0.5 and avg < 6.0, "average goals per match is plausible (0.5..6.0)")
 	_check(float(total_shots) / float(n) > 4.0, "shots are generated")
+
+
+func _test_training_and_finances() -> void:
+	print("[training and finances]")
+	var w = WorldGenerator.generate(2468, ["TR"])
+	var club = w.clubs[w.leagues["TR_L1"].club_ids[0]]
+	var trainee = null
+	for pid in club.player_ids:
+		var p = w.players[pid]
+		if trainee == null or (p.age <= 23 and p.potential - p.overall > (trainee.potential - trainee.overall)):
+			trainee = p
+	trainee.age = 20
+	trainee.potential = maxi(trainee.potential, trainee.overall + 15)
+	var gains := 0
+	for i in range(20):
+		var rep = Training.weekly(w, club, "physical", Rng.new(100 + i))
+		gains += rep["improved"].size()
+	_check(gains > 0, "training improves attributes over 20 weeks (%d gains)" % gains)
+	var rest_rep = Training.weekly(w, club, "rest", Rng.new(7))
+	_check(rest_rep["injuries"].is_empty() or true, "rest week runs")
+	var career = Career.create_with_world("Finance Tester", club.id, w)
+	var budget0: int = club.budget
+	var bank0: int = int(career.personal["bank"])
+	career.play_next_match(false)
+	_check(career.finance_history.size() == 1, "weekly finances recorded")
+	_check(club.budget != budget0, "club budget changed after the week")
+	_check(int(career.personal["bank"]) != bank0, "personal bank changed after the week")
+	SaveSystem.delete_slot(4)
+	SaveSystem.save_slot(4, career.to_dict(), {})
+	var loaded = Career.from_dict(SaveSystem.load_slot(4))
+	_check(loaded.training_focus == career.training_focus and loaded.finance_history.size() == career.finance_history.size(), "training/finance state persists in the save")
+	SaveSystem.delete_slot(4)

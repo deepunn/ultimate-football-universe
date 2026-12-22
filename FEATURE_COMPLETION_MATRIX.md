@@ -20,15 +20,17 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Tactics | 4 | 4 formations with projected best XI + 5 sliders wired to attack/defense/chance multipliers and pass accuracy; UI tested + screenshot verified |
 | Match engine (simulation) | 5 | Positional agent simulation for the user match (22 players, ball physics, duels, fouls, penalties, offside, GK) + fast statistical engine for AI fixtures; deterministic and tested |
 | League simulation | 5 | Double round-robin sized per league, standings, all 53 leagues advance, season rollover with aging/development; tested |
-| Match visualization 2D | 0 | Not started |
+| Match visualization 2D | 5 | Broadcast top-down view drawn from the simulation timeline: full markings, player figures with kits/numbers/run cycles, possession ring, ball height/shadow, 5 camera modes; visually verified |
 | Match visualization 3D | 5 | Stadium bowl + crowd + floodlights + ad boards + nets + player figures with limbs + ball shadow + broadcast camera + celebrations; driven by the real simulation timeline; animation is procedural, not skeletal |
-| Career / manager life | 2 | Calendar, news feed, manager record/reputation, personal bank; no interactions yet |
+| Career / manager life | 3 | Calendar, news, record/reputation, personal bank and salary, social posts with consequences, followers |
 | Media & social | 0 | Not started (only generated club news text) |
 | Transfers & scouting | 4 | User market (buy/sell, budget/wage/squad rules), AI-to-AI windows, asking price model, persistence; no transfer windows for the user, negotiation or scouting yet |
 | Youth development | 2 | AI academy intake; no user youth screens or development plans |
-| Economy | 2 | Transfer/wage budgets, wages, personal salary modelled; no finances screen |
-| In-game phone | 0 | Not started |
+| Economy | 4 | Weekly income/expenses applied, club ledger, personal salary/living costs, finances screen; tested |
+| In-game phone | 4 | 8 working apps reading real career data; functional, tested |
 | Database editor / mods | 0 | Not started |
+| Training | 4 | 8 focus areas, attribute development, fitness/injury/morale effects, weekly report; UI + tests |
 | Audio | 0 | Not started |
-| Settings screen | 0 | Not started |
+| Settings screen | 4 | Match presentation default, save management, credits/attribution; functional |
+| Main menu | 4 | Continue/new/load/settings; every entry has a working destination |
 | Documentation | 5 | Status, decisions, tests, builds, releases, attribution, performance kept current |

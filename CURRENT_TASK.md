@@ -1,9 +1,9 @@
 # CURRENT TASK
 
-**Task:** v0.4.0 - the 3D match is now driven by a real positional match simulation (22 agents, ball physics, duels, fouls, penalties, offside, goalkeepers), with the statistical engine kept for AI fixtures. 121 core + 42 UI tests pass.
+**Task:** v0.5.0 - the 3D match is now driven by a real positional match simulation (22 agents, ball physics, duels, fouls, penalties, offside, goalkeepers), with the statistical engine kept for AI fixtures. 121 core + 42 UI tests pass.
 
 **Next (agent):**
-- Commit v0.4.0, tag it and verify the GitHub Actions release (APK + SHA256SUMS).
+- Commit v0.5.0, tag it and verify the GitHub Actions release (APK + SHA256SUMS).
 - Continue the backlog: skeletal animation, training, finances, media, editor.
 
 **Next (user):**

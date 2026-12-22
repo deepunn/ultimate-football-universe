@@ -40,7 +40,7 @@ func _ready() -> void:
 
 	left.add_child(UI.label("ULTIMATE", 54, UI.TEXT, true))
 	left.add_child(UI.label("FOOTBALL UNIVERSE", 42, UI.GOLD, true))
-	left.add_child(UI.label("FOOTBALL MANAGEMENT  ·  3D MATCH ENGINE  ·  CAREER", 14, UI.MUTED, true))
+	left.add_child(UI.label("FOOTBALL MANAGEMENT  ·  MATCH ENGINE  ·  CAREER", 14, UI.MUTED, true))
 	left.add_child(UI.spacer())
 
 	var menu := UI.vbox(12)
@@ -48,10 +48,19 @@ func _ready() -> void:
 	menu.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(menu)
 
-	var new_btn := UI.button("NEW CAREER", Callable(self, "_on_new_career"), true, 56)
+	var has_save := false
+	for slot in SaveSystem.list_slots(8):
+		if slot["exists"]:
+			has_save = true
+			break
+	if has_save:
+		menu.add_child(UI.button("CONTINUE CAREER", Callable(self, "_on_continue"), true, 56))
+	var new_btn := UI.button("NEW CAREER", Callable(self, "_on_new_career"), not has_save, 56)
 	menu.add_child(new_btn)
 	var load_btn := UI.button("LOAD CAREER", Callable(self, "_on_toggle_load"), false, 56)
 	menu.add_child(load_btn)
+	var settings_btn := UI.button("SETTINGS & CREDITS", Callable(self, "_on_settings"), false, 56)
+	menu.add_child(settings_btn)
 	var quit_btn := UI.button("QUIT", Callable(self, "_on_quit"), false, 56)
 	menu.add_child(quit_btn)
 
@@ -60,7 +69,7 @@ func _ready() -> void:
 	menu.add_child(_load_box)
 
 	left.add_child(UI.spacer())
-	left.add_child(UI.label("v0.4.0  ·  Godot 4.8  ·  Offline single-player", 13, UI.MUTED))
+	left.add_child(UI.label("v0.5.0  ·  Godot 4.8  ·  Offline single-player", 13, UI.MUTED))
 
 	# Right column: feature panel
 	var right := UI.vbox(16)
@@ -72,7 +81,7 @@ func _ready() -> void:
 	var cv := UI.vbox(10)
 	card.add_child(cv)
 	cv.add_child(UI.label("YOUR CLUB. YOUR CAREER.", 22, UI.GOLD, true))
-	cv.add_child(UI.wrapped_label("Take charge of a club in a living football world. Build the squad, set the tactics, manage the board and the fans, and watch your matches unfold in 3D.", 16, UI.TEXT))
+	cv.add_child(UI.wrapped_label("Take charge of a club in a living football world. Build the squad, set the tactics, manage the board and the fans, and watch your matches unfold in 2D and 3D.", 16, UI.TEXT))
 	cv.add_child(UI.divider())
 	if WorldGenerator.real_world_available():
 		var rs: Dictionary = WorldGenerator.real_summary()
@@ -98,6 +107,14 @@ func _thousands(n: int) -> String:
 
 func _on_new_career() -> void:
 	_app.show_new_career()
+
+
+func _on_continue() -> void:
+	_app.load_career(1)
+
+
+func _on_settings() -> void:
+	_app.show_settings()
 
 
 func _on_toggle_load() -> void:

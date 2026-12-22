@@ -8,6 +8,7 @@ const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
+const Training = preload("res://scripts/core/training.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -27,6 +28,12 @@ var matches_managed := 0
 var wins := 0
 var draws := 0
 var losses := 0
+var training_focus := "balanced"
+var last_training: Dictionary = {}
+var finance_history: Array = []
+var personal_history: Array = []
+var followers := 0
+var social_posts: Array = []
 
 
 static func create(p_manager_name: String, p_club_id: String, seed_value: int):
@@ -174,9 +181,43 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 	_record_result(user_res)
 	_add_news(_match_report(user_res))
 	_add_news("Round %d complete. %s are %s." % [round_idx + 1, current_club().name, _ordinal(user_position())])
-	personal["bank"] = int(personal.get("bank", 0)) + int(personal.get("salary", 0))
+	_weekly_training()
+	_weekly_finances()
 	_advance_days(7)
 	return user_res
+
+
+func _weekly_training() -> void:
+	var rng = Rng.new(world.seed_value * 71 + world.season * 1543 + current_league().round_index * 31 + 5)
+	last_training = Training.weekly(world, current_club(), training_focus, rng)
+	if not last_training["improved"].is_empty():
+		_add_news("Training (%s): %d attribute improvements this week." % [Training.label_of(training_focus), last_training["improved"].size()])
+	if not last_training["injuries"].is_empty():
+		_add_news("Training injuries: %d player(s) unavailable." % last_training["injuries"].size())
+
+
+func _weekly_finances() -> void:
+	var club = current_club()
+	var wages := 0
+	for pid in club.player_ids:
+		if world.players.has(pid):
+			wages += int(world.players[pid].wage)
+	var rep: int = int(club.reputation)
+	var sponsor: int = rep * rep * 80
+	var broadcast: int = rep * rep * 60
+	var matchday: int = int(club.stadium_capacity) * 10
+	var expenses: int = wages + int(club.stadium_capacity) * 2
+	var net: int = sponsor + broadcast + matchday - expenses
+	club.budget = maxi(0, int(club.budget) + net)
+	var salary := int(personal.get("salary", 0))
+	var living := int(float(salary) * 0.30)
+	personal["bank"] = int(personal.get("bank", 0)) + salary - living
+	finance_history.push_front({"date": date_string(), "income": sponsor + broadcast + matchday, "expenses": expenses, "net": net, "balance": int(club.budget)})
+	if finance_history.size() > 30:
+		finance_history.resize(30)
+	personal_history.push_front({"date": date_string(), "amount": salary - living, "text": "Salary %d - living %d" % [salary, living]})
+	if personal_history.size() > 30:
+		personal_history.resize(30)
 
 
 func run_preseason(transfer_deals: int = 40) -> void:
@@ -303,6 +344,9 @@ func to_dict() -> Dictionary:
 		"news": news.duplicate(true), "personal": personal.duplicate(), "last_match": lm,
 		"season_archive": season_archive.duplicate(true), "matches_managed": matches_managed,
 		"wins": wins, "draws": draws, "losses": losses,
+		"training_focus": training_focus, "last_training": last_training.duplicate(true),
+		"finance_history": finance_history.duplicate(true), "personal_history": personal_history.duplicate(true),
+		"followers": followers, "social_posts": social_posts.duplicate(true),
 	}
 
 
@@ -324,4 +368,10 @@ static func from_dict(d: Dictionary):
 	c.wins = int(d.get("wins", 0))
 	c.draws = int(d.get("draws", 0))
 	c.losses = int(d.get("losses", 0))
+	c.training_focus = str(d.get("training_focus", "balanced"))
+	c.last_training = d.get("last_training", {}).duplicate(true)
+	c.finance_history = d.get("finance_history", []).duplicate(true)
+	c.personal_history = d.get("personal_history", []).duplicate(true)
+	c.followers = int(d.get("followers", 0))
+	c.social_posts = d.get("social_posts", []).duplicate(true)
 	return c

@@ -87,6 +87,15 @@ func _run() -> void:
 	_check(ms._continue_btn.visible, "continue button visible after match")
 	_check(ms._score_lbl.text == "%d - %d" % [int(app.career.last_match["home_goals"]), int(app.career.last_match["away_goals"])], "scoreboard matches final score")
 	_check(ms._stats_lbl.text.contains("Possession"), "match stats populated")
+	_check(ms._view_mode == "2d", "2D broadcast view is the default")
+	ms._on_camera()
+	_check(ms._match.camera_mode() == "full", "camera mode cycles")
+	ms._on_toggle_view()
+	await _frames(2)
+	_check(ms._view_mode == "3d", "3D view can be toggled on")
+	ms._on_toggle_view()
+	await _frames(2)
+	_check(ms._view_mode == "2d", "back to the 2D view")
 	ms._on_continue()
 	await _frames(3)
 	_check(app.current_screen.get("_content") != null, "returned to career screen after match")
@@ -135,6 +144,33 @@ func _run() -> void:
 	_check(app.career.current_club().player_ids.size() == squad_before, "squad size restored after sale")
 	cs = app.current_screen
 
+	# Training and finances tabs.
+	cs = app.current_screen
+	cs._show_tab("training")
+	await _frames(2)
+	_check(cs._content.get_child_count() >= 3, "training tab renders")
+	cs._on_training_focus("attacking")
+	await _frames(2)
+	_check(app.career.training_focus == "attacking", "training focus applied")
+	cs._show_tab("finances")
+	await _frames(2)
+	_check(cs._content.get_child_count() >= 3, "finances tab renders")
+
+	# Smartphone apps.
+	cs._on_phone()
+	await _frames(2)
+	var ph = app.current_screen
+	_check(ph.get("_body") != null, "phone screen opens")
+	for phone_app in ["messages", "news", "bank", "calendar", "contacts", "social", "table", "settings"]:
+		ph._open_app(phone_app)
+		await _frames(1)
+		_check(ph._body.get_child_count() > 0, "phone app %s renders content" % phone_app)
+	ph._on_post("fans")
+	await _frames(1)
+	_check(app.career.social_posts.size() > 0, "social post created")
+	ph._on_exit()
+	await _frames(2)
+
 	# Save / load roundtrip through the app layer.
 	app.show_menu()
 	await _frames(2)
@@ -143,6 +179,7 @@ func _run() -> void:
 	await _frames(3)
 	_check(loaded and app.career.manager_name == "Test Manager", "career loaded from slot 1")
 	_check(app.career.current_league().round_index == 1, "loaded career keeps round progress")
+	_check(app.career.training_focus == "attacking", "training focus persists in the save")
 
 	# Season end -> next season through the app.
 	app.career.world.leagues[app.career.league_id].round_index = app.career.world.leagues[app.career.league_id].fixtures.size() - 1

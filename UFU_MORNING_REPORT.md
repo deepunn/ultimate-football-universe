@@ -1,0 +1,39 @@
+# UFU MORNING REPORT
+
+## What was actually completed
+
+- A positional, agent-based football match simulation (22 players, ball physics, duels, fouls, cards, penalties, offside, goalkeepers) that produces the score, events, statistics and a position timeline for the user's match.
+- The 3D match view now replays that timeline instead of a scripted animation.
+- A new professional 2D broadcast match view (default) with player figures, shirt numbers, run cycles, possession ring, ball height/shadow, five camera modes, a competition-styled scoreboard and a 2D/3D toggle.
+- An in-game smartphone with eight working apps, weekly training, club and personal finances, a settings/credits screen and an expanded main menu - all persisted in saves.
+
+## What was improved
+
+- Real-world database integration (39 countries, 53 leagues, 920 clubs, 23,753 players) and compact ~1 MB saves.
+- AI managers (tactics, adaptation, AI-to-AI transfers, academy intake).
+- Match presentation, save format, matchday loading screen and bye-week handling.
+
+## What was tested
+
+- Core: 127 checks (RNG, world generation, real world, match engines, positional timeline, league simulation, career, saves, rollover, tactics, transfers, AI manager, training, finances, bye weeks).
+- UI: 60 checks (full flow including training, finances, phone apps, social, 2D/3D match, camera, autosave, load, next season).
+- Visual QA: all screens rendered and inspected via Xvfb screenshots.
+
+## What failed
+
+- Nothing in the committed test suites. The positional engine needed several calibration rounds before producing plausible scorelines, documented in the night log.
+
+## What remains unfinished
+
+- Skeletal animation, set-piece routines, substitutions, user transfer windows/negotiation, scouting, youth screens, media/press conferences, boardroom, database editor, mod manager, audio, accessibility, full 158-country scale.
+
+## Latest commit / build
+
+- v0.5.0 tagged after the docs update; APK built by GitHub Actions (see `BUILD_STATUS.md` / `APK_RELEASE_HISTORY.md`).
+
+## Recommended next steps
+
+1. Install the v0.5.0 APK on the tablet and check the 2D match on the Mali GPU.
+2. Implement skeletal player animation on top of the simulation timeline.
+3. Add set pieces, substitutions and AI in-match management.
+4. Continue with transfer negotiation and scouting.

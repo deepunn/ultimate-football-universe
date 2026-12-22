@@ -59,6 +59,7 @@ func _ready() -> void:
 	money_box.add_child(UI.label("Bank %s" % UI.money(int(_career.personal.get("bank", 0))), 13, UI.MUTED))
 	_toast = UI.label("", 13, UI.GREEN_LIGHT)
 	top.add_child(_toast)
+	top.add_child(UI.small_button("PHONE", Callable(self, "_on_phone")))
 	top.add_child(UI.small_button("SAVE", Callable(self, "_on_save")))
 	top.add_child(UI.small_button("MENU", Callable(self, "_on_menu")))
 
@@ -77,6 +78,8 @@ func _ready() -> void:
 	_add_nav(nav, "squad", "Squad")
 	_add_nav(nav, "tactics", "Tactics")
 	_add_nav(nav, "transfers", "Transfers")
+	_add_nav(nav, "training", "Training")
+	_add_nav(nav, "finances", "Finances")
 	_add_nav(nav, "table", "League Table")
 	nav.add_child(UI.divider())
 	_status_lbl = UI.wrapped_label("", 13, UI.MUTED)
@@ -153,6 +156,10 @@ func _show_tab(key: String) -> void:
 			_build_tactics()
 		"transfers":
 			_build_transfers()
+		"training":
+			_build_training()
+		"finances":
+			_build_finances()
 		"table":
 			_build_table()
 		_:
@@ -175,6 +182,10 @@ func _on_save() -> void:
 
 func _on_menu() -> void:
 	_app.show_menu()
+
+
+func _on_phone() -> void:
+	_app.show_phone()
 
 
 func _ordinal(n: int) -> String:
@@ -831,3 +842,125 @@ func _build_table() -> void:
 				l.custom_minimum_size = Vector2(40, 0)
 				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			grid.add_child(l)
+
+
+# ---------------------------------------------------------------- Training
+
+func _on_training_focus(focus: String) -> void:
+	_career.training_focus = focus
+	_show_tab("training")
+
+
+func _build_training() -> void:
+	const Training = preload("res://scripts/core/training.gd")
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label("TRAINING", 26, UI.GOLD, true))
+	head.add_child(UI.label("Weekly focus. Applied after every match; affects attributes, fitness, injuries and morale.", 14, UI.MUTED))
+
+	var focus_panel := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(focus_panel)
+	var fv := UI.vbox(10)
+	focus_panel.add_child(fv)
+	fv.add_child(UI.label("WEEKLY FOCUS", 12, UI.MUTED, true))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	fv.add_child(grid)
+	for focus in Training.FOCUS_ORDER:
+		var active: bool = focus == _career.training_focus
+		var b := UI.button(Training.label_of(focus), Callable(self, "_on_training_focus").bind(focus), active, 46)
+		b.custom_minimum_size = Vector2(170, 46)
+		grid.add_child(b)
+
+	var rep: Dictionary = _career.last_training
+	var report_panel := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(report_panel)
+	var rv := UI.vbox(8)
+	report_panel.add_child(rv)
+	rv.add_child(UI.label("LAST WEEK REPORT", 12, UI.MUTED, true))
+	if rep.is_empty():
+		rv.add_child(UI.label("No training week has been played yet. Play a match to advance the week.", 14, UI.MUTED))
+		return
+	rv.add_child(UI.label("Focus: %s   ·   %d improvements   ·   %d injuries" % [Training.label_of(str(rep.get("focus", "balanced"))), rep.get("improved", []).size(), rep.get("injuries", []).size()], 15, UI.TEXT, true))
+	var list := UI.vbox(4)
+	rv.add_child(list)
+	for entry in rep.get("improved", []).slice(0, 12):
+		var p = _career.world.players.get(str(entry[0]))
+		if p == null:
+			continue
+		var row := UI.hbox(10)
+		var name_lbl := UI.label(p.full_name(), 14, UI.TEXT, true)
+		name_lbl.custom_minimum_size = Vector2(240, 0)
+		row.add_child(name_lbl)
+		row.add_child(UI.label("%s  %d → %d" % [str(entry[1]).capitalize(), int(entry[2]), int(entry[3])], 14, UI.GREEN_LIGHT))
+		list.add_child(row)
+	for pid in rep.get("injuries", []):
+		var p2 = _career.world.players.get(str(pid))
+		if p2 != null:
+			list.add_child(UI.label("Injury: %s" % p2.full_name(), 14, UI.RED))
+
+
+# ---------------------------------------------------------------- Finances
+
+func _build_finances() -> void:
+	var club = _career.current_club()
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label("FINANCES", 26, UI.GOLD, true))
+	head.add_child(UI.label("Weekly club economy and your personal money.", 14, UI.MUTED))
+
+	var wages := 0
+	for pid in club.player_ids:
+		if _career.world.players.has(pid):
+			wages += int(_career.world.players[pid].wage)
+	var rep: int = int(club.reputation)
+	var income: int = rep * rep * 80 + rep * rep * 60 + int(club.stadium_capacity) * 10
+	var expenses: int = wages + int(club.stadium_capacity) * 2
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	_content.add_child(grid)
+	grid.add_child(_stat_card("TRANSFER BUDGET", UI.money(club.budget), "Board confidence %d%%" % club.board_confidence))
+	grid.add_child(_stat_card("WEEKLY INCOME", UI.money(income), "Sponsors, broadcast, matchday"))
+	grid.add_child(_stat_card("WEEKLY EXPENSES", UI.money(expenses), "Wages %s + stadium" % UI.money(wages)))
+	grid.add_child(_stat_card("WEEKLY NET", UI.money(income - expenses), "Applied after every match"))
+	grid.add_child(_stat_card("PERSONAL BANK", UI.money(int(_career.personal.get("bank", 0))), "Salary %s / week" % UI.money(int(_career.personal.get("salary", 0)))))
+	grid.add_child(_stat_card("WAGE BUDGET", UI.money(club.wage_budget), "Wage bill %s" % UI.money(wages)))
+
+	var panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+	_content.add_child(panel)
+	var v := UI.vbox(6)
+	panel.add_child(v)
+	v.add_child(UI.label("CLUB LEDGER (latest weeks)", 12, UI.MUTED, true))
+	var header := UI.hbox(10)
+	v.add_child(header)
+	for col in ["DATE", "INCOME", "EXPENSES", "NET", "BALANCE"]:
+		var l := UI.label(col, 12, UI.MUTED, true)
+		l.custom_minimum_size = Vector2(150 if col == "DATE" else 130, 0)
+		header.add_child(l)
+	if _career.finance_history.is_empty():
+		v.add_child(UI.label("No ledger entries yet.", 14, UI.MUTED))
+	for entry in _career.finance_history.slice(0, 12):
+		var row := UI.hbox(10)
+		for i in range(5):
+			var text := str(entry["date"]) if i == 0 else UI.money(int([entry["income"], entry["expenses"], entry["net"], entry["balance"]][i - 1]))
+			var color: Color = UI.TEXT
+			if i == 3:
+				color = UI.GREEN_LIGHT if int(entry["net"]) >= 0 else UI.RED
+			var l2 := UI.label(text, 14, color)
+			l2.custom_minimum_size = Vector2(150 if i == 0 else 130, 0)
+			row.add_child(l2)
+		v.add_child(row)
+
+	var pp := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+	_content.add_child(pp)
+	var pv := UI.vbox(6)
+	pp.add_child(pv)
+	pv.add_child(UI.label("PERSONAL ACCOUNT", 12, UI.MUTED, true))
+	if _career.personal_history.is_empty():
+		pv.add_child(UI.label("No transactions yet.", 14, UI.MUTED))
+	for entry in _career.personal_history.slice(0, 10):
+		pv.add_child(UI.label("%s   %s   %s" % [str(entry["date"]), UI.money(int(entry["amount"])), str(entry["text"])], 14, UI.GREEN_LIGHT if int(entry["amount"]) >= 0 else UI.RED))

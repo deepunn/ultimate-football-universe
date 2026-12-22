@@ -9,11 +9,14 @@ const MenuScreen = preload("res://scripts/ui/menu_screen.gd")
 const NewCareerScreen = preload("res://scripts/ui/new_career_screen.gd")
 const CareerScreen = preload("res://scripts/ui/career_screen.gd")
 const MatchScreen = preload("res://scripts/ui/match_screen.gd")
+const PhoneScreen = preload("res://scripts/ui/phone_screen.gd")
+const SettingsScreen = preload("res://scripts/ui/settings_screen.gd")
 
 var career = null
 var world_preview = null
 var preview_seed := 0
 var current_screen: Control = null
+var default_match_view := "2d"
 
 
 func _ready() -> void:
@@ -102,6 +105,16 @@ func save_career(slot: int = 1) -> bool:
 
 func show_career() -> void:
 	_set_screen(CareerScreen.new().build(self))
+
+
+func show_settings() -> void:
+	_set_screen(SettingsScreen.new().build(self))
+
+
+func show_phone() -> void:
+	if career == null:
+		return
+	_set_screen(PhoneScreen.new().build(self))
 
 
 func play_next_match() -> void:

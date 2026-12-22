@@ -22,6 +22,11 @@ Numbers are from `tests/_bench4.gd`-style runs; CI hardware is faster.
 - Positional engine (user match): ~1.4 s per match locally (5,400 ticks, 22 agents, ball physics, recorded timeline ~250 KB in memory). Average ~2.8 goals and ~22 shots per match.
 - One full matchday in the real world: ~2.5 s locally (positional user match + ~450 statistical AI matches + league updates). A loading screen covers it.
 
+## Presentation
+
+- 2D match view: pure 2D drawing of the pitch, 22 player figures and the ball - far cheaper than the 3D scene and designed as the default mobile view.
+- 3D match view remains available and unchanged in cost.
+
 ## Memory / rendering
 
 - 3D match scene: one MultiMesh crowd draw call, ~300 small meshes for stadium details and 22 player figures; no skeletal animation yet.

@@ -1,12 +1,16 @@
 extends Control
-## Match screen: 3D viewport with broadcast-style scoreboard overlay.
+## Match screen: professional 2D broadcast view (default) with an optional 3D
+## view, a competition-styled scoreboard, camera controls and post-match stats.
 
 const UI = preload("res://scripts/ui/ui.gd")
+const Match2D = preload("res://scripts/ui/match_2d.gd")
 const Match3D = preload("res://scripts/ui/match_3d.gd")
 
 var _app
 var _result: Dictionary
-var _match
+var _match                      # active view (Match2D or Match3D)
+var _view_box: Control
+var _view_mode := "2d"
 var _minute_lbl: Label
 var _score_lbl: Label
 var _event_lbl: Label
@@ -15,6 +19,16 @@ var _skip_btn: Button
 var _home_lbl: Label
 var _away_lbl: Label
 var _stats_lbl: Label
+var _cam_btn: Button
+var _toggle_btn: Button
+var _comp_lbl: Label
+var _goal_banner: Label
+var _goal_banner_time := 0.0
+var _last_goal_count := 0
+var _comp_name := ""
+var _home_club
+var _away_club
+var _minute_at_switch := 0.0
 
 
 func build(app, result: Dictionary) -> Control:
@@ -25,58 +39,164 @@ func build(app, result: Dictionary) -> Control:
 
 
 func _ready() -> void:
-	var container := SubViewportContainer.new()
-	container.stretch = true
-	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(container)
-	var sv := SubViewport.new()
-	sv.size = Vector2i(1280, 720)
-	sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	sv.msaa_3d = Viewport.MSAA_DISABLED
-	container.add_child(sv)
-	_match = Match3D.new()
-	sv.add_child(_match)
-	_match.setup(_app.career.world, _result)
-	_match.finished.connect(Callable(self, "_on_finished"))
+	var bg := ColorRect.new()
+	bg.color = UI.BG
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	_view_box = Control.new()
+	_view_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_view_box)
+	_comp_name = _app.career.current_league().name if _app != null and _app.career != null else ""
+	if _app != null:
+		_view_mode = str(_app.default_match_view)
+	_home_club = _app.career.world.clubs.get(_result.get("home_id", "")) if _app != null else null
+	_away_club = _app.career.world.clubs.get(_result.get("away_id", "")) if _app != null else null
+	_make_view(_view_mode)
+	_build_overlay()
 
-	# ---------- Overlay ----------
+
+func _make_view(mode: String) -> void:
+	var old_minute := _minute_at_switch
+	for c in _view_box.get_children():
+		c.queue_free()
+	_view_mode = mode
+	if mode == "3d":
+		var container := SubViewportContainer.new()
+		container.stretch = true
+		container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_view_box.add_child(container)
+		var sv := SubViewport.new()
+		sv.size = Vector2i(1280, 720)
+		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		sv.msaa_3d = Viewport.MSAA_DISABLED
+		container.add_child(sv)
+		_match = Match3D.new()
+		sv.add_child(_match)
+		_match.setup(_app.career.world, _result)
+		_match.finished.connect(Callable(self, "_on_finished"))
+	else:
+		_match = Match2D.new()
+		_match.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_view_box.add_child(_match)
+		_match.setup(_app.career.world, _result)
+		_match.finished.connect(Callable(self, "_on_finished"))
+	if old_minute > 0.0:
+		_match._minute = old_minute
+	if _cam_btn != null:
+		_cam_btn.visible = mode == "2d"
+		_cam_btn.text = "CAM · %s" % _match.camera_mode().to_upper() if mode == "2d" else ""
+	if _toggle_btn != null:
+		_toggle_btn.text = "3D VIEW" if mode == "2d" else "2D VIEW"
+
+
+func _build_overlay() -> void:
+	var palette := _palette(_comp_name)
+	var bg: Color = palette[0]
+	var accent: Color = palette[1]
+
 	var overlay := Control.new()
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(overlay)
 
+	# ---------- broadcast scoreboard ----------
 	var top := MarginContainer.new()
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top.add_theme_constant_override("margin_left", 24)
 	top.add_theme_constant_override("margin_right", 24)
-	top.add_theme_constant_override("margin_top", 16)
+	top.add_theme_constant_override("margin_top", 14)
 	overlay.add_child(top)
-	var top_row := UI.hbox(12)
+	var top_row := UI.hbox(10)
 	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_child(top_row)
-	var score_panel := UI.panel(Color(0.05, 0.07, 0.09, 0.88), 12, 14, UI.OUTLINE)
-	top_row.add_child(score_panel)
-	var sh := UI.hbox(18)
-	score_panel.add_child(sh)
-	_home_lbl = UI.label(str(_result["home_name"]), 22, UI.TEXT, true)
-	_home_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_home_lbl.custom_minimum_size = Vector2(260, 0)
-	sh.add_child(_home_lbl)
-	_score_lbl = UI.label("0 - 0", 30, UI.GOLD, true)
-	_score_lbl.custom_minimum_size = Vector2(110, 0)
-	_score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sh.add_child(_score_lbl)
-	_away_lbl = UI.label(str(_result["away_name"]), 22, UI.TEXT, true)
-	_away_lbl.custom_minimum_size = Vector2(260, 0)
-	sh.add_child(_away_lbl)
-	var clock_panel := UI.panel(Color(0.05, 0.07, 0.09, 0.88), 12, 12, UI.OUTLINE)
-	top_row.add_child(clock_panel)
-	_minute_lbl = UI.label("0'", 22, UI.TEXT, true)
-	_minute_lbl.custom_minimum_size = Vector2(56, 0)
-	_minute_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clock_panel.add_child(_minute_lbl)
 
-	# Bottom bar: event ticker + skip/continue (grows upward from the bottom edge)
+	var sb := PanelContainer.new()
+	var sb_style := StyleBoxFlat.new()
+	sb_style.bg_color = Color(bg.r, bg.g, bg.b, 0.95)
+	sb_style.set_corner_radius_all(6)
+	sb_style.border_color = accent
+	sb_style.border_width_bottom = 3
+	sb_style.content_margin_left = 14
+	sb_style.content_margin_right = 14
+	sb_style.content_margin_top = 6
+	sb_style.content_margin_bottom = 8
+	sb.add_theme_stylebox_override("panel", sb_style)
+	top_row.add_child(sb)
+	var sbv := UI.vbox(2)
+	sb.add_child(sbv)
+	_comp_lbl = UI.label(_comp_name.to_upper(), 11, accent, true)
+	_comp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sbv.add_child(_comp_lbl)
+	var row := UI.hbox(14)
+	sbv.add_child(row)
+	var home_chip := ColorRect.new()
+	home_chip.color = _club_color(_home_club, UI.GREEN)
+	home_chip.custom_minimum_size = Vector2(6, 30)
+	home_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(home_chip)
+	_home_lbl = UI.label(str(_result.get("home_name", "Home")), 20, Color.WHITE, true)
+	_home_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_home_lbl.custom_minimum_size = Vector2(230, 0)
+	_home_lbl.clip_text = true
+	row.add_child(_home_lbl)
+	_score_lbl = UI.label("0 - 0", 26, Color.WHITE, true)
+	_score_lbl.custom_minimum_size = Vector2(96, 0)
+	_score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(_score_lbl)
+	_away_lbl = UI.label(str(_result.get("away_name", "Away")), 20, Color.WHITE, true)
+	_away_lbl.custom_minimum_size = Vector2(230, 0)
+	_away_lbl.clip_text = true
+	row.add_child(_away_lbl)
+	var away_chip := ColorRect.new()
+	away_chip.color = _club_color(_away_club, UI.RED)
+	away_chip.custom_minimum_size = Vector2(6, 30)
+	away_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(away_chip)
+
+	var clock_panel := PanelContainer.new()
+	var cp_style := StyleBoxFlat.new()
+	cp_style.bg_color = Color(bg.r, bg.g, bg.b, 0.95)
+	cp_style.set_corner_radius_all(6)
+	cp_style.border_color = accent
+	cp_style.border_width_bottom = 3
+	cp_style.content_margin_left = 14
+	cp_style.content_margin_right = 14
+	clock_panel.add_theme_stylebox_override("panel", cp_style)
+	top_row.add_child(clock_panel)
+	var clock_v := UI.vbox(0)
+	clock_panel.add_child(clock_v)
+	_minute_lbl = UI.label("0'", 22, Color.WHITE, true)
+	_minute_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock_v.add_child(_minute_lbl)
+	var live := UI.label("LIVE", 10, accent, true)
+	live.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock_v.add_child(live)
+
+	# ---------- view controls ----------
+	var ctrl := MarginContainer.new()
+	ctrl.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	ctrl.add_theme_constant_override("margin_top", 110)
+	ctrl.add_theme_constant_override("margin_right", 24)
+	overlay.add_child(ctrl)
+	var ctrl_h := UI.hbox(8)
+	ctrl.add_child(ctrl_h)
+	_toggle_btn = UI.small_button("3D VIEW" if _view_mode == "2d" else "2D VIEW", Callable(self, "_on_toggle_view"))
+	ctrl_h.add_child(_toggle_btn)
+	_cam_btn = UI.small_button("CAM · BROADCAST", Callable(self, "_on_camera"))
+	_cam_btn.visible = _view_mode == "2d"
+	ctrl_h.add_child(_cam_btn)
+
+	# ---------- goal banner ----------
+	_goal_banner = UI.label("", 44, accent, true)
+	_goal_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_goal_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_goal_banner.offset_top = 150
+	_goal_banner.offset_left = -400
+	_goal_banner.offset_right = 400
+	_goal_banner.modulate.a = 0.0
+	overlay.add_child(_goal_banner)
+
+	# ---------- bottom bar ----------
 	var bottom := UI.vbox(8)
 	bottom.anchor_left = 0.0
 	bottom.anchor_right = 1.0
@@ -110,12 +230,77 @@ func _ready() -> void:
 	ticker_v.add_child(_stats_lbl)
 
 
-func _process(_delta: float) -> void:
+func _club_color(club, fallback: Color) -> Color:
+	if club == null:
+		return fallback
+	var s: String = str(club.primary_color)
+	return Color(s) if s.is_valid_html_color() else fallback
+
+
+func _palette(comp: String) -> Array:
+	var c := comp.to_lower()
+	if c.contains("süper") or c.contains("super lig"):
+		return [Color("0B1220"), Color("F5821F")]
+	if c.contains("premier"):
+		return [Color("2B0B3F"), Color("00FF85")]
+	if c.contains("la liga"):
+		return [Color("1A0A0A"), Color("E63946")]
+	if c.contains("bundesliga"):
+		return [Color("0B0B0B"), Color("D20515")]
+	if c.contains("serie a"):
+		return [Color("0A1A2F"), Color("19A0FF")]
+	if c.contains("ligue 1"):
+		return [Color("06121F"), Color("CDFF00")]
+	if c.contains("champions"):
+		return [Color("050A2A"), Color("7DB2FF")]
+	if c.contains("championship") or c.contains("league one") or c.contains("league two"):
+		return [Color("0D1B2A"), Color("4FC3F7")]
+	return [Color("12161D"), UI.GOLD]
+
+
+func _score_at(minute: float) -> Vector2i:
+	var h := 0
+	var a := 0
+	for ev in _result.get("events", []):
+		if int(ev.get("minute", 0)) > minute:
+			break
+		if str(ev.get("type", "")) == "goal":
+			if str(ev.get("team", "home")) == "home":
+				h += 1
+			else:
+				a += 1
+	return Vector2i(h, a)
+
+
+func _process(delta: float) -> void:
 	if _match == null:
 		return
+	_minute_at_switch = float(_match._minute)
 	_minute_lbl.text = "%d'" % _match.get_minute()
-	_score_lbl.text = "%d - %d" % [_match._home_goals, _match._away_goals]
+	var sc := _score_at(float(_match._minute))
+	_score_lbl.text = "%d - %d" % [sc.x, sc.y]
 	_event_lbl.text = _match.last_event_text
+	var goals := sc.x + sc.y
+	if goals > _last_goal_count:
+		_last_goal_count = goals
+		_goal_banner_time = 2.6
+		_goal_banner.text = _event_lbl.text
+	if _goal_banner_time > 0.0:
+		_goal_banner_time -= delta
+		_goal_banner.modulate.a = clampf(_goal_banner_time / 0.6, 0.0, 1.0)
+	else:
+		_goal_banner.modulate.a = 0.0
+
+
+func _on_toggle_view() -> void:
+	_make_view("3d" if _view_mode == "2d" else "2d")
+
+
+func _on_camera() -> void:
+	if _view_mode != "2d" or _match == null:
+		return
+	var mode: String = _match.cycle_camera_mode()
+	_cam_btn.text = "CAM · %s" % mode.to_upper()
 
 
 func _on_skip() -> void:
@@ -131,10 +316,10 @@ func _on_finished() -> void:
 		_stats_lbl.visible = true
 		var hs: Dictionary = st["home"]
 		var as_: Dictionary = st["away"]
-		_stats_lbl.text = "Possession %d%% - %d%%   ·   Shots %d - %d   ·   On target %d - %d   ·   xG %.2f - %.2f   ·   Corners %d - %d" % [
+		_stats_lbl.text = "Possession %d%% - %d%%   ·   Shots %d - %d   ·   On target %d - %d   ·   xG %.2f - %.2f   ·   Corners %d - %d   ·   Fouls %d - %d" % [
 			int(hs["possession"]), int(as_["possession"]), int(hs["shots"]), int(as_["shots"]),
 			int(hs["on_target"]), int(as_["on_target"]), float(hs["xg"]), float(as_["xg"]),
-			int(hs["corners"]), int(as_["corners"])]
+			int(hs["corners"]), int(as_["corners"]), int(hs.get("fouls", 0)), int(as_.get("fouls", 0))]
 
 
 func _on_continue() -> void:

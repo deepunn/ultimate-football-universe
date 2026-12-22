@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 4 - Positional match engine driving the 3D presentation (Godot 4.8)
+- **Phase:** 5 - 2D broadcast match presentation, smartphone, training, finances and settings on top of the positional engine
 - **Date:** 2026-12-22
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.4.0 (versionCode 4)
+- **Version:** 0.5.0 (versionCode 5)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -22,10 +22,15 @@
 - [x] AI managers: formation/tactics selection, in-match adaptation, AI-to-AI transfer windows, academy intake, weekly refresh
 - [x] 3D match presentation rebuilt: stadium bowl, crowd, floodlights, ad boards, goal nets, player figures with limbs, ball shadow, broadcast camera, goal celebrations
 - [x] Real world wired into new career, menu, dashboard and save/load flow
+- [x] In-game phone with working apps (messages, news, bank, calendar, contacts, social, table, settings)
+- [x] Weekly training system with focus areas, development, fitness, injuries and reports
+- [x] Club and personal finances with a weekly ledger and history
+- [x] Settings/credits screen and expanded main menu
+- [x] Automated tests: 127 core checks + 60 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves
-- [x] Automated tests: 121 core checks + 42 UI flow checks
+- [x] Professional 2D broadcast match view (default) with player figures, numbers, run cycles, five camera modes; 3D kept as a toggle
 - [ ] Godot APK installed and launched on device (user action pending)
 - [ ] Training, finances, media, editor, audio, in-game phone, expanded world (see FEATURE_COMPLETION_MATRIX.md)
 
