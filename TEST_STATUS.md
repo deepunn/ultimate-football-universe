@@ -4,7 +4,7 @@
 
 | Test | Command | Result |
 |---|---|---|
-| Core tests (107 checks: RNG, world gen, real world, match engine, league sim, career, saves, season rollover, tactics, transfers, AI manager) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 107/107** (~11 s) |
+| Core tests (112 checks: RNG, world gen, real world, match engine, league sim, career, saves, season rollover, tactics, transfers, AI manager, bye weeks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 112/112** (~11 s) |
 | UI smoke test (42 checks: boot, new career, dashboard, squad, player, tactics, transfers, table, 3D match, skip, autosave, load, next season) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 42/42** |
 | Project boot (main scene) | `godot --headless --path godot --quit-after 3` | PASS, no errors |
 | Local rendered visual check | `xvfb-run -a godot --path godot --rendering-driver opengl3 --script res://tests/_shot.gd` | PASS: menu, new career, dashboard, squad, player, table, tactics, transfers, live match, full time |

@@ -45,7 +45,7 @@ Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): skel
 ## Run and test locally (no editor needed)
 
 ```bash
-# Core logic tests (107 checks)
+# Core logic tests (112 checks)
 godot --headless --path godot --script res://tests/run_tests.gd
 
 # UI flow smoke test (42 checks, headless)

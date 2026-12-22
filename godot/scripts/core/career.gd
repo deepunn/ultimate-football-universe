@@ -109,11 +109,32 @@ func user_position() -> int:
 	return current_league().position_of(club_id)
 
 
+func _simulate_world_round(league, user_res: Dictionary = {}) -> void:
+	## Simulates one round of the user's league plus one round of every other
+	## league so the whole world advances together.
+	var rng = Rng.new(world.seed_value * 31 + league.season * 1009 + league.round_index * 7919 + 17)
+	LeagueSim.simulate_round(world, league, rng, user_res)
+	for lid in world.league_order:
+		if lid == league_id:
+			continue
+		var ol = world.leagues[lid]
+		if ol.is_season_over():
+			continue
+		LeagueSim.simulate_round(world, ol, Rng.new(world.seed_value * 37 + ol.season * 1013 + ol.round_index * 7919 + hash(lid)))
+
+
 func play_next_match() -> Dictionary:
 	var league = current_league()
 	var fx: Dictionary = league.next_fixture_for(club_id)
 	if fx.is_empty():
 		return {}
+	# Odd club counts give each club a bye round; advance those rounds without a user match.
+	while league.round_index < int(fx["round"]):
+		_simulate_world_round(league)
+		_advance_days(7)
+		fx = league.next_fixture_for(club_id)
+		if fx.is_empty():
+			return {}
 	var home = world.clubs[fx["home"]]
 	var away = world.clubs[fx["away"]]
 	var round_idx: int = league.round_index

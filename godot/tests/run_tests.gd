@@ -38,6 +38,7 @@ func _init() -> void:
 	_test_tactics()
 	_test_transfers()
 	_test_ai_manager()
+	_test_bye_week()
 	_test_real_world()
 	print("== RESULT: %d passed, %d failed (%d ms) ==" % [_passed, _failed, Time.get_ticks_msec() - t0])
 	quit(1 if _failed > 0 else 0)
@@ -531,3 +532,29 @@ func _test_real_world() -> void:
 	_check(loaded.world.leagues[lid].fixtures.size() == w.leagues[lid].fixtures.size(), "fixtures regenerated identically")
 	_check(loaded.current_club().budget == career.current_club().budget, "club state roundtrips")
 	SaveSystem.delete_slot(5)
+
+
+func _test_bye_week() -> void:
+	print("[bye weeks]")
+	var w = WorldGenerator.generate(2024, ["TR"])
+	var l = w.leagues["TR_L1"]
+	l.club_ids.pop_back()
+	LeagueSim.start_season(w, l, Rng.new(1))
+	var bye_club := ""
+	for cid in l.club_ids:
+		var plays := false
+		for pair in l.fixtures[0]:
+			if pair[0] == cid or pair[1] == cid:
+				plays = true
+		if not plays:
+			bye_club = cid
+			break
+	_check(bye_club != "", "a club has a bye in round 0 of a 15-club league")
+	if bye_club == "":
+		return
+	var career = Career.create_with_world("Bye Tester", bye_club, w)
+	var res = career.play_next_match()
+	_check(not res.is_empty(), "user match is played after the bye round")
+	_check(career.current_league().round_index == 2, "bye round advanced too (round index 2, got %d)" % career.current_league().round_index)
+	_check(int(career.current_league().table[bye_club]["played"]) == 1, "bye club played exactly one match")
+	_check(career.matches_managed == 1, "one match managed")

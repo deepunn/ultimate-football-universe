@@ -22,7 +22,7 @@
 - [x] AI managers: formation/tactics selection, in-match adaptation, AI-to-AI transfer windows, academy intake, weekly refresh
 - [x] 3D match presentation rebuilt: stadium bowl, crowd, floodlights, ad boards, goal nets, player figures with limbs, ball shadow, broadcast camera, goal celebrations
 - [x] Real world wired into new career, menu, dashboard and save/load flow
-- [x] Automated tests: 107 core checks + 42 UI flow checks, all headless (run in CI before export)
+- [x] Automated tests: 112 core checks + 42 UI flow checks, all headless (run in CI before export)
 - [ ] Godot APK installed and launched on device (user action pending)
 - [ ] Training, finances, media, editor, audio, in-game phone, expanded world (see FEATURE_COMPLETION_MATRIX.md)
 
