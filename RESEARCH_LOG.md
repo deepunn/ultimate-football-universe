@@ -47,3 +47,12 @@ Findings:
 - Football data legal sources / fictional world generation
 - Compose performance on mid-range tablets
 - Deterministic match simulation architectures
+
+## 2026-12-22 - Local rendering, saves, tactics and transfers
+
+- **Local rendering works via Xvfb + OpenGL3** (`xvfb-run -a godot --path godot --rendering-driver opengl3 --resolution 1280x800 --script res://tests/_shot.gd`): the runtime renders the full UI and 3D match under PRoot with Mesa llvmpipe; only the editor crashes. Screenshots inspected for menu, new career, dashboard, squad, player, table, tactics, transfers, live match and full time.
+- **Save format:** JSON header line (checksum sha256 of payload) + payload; `FileAccess.get_as_text()` reads the whole file regardless of cursor, so `_read_file` splits on the first newline manually. Verified by corrupting the main file and recovering from `.bak.json`.
+- **GDScript typing gotchas:** `:=` on values returned from untyped parameters fails with "Cannot infer the type"; typed `var x: T = ...` fixes it. `var id := 0` infers `int` and silently rejects strings - player ids are strings (`"P00001"`).
+- **Balance check:** after normalizing tactics multipliers around neutral = 3, 60-match average stayed 2.38 goals/match; league champion over a simulated season had 53 points.
+- **Wage budgets:** initial `wage_budget = 35%` of transfer budget was unrealistic (millions per week); changed to 2% of transfer budget.
+- **World gen + save perf on tablet (PRoot, software):** generation ~0.6 s; save ~0.1 s; core tests 82 checks ~4.7 s; UI tests 42 checks ~? (headless, seconds).

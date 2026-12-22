@@ -21,13 +21,16 @@
 - [x] League simulation: round simulation, standings, season rollover (aging, growth/decline, contracts, new fixtures)
 - [x] Career layer: manager, club, calendar, news feed, board/fan confidence, personal bank, season archive
 - [x] Save system: 8 JSON slots under `user://saves`, SHA-256 checksum, automatic backup + fallback, metadata, corruption detection
-- [x] UI: main menu, new career (country/league/club picker), career shell (dashboard, squad, player profile, league table), match screen
+- [x] UI: main menu, new career (country/league/club picker), career shell (dashboard, squad, player profile, tactics, transfers, league table), match screen
+- [x] Tactics screen: 4 formations + projected XI + 5 instruction sliders wired to match engine multipliers and pass accuracy
+- [x] Transfer market v1: buy/sell players with asking price, budget, wage-budget and squad-size rules; persisted in saves
+- [x] Local rendered visual verification (Xvfb + OpenGL3) of all 10 screens including live 3D match and full-time stats
+- [x] CI run 51119239059 (c83c24e) success: tests ran before export; APK 0.2.0 verified with stable debug keystore (CN=UFU Debug)
 - [x] 3D match presentation: pitch, lines, goals, 22 animated players, ball, event timeline (goals/saves/cards), scoreboard, skip, stats
-- [x] Automated tests: 55 core checks + 30 UI flow checks, all headless (run in CI before export)
-- [x] Local visual verification via `xvfb-run` + OpenGL3 screenshots (menu, new career, dashboard, squad, player, table, live match, full time)
+- [x] Automated tests: 82 core checks + 42 UI flow checks, all headless (run in CI before export)
 - [x] CI: tests -> export -> verify -> artifact; stable debug keystore; tag-triggered GitHub Release job
 - [ ] Godot APK installed and launched on device (user action pending)
-- [ ] Transfers, tactics UI, training, finances, media, editor, audio (see FEATURE_COMPLETION_MATRIX.md)
+- [ ] Training, finances, media, editor, audio, expanded world (see FEATURE_COMPLETION_MATRIX.md)
 
 ## Honest scope statement
 

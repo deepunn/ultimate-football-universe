@@ -25,7 +25,7 @@ var fan_confidence := 65
 var primary_color := "1B5E3B"
 var secondary_color := "D4AF37"
 var formation := "4-3-3"
-var tactics := {"mentality": 2, "pressing": 2, "tempo": 2, "width": 2, "passing_risk": 2}
+var tactics := {"mentality": 3, "pressing": 3, "tempo": 3, "width": 3, "passing_risk": 3}
 var player_ids := []
 
 

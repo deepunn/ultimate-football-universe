@@ -11,7 +11,9 @@
   `ufu-<tag>-debug-arm64.apk`, writes `SHA256SUMS.txt`, publishes GitHub Release via `softprops/action-gh-release@v2`
 - Version: 0.2.0 (versionCode 2), package `com.ufu.universe`, arm64-v8a, minSdk 24, target/compile 36
 - Stable debug keystore: `ci/debug.keystore.b64` (alias `androiddebugkey`, CN=UFU Debug, O=Ultimate Football Universe, C=TR) -> all CI builds share one signing certificate (over-install updates work)
+- Verified run with tests + stable keystore: **51119239059** (commit c83c24e) - success; artifact `ufu-debug-apk` 27,369,018 bytes; downloaded and inspected: versionCode 2, versionName 0.2.0, arm64-v8a libs, certificate `CN=UFU Debug, O=Ultimate Football Universe, C=TR`, SHA-256 `b3a758b7ae27f5724b6f162d43df05efdf3598eba02b19952a5ee72e93f975b6`
 - Previous verified runs: 51114341990 (c18d21c), 51115108658 (8fcc9d1) - both success, 27 MB APK
+- Note: the release tag `v0.2.0` is built after tactics + transfer market were added; its SHA-256 is recorded in APK_RELEASE_HISTORY.md once the release job completes
 
 ## 2026-12-22 - First Godot 4.8 APK via GitHub Actions (VERIFIED)
 

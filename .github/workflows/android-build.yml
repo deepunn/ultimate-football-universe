@@ -109,9 +109,13 @@ jobs:
 
             **Install:** download the APK below, allow "install unknown apps" for your file manager/browser, and open it.
 
-            **What is in this build:** fictional football world (6 countries, 12 leagues, 192 clubs, 4,608 players), new career flow, dashboard, squad and player profiles, league table, deterministic match engine with 3D match presentation, JSON save slots with checksum + backup, season rollover. See `FEATURE_COMPLETION_MATRIX.md` in the repository for the honest, verified status of every system.
+            **What is in this build:** fictional football world (6 countries, 12 leagues, 192 clubs, 4,608 players), new career flow, dashboard, squad and player profiles, tactics screen (formations + 5 instructions), transfer market (buy/sell with budget, wage and squad rules), league table, deterministic match engine with stylized 3D match presentation, JSON save slots with checksum + backup, season rollover. See `FEATURE_COMPLETION_MATRIX.md` in the repository for the honest, verified status of every system - this is a vertical slice, not the full studio-scale scope.
 
-            Debug-signed (stable debug keystore): not for store distribution.
+            **Verified before release:** 82 headless core checks + 42 headless UI flow checks pass in CI; APK checked with aapt + apksigner.
+
+            **Not yet verified:** launch on a physical Android device (the build environment cannot install APKs). If the app fails to start on your device, please open an issue.
+
+            Debug-signed with a stable debug keystore (not for store distribution).
           files: |
             dist/*.apk
             dist/SHA256SUMS.txt

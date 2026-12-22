@@ -221,6 +221,10 @@ func _days_in_month(month: int, year: int) -> int:
 	return 31
 
 
+func add_news(text: String) -> void:
+	_add_news(text)
+
+
 func _add_news(text: String) -> void:
 	news.push_front({"date": date_string(), "text": text})
 	if news.size() > 60:

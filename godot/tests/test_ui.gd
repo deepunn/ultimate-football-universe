@@ -4,6 +4,7 @@ extends SceneTree
 ## Run: godot --headless --path godot --script res://tests/test_ui.gd
 
 const SaveSystem = preload("res://scripts/core/save_system.gd")
+const Transfers = preload("res://scripts/core/transfers.gd")
 
 var _passed := 0
 var _failed := 0
@@ -90,6 +91,49 @@ func _run() -> void:
 	await _frames(3)
 	_check(app.current_screen.get("_content") != null, "returned to career screen after match")
 	_check(SaveSystem.load_slot(1).size() > 0, "autosave written after match")
+
+	# Tactics tab: formation + slider mutation.
+	cs = app.current_screen
+	cs._show_tab("tactics")
+	await _frames(2)
+	_check(cs._content.get_child_count() == 4, "tactics tab renders (head + formation + XI + instructions)")
+	cs._on_formation_selected("4-4-2")
+	await _frames(2)
+	_check(app.career.current_club().formation == "4-4-2", "formation change applied to club")
+	var slider_found := false
+	for node in cs._content.find_children("*", "HSlider", true, false):
+		slider_found = true
+		node.value = 5
+		break
+	await _frames(1)
+	_check(slider_found, "tactics sliders exist")
+	var tac_values: Array = app.career.current_club().tactics.values()
+	_check(tac_values.has(5), "slider change writes into club tactics")
+
+	# Transfers tab: buy then sell through the UI handlers.
+	cs._show_tab("transfers")
+	await _frames(2)
+	_check(cs._content.get_child_count() > 3, "transfer market renders")
+	var squad_before: int = app.career.current_club().player_ids.size()
+	var budget_before: int = app.career.current_club().budget
+	var buy_id := ""
+	for pid in app.career.world.players.keys():
+		var p = app.career.world.players[pid]
+		if p.club_id != app.career.club_id and Transfers.can_buy(app.career.world, app.career.current_club(), p)["ok"] and p.overall >= 60:
+			buy_id = pid
+			break
+	_check(buy_id != "", "an affordable UI transfer target exists")
+	cs._on_buy_player(buy_id)
+	await _frames(2)
+	_check(app.career.current_club().player_ids.has(buy_id), "player signed via transfers tab")
+	_check(app.career.current_club().player_ids.size() == squad_before + 1, "squad grew after UI signing")
+	_check(app.career.current_club().budget < budget_before, "budget decreased after UI signing")
+	_check(cs._transfer_notice.begins_with("Signed"), "transfer notice shown")
+	cs._on_sell_player(buy_id)
+	await _frames(2)
+	_check(not app.career.current_club().player_ids.has(buy_id), "player sold via player profile handler")
+	_check(app.career.current_club().player_ids.size() == squad_before, "squad size restored after sale")
+	cs = app.current_screen
 
 	# Save / load roundtrip through the app layer.
 	app.show_menu()

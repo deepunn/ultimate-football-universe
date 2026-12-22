@@ -9,6 +9,7 @@ const LeagueSim = preload("res://scripts/sim/league_sim.gd")
 const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const Career = preload("res://scripts/core/career.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
+const Transfers = preload("res://scripts/core/transfers.gd")
 
 var _passed := 0
 var _failed := 0
@@ -32,6 +33,8 @@ func _init() -> void:
 	_test_league_sim()
 	_test_career_and_save()
 	_test_season_rollover()
+	_test_tactics()
+	_test_transfers()
 	print("== RESULT: %d passed, %d failed (%d ms) ==" % [_passed, _failed, Time.get_ticks_msec() - t0])
 	quit(1 if _failed > 0 else 0)
 
@@ -276,3 +279,160 @@ func _test_season_rollover() -> void:
 	_check(w.players[w.clubs[club_id].player_ids[0]].age == age_before + 1, "players aged by one year")
 	_check(career.season_archive.size() == 1, "season archived")
 	_check(not career.next_fixture().is_empty(), "new season has fixtures")
+
+
+func _test_tactics() -> void:
+	print("[tactics]")
+	var base := {"mentality": 3, "pressing": 3, "tempo": 3, "width": 3, "passing_risk": 3}
+	var pv: Dictionary = MatchEngine.tactics_preview(base)
+	_check(absf(float(pv["attack"]) - 1.0) < 0.0001 and absf(float(pv["defense"]) - 1.0) < 0.0001 and absf(float(pv["chances"]) - 1.0) < 0.0001, "neutral tactics give 1.00 multipliers")
+	var att := base.duplicate()
+	att["mentality"] = 5
+	var pv_att: Dictionary = MatchEngine.tactics_preview(att)
+	_check(float(pv_att["attack"]) > float(pv["attack"]) and float(pv_att["defense"]) < float(pv["defense"]), "attacking mentality raises attack and lowers defense")
+	var fast := base.duplicate()
+	fast["tempo"] = 5
+	fast["width"] = 5
+	var pv_fast: Dictionary = MatchEngine.tactics_preview(fast)
+	_check(float(pv_fast["chances"]) > float(pv["chances"]), "high tempo + width raises chance volume")
+	var press := base.duplicate()
+	press["pressing"] = 5
+	_check(float(MatchEngine.tactics_preview(press)["attack"]) > 1.0, "high pressing raises attack multiplier")
+	# Formation change alters the XI shape and match still simulates.
+	var w = WorldGenerator.generate(2468, ["TR"])
+	var l = w.leagues["TR_L1"]
+	var home = w.clubs[l.club_ids[0]]
+	var away = w.clubs[l.club_ids[1]]
+	home.formation = "4-4-2"
+	away.formation = "3-5-2"
+	home.tactics["mentality"] = 4
+	away.tactics["tempo"] = 4
+	var xi_home: Array = home.best_xi(w.players)
+	_check(xi_home.size() == 11, "4-4-2 produces an 11-player XI")
+	var r1 = MatchEngine.simulate(w, home, away, Rng.new(99))
+	var r2 = MatchEngine.simulate(w, home, away, Rng.new(99))
+	_check(int(r1["home_goals"]) == int(r2["home_goals"]) and int(r1["away_goals"]) == int(r2["away_goals"]), "match remains deterministic with non-default formations/tactics")
+	_check(int(r1["stats"]["home"]["possession"]) + int(r1["stats"]["away"]["possession"]) == 100, "stats stay valid with custom tactics")
+
+
+func _test_transfers() -> void:
+	print("[transfers]")
+	var w = WorldGenerator.generate(13579, ["TR"])
+	var l = w.leagues["TR_L1"]
+	var user_club = w.clubs[l.club_ids[0]]
+	var initial_budget: int = user_club.budget
+	var initial_size: int = user_club.player_ids.size()
+	# Find a strong player from another club that we can afford.
+	var target = null
+	var best_ovr := -1
+	for cid in w.clubs.keys():
+		if cid == user_club.id:
+			continue
+		var c = w.clubs[cid]
+		if c.player_ids.size() <= Transfers.MIN_SQUAD:
+			continue
+		for pid in c.player_ids:
+			var p = w.players[pid]
+			if p.overall > best_ovr and Transfers.asking_price(w, p) <= user_club.budget and p.overall >= 65:
+				best_ovr = p.overall
+				target = p
+	_check(target != null, "an affordable transfer target exists")
+	if target == null:
+		return
+	var seller = w.clubs[target.club_id]
+	var seller_budget: int = seller.budget
+	var fee: int = Transfers.asking_price(w, target)
+	var seller_size: int = seller.player_ids.size()
+	var res: Dictionary = Transfers.buy_player(w, user_club, target.id)
+	_check(res["ok"], "buy_player succeeds for an affordable target")
+	_check(target.club_id == user_club.id and user_club.player_ids.has(target.id), "player moves to the buying club")
+	_check(not seller.player_ids.has(target.id) and seller.player_ids.size() == seller_size - 1, "player leaves the selling club")
+	_check(user_club.budget == initial_budget - fee and seller.budget == seller_budget + fee, "fee moves from buyer to seller budget")
+	_check(user_club.player_ids.size() == initial_size + 1, "buyer squad grows by one")
+	var numbers := {}
+	var dup := false
+	for pid in user_club.player_ids:
+		var n: int = int(w.players[pid].squad_number)
+		if numbers.has(n):
+			dup = true
+		numbers[n] = true
+	_check(not dup, "squad numbers stay unique after signing")
+	_check(not Transfers.can_buy(w, user_club, target)["ok"], "cannot buy a player who is already yours")
+	# Insufficient budget
+	var other = w.players[seller.player_ids[0]]
+	user_club.budget = 1
+	var poor: Dictionary = Transfers.buy_player(w, user_club, other.id)
+	_check(not poor["ok"] and str(poor["reason"]).contains("budget"), "transfer fails with insufficient budget")
+	user_club.budget = initial_budget
+	# Wage budget
+	var saved_wage_budget: int = user_club.wage_budget
+	user_club.wage_budget = 1
+	var wage_fail: Dictionary = Transfers.buy_player(w, user_club, other.id)
+	_check(not wage_fail["ok"] and str(wage_fail["reason"]).contains("Wage"), "transfer fails when wage budget is exceeded")
+	user_club.wage_budget = saved_wage_budget
+	# Selling
+	var sell_target = null
+	for pid in user_club.player_ids:
+		var p = w.players[pid]
+		if pid != target.id and Transfers.can_sell(w, user_club, pid)["ok"]:
+			sell_target = p
+			break
+	_check(sell_target != null, "a sellable player exists")
+	if sell_target != null:
+		var budget_before: int = user_club.budget
+		var size_before: int = user_club.player_ids.size()
+		var sres: Dictionary = Transfers.sell_player(w, user_club, sell_target.id)
+		_check(sres["ok"], "sell_player succeeds")
+		_check(not user_club.player_ids.has(sell_target.id) and sell_target.club_id != user_club.id, "sold player leaves the squad")
+		_check(user_club.player_ids.size() == size_before - 1, "squad shrinks by one after sale")
+		_check(user_club.budget == budget_before + int(sres["fee"]), "selling club receives the fee")
+		_check(w.clubs[sell_target.club_id].player_ids.has(sell_target.id), "buyer club receives the player")
+	# Squad floor: sell cheapest players until the minimum is reached.
+	var guard := 0
+	while user_club.player_ids.size() > Transfers.MIN_SQUAD and guard < 40:
+		guard += 1
+		var cheapest = null
+		for pid in user_club.player_ids:
+			var p = w.players[pid]
+			if cheapest == null or p.value < cheapest.value:
+				cheapest = p
+		if cheapest == null:
+			break
+		var r: Dictionary = Transfers.sell_player(w, user_club, cheapest.id)
+		if not r["ok"]:
+			# Give the poorest AI club money so a buyer exists.
+			var poorest = null
+			for cid in w.clubs.keys():
+				if cid == user_club.id:
+					continue
+				var c = w.clubs[cid]
+				if c.player_ids.size() < Transfers.MAX_AI_SQUAD and (poorest == null or c.budget < poorest.budget):
+					poorest = c
+			if poorest == null:
+				break
+			poorest.budget += 50_000_000
+			r = Transfers.sell_player(w, user_club, cheapest.id)
+			if not r["ok"]:
+				break
+	_check(user_club.player_ids.size() == Transfers.MIN_SQUAD, "squad can be trimmed down to the minimum of %d" % Transfers.MIN_SQUAD)
+	var last_pid: String = user_club.player_ids[0]
+	var floor_res: Dictionary = Transfers.sell_player(w, user_club, last_pid)
+	_check(not floor_res["ok"] and str(floor_res["reason"]).contains("at least"), "cannot sell below the minimum squad size")
+	# Transfer persists through save/load
+	SaveSystem.delete_slot(6)
+	var w2 = WorldGenerator.generate(24680, ["TR"])
+	var club2 = w2.clubs[w2.leagues["TR_L1"].club_ids[0]]
+	var bought = null
+	for pid in w2.players.keys():
+		var p = w2.players[pid]
+		if p.club_id != club2.id and Transfers.asking_price(w2, p) <= club2.budget and p.overall >= 60:
+			bought = p
+			break
+	if bought != null:
+		Transfers.buy_player(w2, club2, bought.id)
+		var c2 = Career.create_with_world("Transfer Tester", club2.id, w2)
+		SaveSystem.save_slot(6, c2.to_dict(), {"manager": "Transfer Tester"})
+		var loaded = Career.from_dict(SaveSystem.load_slot(6))
+		_check(loaded.world.players[bought.id].club_id == club2.id and loaded.current_club().player_ids.has(bought.id), "signed player persists in the saved career")
+		_check(loaded.current_club().budget == club2.budget, "post-transfer budget persists in the save")
+		SaveSystem.delete_slot(6)

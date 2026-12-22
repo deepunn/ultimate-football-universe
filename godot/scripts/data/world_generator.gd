@@ -63,7 +63,7 @@ static func generate(seed_value: int, country_codes: Array = [], clubs_per_leagu
 				else:
 					club.reputation = rng.range_i(36, 58)
 				club.budget = int(pow(float(club.reputation), 2.2) * 4000.0)
-				club.wage_budget = int(club.budget * 0.35)
+				club.wage_budget = int(club.budget * 0.02)
 				club.stadium_capacity = 5000 + club.reputation * club.reputation * 4 + rng.range_i(0, 3000)
 				var st_prefix = rng.pick(Names.STADIUM_PREFIXES)
 				var st_suffix = STADIUM_SUFFIXES[clampi(tier - 1, 0, STADIUM_SUFFIXES.size() - 1)]
@@ -71,7 +71,7 @@ static func generate(seed_value: int, country_codes: Array = [], clubs_per_leagu
 				club.primary_color = rng.pick(KIT_COLORS)
 				club.secondary_color = "FFFFFF" if rng.chance(0.6) else "D4AF37"
 				club.formation = rng.pick(["4-3-3", "4-4-2", "4-2-3-1", "3-5-2"])
-				club.tactics = {"mentality": 2, "pressing": 2, "tempo": 2, "width": 2, "passing_risk": 2}
+				club.tactics = {"mentality": 3, "pressing": 3, "tempo": 3, "width": 3, "passing_risk": 3}
 				club.board_confidence = 65
 				club.fan_confidence = 65
 

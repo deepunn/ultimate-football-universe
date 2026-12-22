@@ -2,6 +2,10 @@ extends Control
 ## Career shell: top bar, side navigation and the Dashboard / Squad / Table tabs.
 
 const UI = preload("res://scripts/ui/ui.gd")
+const MatchEngine = preload("res://scripts/sim/match_engine.gd")
+const Transfers = preload("res://scripts/core/transfers.gd")
+const ClubData = preload("res://scripts/data/club.gd")
+const PlayerData = preload("res://scripts/data/player.gd")
 
 var _app
 var _career
@@ -12,6 +16,10 @@ var _continue_btn: Button
 var _status_lbl: Label
 var _toast: Label
 var _toast_time := 0.0
+var _pos_filter := "ALL"
+var _sort_mode := 0
+var _affordable_only := false
+var _transfer_notice := ""
 
 
 func build(app) -> Control:
@@ -67,6 +75,8 @@ func _ready() -> void:
 	nav.add_child(UI.label("CLUB", 12, UI.MUTED, true))
 	_add_nav(nav, "dashboard", "Dashboard")
 	_add_nav(nav, "squad", "Squad")
+	_add_nav(nav, "tactics", "Tactics")
+	_add_nav(nav, "transfers", "Transfers")
 	_add_nav(nav, "table", "League Table")
 	nav.add_child(UI.divider())
 	_status_lbl = UI.wrapped_label("", 13, UI.MUTED)
@@ -139,6 +149,10 @@ func _show_tab(key: String) -> void:
 	match key:
 		"squad":
 			_build_squad()
+		"tactics":
+			_build_tactics()
+		"transfers":
+			_build_transfers()
 		"table":
 			_build_table()
 		_:
@@ -363,6 +377,13 @@ func _show_player(player_id: String) -> void:
 	top.add_child(UI.button("BACK TO SQUAD", Callable(self, "_show_tab").bind("squad"), false, 42))
 	top.add_child(UI.label("PLAYER PROFILE", 22, UI.GOLD, true))
 	top.add_child(UI.spacer())
+	if p.club_id == _career.club_id:
+		var sell_info: Dictionary = Transfers.can_sell(_career.world, _career.current_club(), p.id)
+		var sell_btn := UI.button("SELL · %s" % UI.money(int(sell_info.get("fee", Transfers.sell_fee(p)))), Callable(self, "_on_sell_player").bind(p.id), false, 42)
+		sell_btn.disabled = not sell_info["ok"]
+		if not sell_info["ok"]:
+			sell_btn.tooltip_text = str(sell_info["reason"])
+		top.add_child(sell_btn)
 
 	var head_panel := UI.panel(UI.SURFACE, 14, 20, UI.OUTLINE)
 	_content.add_child(head_panel)
@@ -459,6 +480,315 @@ func _text_block(title: String, value: String) -> VBoxContainer:
 	v.add_child(UI.label(title, 11, UI.MUTED, true))
 	v.add_child(UI.label(value, 15, UI.TEXT, true))
 	return v
+
+
+# ---------------------------------------------------------------- Tactics
+
+func _on_formation_selected(formation: String) -> void:
+	_career.current_club().formation = formation
+	_show_tab("tactics")
+
+
+func _update_tactics_summary(lbl: Label, tac: Dictionary) -> void:
+	var pv: Dictionary = MatchEngine.tactics_preview(tac)
+	lbl.text = "Attack ×%.2f   ·   Defense ×%.2f   ·   Chance volume ×%.2f" % [float(pv["attack"]), float(pv["defense"]), float(pv["chances"])]
+
+
+func _build_tactics() -> void:
+	var club = _career.current_club()
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label("TACTICS", 26, UI.GOLD, true))
+	head.add_child(UI.label("Changes apply immediately and are saved with your career.", 14, UI.MUTED))
+
+	# Formation selector
+	var form_panel := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(form_panel)
+	var fv := UI.vbox(10)
+	form_panel.add_child(fv)
+	fv.add_child(UI.label("FORMATION", 12, UI.MUTED, true))
+	var fh := UI.hbox(10)
+	fv.add_child(fh)
+	for f in ClubData.FORMATIONS:
+		var b := UI.button(f, Callable(self, "_on_formation_selected").bind(f), f == club.formation, 44)
+		b.custom_minimum_size = Vector2(120, 44)
+		fh.add_child(b)
+
+	# Projected XI for the current formation
+	var xi_panel := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(xi_panel)
+	var xv := UI.vbox(8)
+	xi_panel.add_child(xv)
+	xv.add_child(UI.label("PROJECTED STARTING XI", 12, UI.MUTED, true))
+	var slots: Array = club.slot_list()
+	var xi: Array = club.best_xi(_career.world.players)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("v_separation", 6)
+	xv.add_child(grid)
+	for i in range(xi.size()):
+		var slot: String = str(slots[i]) if i < slots.size() else ""
+		var p = _career.world.players[xi[i]]
+		var row := UI.hbox(10)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var slot_lbl := UI.label(slot, 13, UI.GOLD, true)
+		slot_lbl.custom_minimum_size = Vector2(46, 0)
+		row.add_child(slot_lbl)
+		var n := UI.label(p.full_name(), 15, UI.TEXT, true)
+		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		n.clip_text = true
+		row.add_child(n)
+		var fit := int(round(p.fit_for(slot) * 100.0))
+		row.add_child(UI.label("%s · %d · fit %d%%" % [p.position, p.overall, fit], 13, UI.MUTED if fit >= 90 else UI.RED))
+		grid.add_child(row)
+
+	# Team instructions
+	var tac_panel := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(tac_panel)
+	var tv := UI.vbox(12)
+	tac_panel.add_child(tv)
+	tv.add_child(UI.label("TEAM INSTRUCTIONS", 12, UI.MUTED, true))
+	var defs := [
+		["mentality", "Mentality", ["Very defensive", "Defensive", "Balanced", "Attacking", "Very attacking"]],
+		["pressing", "Pressing", ["Very low", "Low", "Standard", "High", "Very high"]],
+		["tempo", "Tempo", ["Very slow", "Slow", "Standard", "Fast", "Very fast"]],
+		["width", "Width", ["Very narrow", "Narrow", "Standard", "Wide", "Very wide"]],
+		["passing_risk", "Passing risk", ["Very safe", "Safe", "Standard", "Risky", "Very risky"]],
+	]
+	var summary_lbl := UI.label("", 14, UI.TEXT, true)
+	for d in defs:
+		var row := UI.hbox(14)
+		var name_lbl := UI.label(d[1], 15, UI.TEXT, true)
+		name_lbl.custom_minimum_size = Vector2(150, 0)
+		row.add_child(name_lbl)
+		var key: String = d[0]
+		var labels: Array = d[2]
+		var s := HSlider.new()
+		s.min_value = 1
+		s.max_value = 5
+		s.step = 1
+		s.value = clampi(int(club.tactics.get(key, 3)), 1, 5)
+		s.custom_minimum_size = Vector2(260, 32)
+		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		s.focus_mode = Control.FOCUS_NONE
+		row.add_child(s)
+		var vl := UI.label(labels[int(s.value) - 1], 15, UI.GOLD, true)
+		vl.custom_minimum_size = Vector2(170, 0)
+		row.add_child(vl)
+		s.value_changed.connect(func(v: float) -> void:
+			club.tactics[key] = int(v)
+			vl.text = labels[int(v) - 1]
+			_update_tactics_summary(summary_lbl, club.tactics)
+		)
+		tv.add_child(row)
+	tv.add_child(UI.divider())
+	_update_tactics_summary(summary_lbl, club.tactics)
+	tv.add_child(summary_lbl)
+	tv.add_child(UI.wrapped_label("Mentality shifts players between attack and defense. Pressing adds aggression in both phases. Tempo and width increase the number of chances (for both teams). Passing risk trades pass accuracy for penetration.", 13, UI.MUTED))
+
+
+# ---------------------------------------------------------------- Transfers
+
+func _on_buy_player(player_id: String) -> void:
+	var club = _career.current_club()
+	var p = _career.world.players.get(player_id)
+	if p == null:
+		return
+	var seller = _career.world.clubs.get(p.club_id)
+	var seller_name: String = seller.name if seller != null else "Free agent"
+	var res: Dictionary = Transfers.buy_player(_career.world, club, player_id)
+	if res["ok"]:
+		_transfer_notice = "Signed %s from %s for %s." % [p.full_name(), seller_name, UI.money(int(res["fee"]))]
+		_career.add_news("Transfer: %s signed from %s for %s." % [p.full_name(), seller_name, UI.money(int(res["fee"]))])
+		_toast.text = "Transfer completed"
+		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
+		_toast_time = 2.5
+	else:
+		_transfer_notice = "Bid rejected: %s" % str(res["reason"])
+	_show_tab("transfers")
+
+
+func _on_sell_player(player_id: String) -> void:
+	var club = _career.current_club()
+	var p = _career.world.players.get(player_id)
+	if p == null:
+		return
+	var res: Dictionary = Transfers.sell_player(_career.world, club, player_id)
+	if res["ok"]:
+		_transfer_notice = "Sold %s to %s for %s." % [p.full_name(), res["buyer"].name, UI.money(int(res["fee"]))]
+		_career.add_news("Transfer: %s sold to %s for %s." % [p.full_name(), res["buyer"].name, UI.money(int(res["fee"]))])
+		_toast.text = "Player sold"
+		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
+		_toast_time = 2.5
+	_show_tab("squad")
+
+
+func _on_pos_filter_selected(idx: int) -> void:
+	_pos_filter = "ALL" if idx <= 0 else str(PlayerData.POSITIONS[idx - 1])
+	_show_tab("transfers")
+
+
+func _on_sort_selected(idx: int) -> void:
+	_sort_mode = idx
+	_show_tab("transfers")
+
+
+func _on_affordable_toggled(on: bool) -> void:
+	_affordable_only = on
+	_show_tab("transfers")
+
+
+func _build_transfers() -> void:
+	var club = _career.current_club()
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label("TRANSFER MARKET", 26, UI.GOLD, true))
+	var summary := "Budget %s  ·  Wage bill %s / %s per week  ·  Squad %d / %d" % [
+		UI.money(club.budget), UI.money(Transfers.wage_bill(_career.world, club)), UI.money(club.wage_budget),
+		club.player_ids.size(), Transfers.MAX_SQUAD]
+	head.add_child(UI.label(summary, 14, UI.MUTED))
+
+	if _transfer_notice != "":
+		var notice_panel := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
+		_content.add_child(notice_panel)
+		notice_panel.add_child(UI.label(_transfer_notice, 15, UI.GOLD, true))
+
+	# Filters
+	var filter_panel := UI.panel(UI.SURFACE, 12, 12, UI.OUTLINE)
+	_content.add_child(filter_panel)
+	var fh := UI.hbox(12)
+	filter_panel.add_child(fh)
+	var pos_opt := OptionButton.new()
+	pos_opt.custom_minimum_size = Vector2(190, 42)
+	pos_opt.add_theme_font_size_override("font_size", 15)
+	pos_opt.add_item("All positions")
+	for pos in PlayerData.POSITIONS:
+		pos_opt.add_item(pos)
+	var pos_idx := 0 if _pos_filter == "ALL" else PlayerData.POSITIONS.find(_pos_filter) + 1
+	pos_opt.select(pos_idx)
+	pos_opt.item_selected.connect(Callable(self, "_on_pos_filter_selected"))
+	fh.add_child(pos_opt)
+	var sort_opt := OptionButton.new()
+	sort_opt.custom_minimum_size = Vector2(250, 42)
+	sort_opt.add_theme_font_size_override("font_size", 15)
+	for label_text in ["Sort: Overall (high to low)", "Sort: Asking price (low to high)", "Sort: Age (young first)", "Sort: Potential (high to low)"]:
+		sort_opt.add_item(label_text)
+	sort_opt.select(_sort_mode)
+	sort_opt.item_selected.connect(Callable(self, "_on_sort_selected"))
+	fh.add_child(sort_opt)
+	var chk := CheckBox.new()
+	chk.text = "Affordable only"
+	chk.button_pressed = _affordable_only
+	chk.focus_mode = Control.FOCUS_NONE
+	chk.add_theme_font_size_override("font_size", 15)
+	chk.toggled.connect(Callable(self, "_on_affordable_toggled"))
+	fh.add_child(chk)
+
+	# Candidates
+	var candidates: Array = []
+	for pid in _career.world.players.keys():
+		var p = _career.world.players[pid]
+		if p.club_id == club.id:
+			continue
+		if _pos_filter != "ALL" and p.position != _pos_filter:
+			continue
+		var fee: int = Transfers.asking_price(_career.world, p)
+		if _affordable_only and fee > club.budget:
+			continue
+		candidates.append({"player": p, "fee": fee})
+	match _sort_mode:
+		1:
+			candidates.sort_custom(func(a, b): return int(a["fee"]) < int(b["fee"]))
+		2:
+			candidates.sort_custom(func(a, b):
+				if int(a["player"].age) != int(b["player"].age):
+					return int(a["player"].age) < int(b["player"].age)
+				return int(a["player"].overall) > int(b["player"].overall))
+		3:
+			candidates.sort_custom(func(a, b): return int(a["player"].potential) > int(b["player"].potential))
+		_:
+			candidates.sort_custom(func(a, b):
+				if int(a["player"].overall) != int(b["player"].overall):
+					return int(a["player"].overall) > int(b["player"].overall)
+				return int(a["fee"]) < int(b["fee"]))
+	var shown: int = mini(candidates.size(), 40)
+	_content.add_child(UI.label("%d players match the filter  ·  showing top %d" % [candidates.size(), shown], 13, UI.MUTED))
+
+	# Column header
+	var header := UI.panel(UI.SURFACE2, 8, 10)
+	_content.add_child(header)
+	var hh := UI.hbox(10)
+	header.add_child(hh)
+	var col_name := UI.label("PLAYER", 12, UI.MUTED, true)
+	col_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hh.add_child(col_name)
+	for col_text in ["POS", "AGE", "CLUB", "OVR", "ASKING PRICE", ""]:
+		var l := UI.label(col_text, 12, UI.MUTED, true)
+		match col_text:
+			"POS":
+				l.custom_minimum_size = Vector2(56, 0)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			"AGE":
+				l.custom_minimum_size = Vector2(48, 0)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			"CLUB":
+				l.custom_minimum_size = Vector2(190, 0)
+				l.clip_text = true
+			"OVR":
+				l.custom_minimum_size = Vector2(52, 0)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			"ASKING PRICE":
+				l.custom_minimum_size = Vector2(110, 0)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			_:
+				l.custom_minimum_size = Vector2(96, 0)
+		hh.add_child(l)
+
+	for i in range(shown):
+		var entry: Dictionary = candidates[i]
+		var p = entry["player"]
+		var fee: int = int(entry["fee"])
+		var seller = _career.world.clubs.get(p.club_id)
+		var check: Dictionary = Transfers.can_buy(_career.world, club, p)
+		var row_panel := UI.panel(UI.SURFACE, 8, 10)
+		_content.add_child(row_panel)
+		var h := UI.hbox(10)
+		row_panel.add_child(h)
+		var name_v := UI.vbox(1)
+		name_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(name_v)
+		var name_lbl := UI.label(p.full_name(), 15, UI.TEXT, true)
+		name_lbl.clip_text = true
+		name_v.add_child(name_lbl)
+		if not check["ok"]:
+			var reason_lbl := UI.label(str(check["reason"]), 11, UI.MUTED)
+			reason_lbl.clip_text = true
+			name_v.add_child(reason_lbl)
+		var pos_lbl := UI.label(p.position, 14, UI.GOLD, true)
+		pos_lbl.custom_minimum_size = Vector2(56, 0)
+		pos_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(pos_lbl)
+		var age_lbl := UI.label(str(p.age), 14, UI.MUTED)
+		age_lbl.custom_minimum_size = Vector2(48, 0)
+		age_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(age_lbl)
+		var club_lbl := UI.label(seller.name if seller != null else "-", 13, UI.MUTED)
+		club_lbl.custom_minimum_size = Vector2(190, 0)
+		club_lbl.clip_text = true
+		h.add_child(club_lbl)
+		var ovr_lbl := UI.label(str(p.overall), 16, _ovr_color(p.overall), true)
+		ovr_lbl.custom_minimum_size = Vector2(52, 0)
+		ovr_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(ovr_lbl)
+		var fee_lbl := UI.label(UI.money(fee), 14, UI.TEXT, true)
+		fee_lbl.custom_minimum_size = Vector2(110, 0)
+		fee_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(fee_lbl)
+		var buy_btn := UI.small_button("BUY", Callable(self, "_on_buy_player").bind(p.id))
+		buy_btn.custom_minimum_size = Vector2(96, 36)
+		buy_btn.disabled = not check["ok"]
+		h.add_child(buy_btn)
 
 
 # ---------------------------------------------------------------- Table

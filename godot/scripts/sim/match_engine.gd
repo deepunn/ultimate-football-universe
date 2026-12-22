@@ -24,14 +24,11 @@ static func simulate(world, home, away, rng) -> Dictionary:
 
 	var ratio_h: float = clampf(atk_h / maxf(def_a, 1.0), 0.55, 1.8)
 	var ratio_a: float = clampf(atk_a / maxf(def_h, 1.0), 0.55, 1.8)
-	var tempo_avg: float = (float(tac_h.get("tempo", 2)) + float(tac_a.get("tempo", 2))) / 2.0
-	var chance_mult: float = 1.0 + (tempo_avg - 2.0) * 0.05
-
 	var xg_h: float = 1.32 * ratio_h
 	var xg_a: float = 1.15 * ratio_a
 
-	var chances_h: int = int(round(rng.range_i(7, 13) * chance_mult))
-	var chances_a: int = int(round(rng.range_i(6, 12) * chance_mult))
+	var chances_h: int = int(round(rng.range_i(7, 13) * chance_mult(tac_h)))
+	var chances_a: int = int(round(rng.range_i(6, 12) * chance_mult(tac_a)))
 
 	var stats := {
 		"home": {"possession": 50, "shots": chances_h, "on_target": 0, "xg": 0.0, "fouls": rng.range_i(8, 15), "corners": rng.range_i(2, 8), "yellow": 0, "red": 0, "passes": 0, "pass_accuracy": 0},
@@ -101,8 +98,8 @@ static func simulate(world, home, away, rng) -> Dictionary:
 	var poss_h: float = clampf(50.0 + (hs["midfield"] - as_["midfield"]) * 1.8 + rng.range_f(-4.0, 4.0), 28.0, 72.0)
 	stats["home"]["possession"] = int(round(poss_h))
 	stats["away"]["possession"] = 100 - int(round(poss_h))
-	var acc_h: int = clampi(int(round(74.0 + (hs["midfield"] - 60.0) * 0.35 + (float(tac_h.get("passing_risk", 2)) - 2.0) * -2.0)), 60, 92)
-	var acc_a: int = clampi(int(round(74.0 + (as_["midfield"] - 60.0) * 0.35 + (float(tac_a.get("passing_risk", 2)) - 2.0) * -2.0)), 60, 92)
+	var acc_h: int = clampi(int(round(74.0 + (hs["midfield"] - 60.0) * 0.35 + (float(tac_h.get("passing_risk", 3)) - 3.0) * -2.0)), 60, 92)
+	var acc_a: int = clampi(int(round(74.0 + (as_["midfield"] - 60.0) * 0.35 + (float(tac_a.get("passing_risk", 3)) - 3.0) * -2.0)), 60, 92)
 	stats["home"]["pass_accuracy"] = acc_h
 	stats["away"]["pass_accuracy"] = acc_a
 	stats["home"]["passes"] = int(round(poss_h * 5.2))
@@ -167,11 +164,28 @@ static func _team_scores(world, club) -> Dictionary:
 
 
 static func _atk_mult(tac: Dictionary) -> float:
-	return 0.90 + 0.05 * float(tac.get("mentality", 2)) + 0.015 * (float(tac.get("pressing", 2)) - 1.5)
+	return 1.0 + 0.05 * (float(tac.get("mentality", 3)) - 3.0) + 0.015 * (float(tac.get("pressing", 3)) - 3.0)
 
 
 static func _def_mult(tac: Dictionary) -> float:
-	return 1.10 - 0.05 * float(tac.get("mentality", 2)) + 0.015 * (float(tac.get("pressing", 2)) - 1.5)
+	return 1.0 - 0.05 * (float(tac.get("mentality", 3)) - 3.0) + 0.015 * (float(tac.get("pressing", 3)) - 3.0)
+
+
+static func atk_mult(tac: Dictionary) -> float:
+	return _atk_mult(tac)
+
+
+static func def_mult(tac: Dictionary) -> float:
+	return _def_mult(tac)
+
+
+static func chance_mult(tac: Dictionary) -> float:
+	## Higher tempo creates more chances (for both sides); width stretches play.
+	return 1.0 + (float(tac.get("tempo", 3)) - 3.0) * 0.05 + (float(tac.get("width", 3)) - 3.0) * 0.02
+
+
+static func tactics_preview(tac: Dictionary) -> Dictionary:
+	return {"attack": _atk_mult(tac), "defense": _def_mult(tac), "chances": chance_mult(tac)}
 
 
 static func _pick_scorer(world, xi: Array, rng) -> String:
