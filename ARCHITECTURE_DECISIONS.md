@@ -158,3 +158,25 @@ One module (`scripts/sim/ai_manager.gd`) owns all non-user club intelligence: fo
 
 - The world moves on its own between user matches; AI decisions are explainable heuristics, not scripted outcomes.
 - Weekly cost is bounded: opponent preparation every match, full-world refresh every 4 rounds, transfer windows at season start.
+
+## ADR-011: Positional match simulation for the user's match
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+
+### Context
+
+The 3D view originally played back a scripted animation derived from a statistical match result. The requirement is that the 3D must visualize the actual simulation, and the match must involve all 22 players.
+
+### Decision
+
+- `scripts/sim/positional_match.gd` is an agent-based continuous simulation: 22 players with roles, formation shape, stamina and attributes; a physical ball (velocity, height, gravity, bounce, drag); attribute-driven passing, shooting, dribbling, tackles, fouls, cards, penalties, offside and goalkeeper behaviour; tactics modify behaviour; events, stats, xG and a per-tick position timeline are recorded from it.
+- The user's fixture runs this engine; all AI-vs-AI fixtures keep the fast statistical engine so a whole world round stays cheap. The match result shape is identical, so league tables, news and saves work with either.
+- Each match is simulated as two halves with the clubs' roles exchanged at the break, which cancels any residual numerical bias of one side (the same way teams change ends).
+- The 3D presentation samples the recorded timeline: player positions are interpolated from real frames and the ball follows its recorded trajectory. The timeline is stripped from saves because it can be regenerated only by replaying the match.
+
+### Consequences
+
+- The 3D is a true replay of the simulation, not an animation pretending to be one.
+- One positional match costs ~1.4 s locally (~2.5 s with the world round), covered by a loading screen.
+- Further animation depth (skeletal rigs, motion matching) remains future work.

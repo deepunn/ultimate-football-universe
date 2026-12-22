@@ -5,6 +5,7 @@ const Rng = preload("res://scripts/core/rng.gd")
 const WorldGenerator = preload("res://scripts/data/world_generator.gd")
 const LeagueSim = preload("res://scripts/sim/league_sim.gd")
 const MatchEngine = preload("res://scripts/sim/match_engine.gd")
+const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 
@@ -123,7 +124,7 @@ func _simulate_world_round(league, user_res: Dictionary = {}) -> void:
 		LeagueSim.simulate_round(world, ol, Rng.new(world.seed_value * 37 + ol.season * 1013 + ol.round_index * 7919 + hash(lid)))
 
 
-func play_next_match() -> Dictionary:
+func play_next_match(detailed: bool = true) -> Dictionary:
 	var league = current_league()
 	var fx: Dictionary = league.next_fixture_for(club_id)
 	if fx.is_empty():
@@ -143,7 +144,14 @@ func play_next_match() -> Dictionary:
 	var opponent = away if str(fx["home"]) == club_id else home
 	var is_user_home: bool = str(fx["home"]) == club_id
 	AiManager.prepare_club(world, opponent, current_club(), not is_user_home)
-	var user_res: Dictionary = MatchEngine.simulate(world, home, away, rng)
+	# The user's match runs the detailed positional simulation (22 agents,
+	# ball physics, real positions recorded for the 3D view). Bulk/test
+	# simulation can pass detailed=false to use the fast statistical engine.
+	var user_res: Dictionary
+	if detailed:
+		user_res = PositionalMatch.simulate(world, home, away, rng)
+	else:
+		user_res = MatchEngine.simulate(world, home, away, rng)
 	LeagueSim.simulate_round(world, league, rng, user_res)
 	# Simulate the other leagues so the world keeps moving.
 	for lid in world.league_order:
@@ -285,11 +293,14 @@ func _add_news(text: String) -> void:
 
 
 func to_dict() -> Dictionary:
+	# The per-tick position timeline is only needed while showing the match.
+	var lm: Dictionary = last_match.duplicate(true)
+	lm.erase("timeline")
 	return {
 		"manager_name": manager_name, "manager_reputation": manager_reputation,
 		"club_id": club_id, "league_id": league_id, "world": world.to_dict(),
 		"date_year": date_year, "date_month": date_month, "date_day": date_day,
-		"news": news.duplicate(true), "personal": personal.duplicate(), "last_match": last_match.duplicate(true),
+		"news": news.duplicate(true), "personal": personal.duplicate(), "last_match": lm,
 		"season_archive": season_archive.duplicate(true), "matches_managed": matches_managed,
 		"wins": wins, "draws": draws, "losses": losses,
 	}

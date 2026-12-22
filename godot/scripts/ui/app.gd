@@ -107,8 +107,11 @@ func show_career() -> void:
 func play_next_match() -> void:
 	if career == null:
 		return
+	_set_screen(_loading_screen("MATCHDAY..."))
+	await get_tree().process_frame
 	var res: Dictionary = career.play_next_match()
 	if res.is_empty():
+		show_career()
 		return
 	show_match(res)
 

@@ -18,10 +18,10 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Club management | 3 | Formation, tactics, budgets, board/fan confidence shown on dashboard; tactics editable; no training/finances screens yet |
 | AI managers | 3 | Formation/tactics from squad + reputation + home edge, in-match adaptation, AI-to-AI transfers, academy repair, weekly refresh; unit tested, integrated in career |
 | Tactics | 4 | 4 formations with projected best XI + 5 sliders wired to attack/defense/chance multipliers and pass accuracy; UI tested + screenshot verified |
-| Match engine (simulation) | 4 | Deterministic, ratings/xG/chances/goals/scorers/assists/cards/stats, avg 2.38 goals/match over 60 sims; tested |
+| Match engine (simulation) | 5 | Positional agent simulation for the user match (22 players, ball physics, duels, fouls, penalties, offside, GK) + fast statistical engine for AI fixtures; deterministic and tested |
 | League simulation | 5 | Double round-robin sized per league, standings, all 53 leagues advance, season rollover with aging/development; tested |
 | Match visualization 2D | 0 | Not started |
-| Match visualization 3D | 4 | Stadium bowl + crowd + floodlights + ad boards + nets + player figures with limbs + ball shadow + broadcast camera + celebrations; still no skeletal animation |
+| Match visualization 3D | 5 | Stadium bowl + crowd + floodlights + ad boards + nets + player figures with limbs + ball shadow + broadcast camera + celebrations; driven by the real simulation timeline; animation is procedural, not skeletal |
 | Career / manager life | 2 | Calendar, news feed, manager record/reputation, personal bank; no interactions yet |
 | Media & social | 0 | Not started (only generated club news text) |
 | Transfers & scouting | 4 | User market (buy/sell, budget/wage/squad rules), AI-to-AI windows, asking price model, persistence; no transfer windows for the user, negotiation or scouting yet |

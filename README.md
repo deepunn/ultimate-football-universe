@@ -27,7 +27,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 |---|---|
 | ![Match live](docs/screenshots/07_match_live.png) | ![Match end](docs/screenshots/08_match_end.png) |
 
-## What works today (v0.3.0)
+## What works today (v0.4.0)
 
 - **Real football world database:** 39 countries, 53 leagues, 920 clubs and 23,753 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
@@ -35,8 +35,9 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **Tactics:** 4 formations with projected best XI, mentality / pressing / tempo / width / passing risk sliders that directly change match engine multipliers and pass accuracy.
 - **AI managers:** AI clubs re-plan formation and instructions from squad quality, reputation gap and home advantage; they adapt in-match (trailing sides push forward late, leading sides protect the result); they trade in transfer windows, repair short squads with academy players and rotate youth in.
 - **Transfer market:** buy players from any club (asking price with key-player / potential / age premiums; budget, wage-budget and squad-size rules) and sell your own players to AI clubs. AI clubs also trade with each other every few weeks and at the start of each season.
-- **Match engine:** deterministic, ratings from best XI, tactics, condition; xG, chances, goals, scorers, assists, cards, possession, passing, shots, corners, player stats and fitness. Average ~2.4 goals per match.
-- **3D match presentation:** full stadium bowl with tiered stands, a MultiMesh crowd, ad boards, floodlights, goals with nets, a lined 105x68 m pitch, 22 animated player figures (torso, head, hair, arms, legs, socks), ball with shadow, broadcast camera that follows play and zooms on goals, scoreboard, event ticker, skip and full-time stats.
+- **Match engine (your match):** a positional simulation - 22 player agents with roles, stamina and attributes; a physical ball with velocity, height, bounce and friction; passing with attribute-based error, shooting, dribbling, tackling, fouls, cards, penalties, offside, goalkeeper saves and distribution. It produces the score, events, stats, xG and the recorded player/ball positions that the 3D view plays back. Average ~2.8 goals per match.
+- **Match engine (rest of the world):** the fast deterministic statistical model resolves every AI-vs-AI fixture so a 53-league matchday stays cheap.
+- **3D match presentation:** full stadium bowl with tiered stands, a MultiMesh crowd, ad boards, floodlights, goals with nets, a lined 105x68 m pitch, 22 animated player figures (torso, head, hair, arms, legs, socks), ball with shadow, broadcast camera that follows play and zooms on goals, scoreboard, event ticker, skip and full-time stats. Positions are not scripted: they are sampled from the positional simulation's timeline, and the ball follows its simulated trajectory.
 - **League simulation:** every league plays a double round-robin sized to its club count, all 53 leagues advance each matchday, standings, season rollover with aging, growth/decline, contract countdown and new fixtures.
 - **Saves:** 8 slots in `user://saves`, gzip-compressed binary format with SHA-256 checksum, automatic backup and fallback on corruption; the real-world career is stored compactly (~1 MB) and the shipped database is re-read on load; legacy JSON saves still load. Autosave after every match.
 
@@ -45,7 +46,7 @@ Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): skel
 ## Run and test locally (no editor needed)
 
 ```bash
-# Core logic tests (112 checks)
+# Core logic tests (121 checks)
 godot --headless --path godot --script res://tests/run_tests.gd
 
 # UI flow smoke test (42 checks, headless)

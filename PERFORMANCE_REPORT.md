@@ -18,8 +18,9 @@ Numbers are from `tests/_bench4.gd`-style runs; CI hardware is faster.
 
 ## Match simulation
 
-- ~2.4 ms per match for real squads (23,753 players), deterministic for a seed.
-- Average 2.38 goals per match over 60 sampled matches (football-like).
+- Statistical engine (AI fixtures): ~2.4 ms per match for real squads, deterministic for a seed; 60-match average 2.38 goals/match.
+- Positional engine (user match): ~1.4 s per match locally (5,400 ticks, 22 agents, ball physics, recorded timeline ~250 KB in memory). Average ~2.8 goals and ~22 shots per match.
+- One full matchday in the real world: ~2.5 s locally (positional user match + ~450 statistical AI matches + league updates). A loading screen covers it.
 
 ## Memory / rendering
 

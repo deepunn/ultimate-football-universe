@@ -1,14 +1,14 @@
 # NEXT ACTIONS
 
-1. **User:** install the latest APK from GitHub Releases (or Actions artifact) on the tablet and confirm the menu, new career, dashboard and 3D match render on the Mali GPU with GL Compatibility.
-2. Training & weekly progression tied to attributes and form.
-3. Transfer windows + negotiation for the user, scouting, free agents, loans.
-4. Finances screen (income, wages, budget, board expectations).
-5. Expanded world: more countries/leagues from the pipeline, promotion/relegation, cup competitions.
-6. Media/news variety, pre-match previews, player conversations.
-7. Audio pass (SFX + crowd ambience), settings screen.
-8. 3D match polish: skeletal animation, player-specific models, stadium variety, replays.
-9. Reduce world load time (cache decoded player objects, or lazy-load leagues).
+1. **User:** install the latest APK on the tablet and confirm the 3D match runs on the Mali GPU.
+2. Skeletal animation for player models (bone-driven limbs, motion matching) on top of the simulation timeline.
+3. Training and weekly player development tied to attributes and form.
+4. Transfer windows + negotiation for the user, scouting, free agents, loans.
+5. Finances screen (income, wages, budget, board expectations).
+6. Expanded world: more leagues from the pipeline, promotion/relegation, cup competitions.
+7. Media/news variety, pre-match previews, player conversations.
+8. Audio pass (SFX + crowd ambience), settings screen.
+9. Optimize the positional match (target < 0.5 s) and world round simulation.
 
 ## Blocked
 

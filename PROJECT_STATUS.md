@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 3 - Real-world database integrated (Godot 4.8: real clubs/players/stadiums, compact saves, AI managers, improved 3D presentation)
+- **Phase:** 4 - Positional match engine driving the 3D presentation (Godot 4.8)
 - **Date:** 2026-12-22
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.3.0 (versionCode 3)
+- **Version:** 0.4.0 (versionCode 4)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -22,7 +22,10 @@
 - [x] AI managers: formation/tactics selection, in-match adaptation, AI-to-AI transfer windows, academy intake, weekly refresh
 - [x] 3D match presentation rebuilt: stadium bowl, crowd, floodlights, ad boards, goal nets, player figures with limbs, ball shadow, broadcast camera, goal celebrations
 - [x] Real world wired into new career, menu, dashboard and save/load flow
-- [x] Automated tests: 112 core checks + 42 UI flow checks, all headless (run in CI before export)
+- [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
+- [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
+- [x] Match loading screen; timeline stripped from saves
+- [x] Automated tests: 121 core checks + 42 UI flow checks
 - [ ] Godot APK installed and launched on device (user action pending)
 - [ ] Training, finances, media, editor, audio, in-game phone, expanded world (see FEATURE_COMPLETION_MATRIX.md)
 

@@ -1,10 +1,10 @@
 # TEST STATUS
 
-## 2026-12-22 - v0.3.0 (real-world database)
+## 2026-12-22 - v0.4.0 (positional match engine)
 
 | Test | Command | Result |
 |---|---|---|
-| Core tests (112 checks: RNG, world gen, real world, match engine, league sim, career, saves, season rollover, tactics, transfers, AI manager, bye weeks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 112/112** (~11 s) |
+| Core tests (121 checks: RNG, world gen, real world, match engine, positional match, league sim, career, saves, season rollover, tactics, transfers, AI manager, bye weeks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 121/121** (~25 s) |
 | UI smoke test (42 checks: boot, new career, dashboard, squad, player, tactics, transfers, table, 3D match, skip, autosave, load, next season) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 42/42** |
 | Project boot (main scene) | `godot --headless --path godot --quit-after 3` | PASS, no errors |
 | Local rendered visual check | `xvfb-run -a godot --path godot --rendering-driver opengl3 --script res://tests/_shot.gd` | PASS: menu, new career, dashboard, squad, player, table, tactics, transfers, live match, full time |
@@ -16,7 +16,7 @@
 - Real world build: ~2.1-2.6 s (23,753 players, 53 leagues)
 - Matchday (53 leagues): ~1.1 s; preseason AI window: ~1.9 s
 - Save: ~1 MB, write ~0.1-0.2 s, load+decompress ~0.05 s, rebuild ~1.3 s
-- Match simulation: deterministic; 60-match average 2.38 goals/match
+- Positional match: ~1.4 s per match locally, deterministic, ~2.8 goals/match average; statistical engine 60-match average 2.38 goals/match
 - See `PERFORMANCE_REPORT.md` for details.
 
 ### Notes

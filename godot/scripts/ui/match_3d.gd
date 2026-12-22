@@ -58,6 +58,20 @@ var _frame_count := 0
 var _quality_checked := false
 var _key_light: DirectionalLight3D
 
+var _tl_players := PackedFloat32Array()
+var _tl_ball := PackedFloat32Array()
+var _tl_record := 5
+var _tl_frames := 0
+var _tl_ball_frames := 0
+var _home_lineup: Array = []
+var _away_lineup: Array = []
+var _rig_pos: Array = []        # displayed positions (smoothed), 22 entries
+var _rig_speed := PackedFloat32Array()
+var _rig_phase := PackedFloat32Array()
+var _rig_action: Array = []     # per rig: {"type": String, "time": float}
+var _ball_smooth := Vector3.ZERO
+var _last_ball_frame := 0
+
 var last_event_text := "Kick-off"
 var last_event_minute := 0
 var last_event_team := ""
@@ -68,6 +82,16 @@ func setup(world, result: Dictionary) -> void:
 	_result = result
 	_events = result.get("events", []).duplicate(true)
 	_rng.seed = 20261222
+	var tl: Dictionary = result.get("timeline", {})
+	if not tl.is_empty():
+		_tl_players = tl.get("players", PackedFloat32Array())
+		_tl_ball = tl.get("ball", PackedFloat32Array())
+		_tl_record = int(tl.get("record_every", 5))
+		_tl_frames = _tl_players.size() / 44
+		_tl_ball_frames = _tl_ball.size() / 3
+	var lineups: Dictionary = result.get("lineups", {})
+	_home_lineup = lineups.get("home", [])
+	_away_lineup = lineups.get("away", [])
 	var home = world.clubs.get(result["home_id"])
 	var away = world.clubs.get(result["away_id"])
 	if home != null:
@@ -76,9 +100,12 @@ func setup(world, result: Dictionary) -> void:
 	if away != null:
 		_away_color = _hex(away.primary_color, _away_color)
 		_away_short = _away_color.darkened(0.55)
-	if _home_color.is_equal_approx(_away_color):
+	if _color_distance(_home_color, _away_color) < 0.4:
+		if away != null:
+			_away_color = _hex(away.secondary_color, _away_color)
+	if _color_distance(_home_color, _away_color) < 0.4:
 		_away_color = Color("E53935")
-		_away_short = Color("4A0D0D")
+	_away_short = _away_color.darkened(0.55)
 	if _home_color.get_luminance() > 0.75:
 		_home_color = Color("1B5E3B")
 	if _away_color.get_luminance() > 0.75:
@@ -96,11 +123,21 @@ func setup(world, result: Dictionary) -> void:
 	_build_team(_home_base, _home_color, _home_short, _home_gk_color, _home_rigs, home)
 	_build_team(_away_base, _away_color, _away_short, _away_gk_color, _away_rigs, away)
 	_build_ball()
-	_ball_pos = Vector3(0, 0.16, 0)
-	_ball_from = _ball_pos
-	_ball_to = _ball_pos
+	_rig_pos.clear()
+	for i in range(_home_rigs.size()):
+		_rig_pos.append(_home_base[i])
+	for i in range(_away_rigs.size()):
+		_rig_pos.append(_away_base[i])
+	_rig_speed.resize(22)
+	_rig_phase.resize(22)
+	_ball_smooth = Vector3(0, 0.16, 0)
+	_ball_pos = _ball_smooth
 	if _ball != null:
-		_ball.position = _ball_pos
+		_ball.position = _ball_smooth
+
+
+func _color_distance(a: Color, b: Color) -> float:
+	return sqrt(pow(a.r - b.r, 2.0) + pow(a.g - b.g, 2.0) + pow(a.b - b.b, 2.0))
 
 
 func _hex(hex: String, fallback: Color) -> Color:
@@ -712,14 +749,13 @@ func _process(delta: float) -> void:
 		return
 	_adapt_quality(delta)
 	_time += delta
-	_minute += delta * _speed
+	_minute = minf(90.0, _minute + delta * _speed)
 	while _event_index < _events.size() and float(_events[_event_index]["minute"]) <= _minute:
 		_apply_event(_events[_event_index])
 		_event_index += 1
 	if _celebrate_timer > 0.0:
 		_celebrate_timer = maxf(0.0, _celebrate_timer - delta)
-	_update_ball(delta)
-	_update_motion(delta)
+	_update_from_timeline(delta)
 	_update_camera(delta)
 	if _minute >= 90.0 and _event_index >= _events.size():
 		_minute = 90.0
@@ -731,129 +767,110 @@ func _process(delta: float) -> void:
 
 func _apply_event(ev: Dictionary) -> void:
 	var team: String = str(ev.get("team", "home"))
-	var ex: float = float(ev.get("x", 0.0))
-	var ez: float = float(ev.get("z", 50.0))
-	var tx: float = ex if team == "home" else -ex
-	var tz: float = (ez - HALF_LENGTH) if team == "home" else (HALF_LENGTH - ez)
 	last_event_minute = int(ev.get("minute", 0))
 	last_event_team = team
-	_last_team = team
 	var pname := ""
-	var rig = null
-	var lineup: Array = []
 	if _world != null:
 		var p = _world.players.get(ev.get("player", ""))
 		if p != null:
 			pname = p.short_name()
-	var lineups: Dictionary = _result.get("lineups", {})
-	lineup = lineups.get("home" if team == "home" else "away", [])
-	var xi_rigs: Array = _home_rigs if team == "home" else _away_rigs
-	var idx: int = lineup.find(str(ev.get("player", "")))
-	if idx >= 0 and idx < xi_rigs.size():
-		rig = xi_rigs[idx]
-	elif not xi_rigs.is_empty():
-		rig = xi_rigs[_rng.randi_range(0, xi_rigs.size() - 1)]
-	var text: String = str(ev.get("text", ""))
 	match str(ev["type"]):
 		"goal":
 			if team == "home":
 				_home_goals += 1
 			else:
 				_away_goals += 1
-			var goal_z: float = HALF_LENGTH - 1.0 if team == "home" else -HALF_LENGTH + 1.0
-			_flight_to(Vector3(clampf(tx, -3.2, 3.2), 0.16, goal_z), 1.2, 0.55)
-			last_event_text = "GOAL!  %s  (%d')  %s" % [pname, int(ev.get("minute", 0)), text]
+			last_event_text = "GOAL!  %s  (%d')" % [pname, last_event_minute]
 			_celebrate_timer = 2.6
-			_scorer_rig = rig
+			_scorer_rig = _rig_for_player(str(ev.get("player", "")), team)
 		"save":
-			_flight_to(Vector3(tx, 0.16, tz), 1.0, 0.35)
-			last_event_text = "%d'  Save!  %s" % [int(ev.get("minute", 0)), pname]
+			last_event_text = "%d'  Save!  %s" % [last_event_minute, pname]
 		"miss":
-			_flight_to(Vector3(tx, 0.16, tz), 1.6, 0.35)
-			last_event_text = "%d'  Off target  %s" % [int(ev.get("minute", 0)), pname]
+			last_event_text = "%d'  Off target  %s" % [last_event_minute, pname]
 		"yellow":
-			last_event_text = "%d'  Yellow card  %s" % [int(ev.get("minute", 0)), pname]
+			last_event_text = "%d'  Yellow card  %s" % [last_event_minute, pname]
 		"red":
-			last_event_text = "%d'  RED CARD  %s" % [int(ev.get("minute", 0)), pname]
+			last_event_text = "%d'  RED CARD  %s" % [last_event_minute, pname]
+		"offside":
+			last_event_text = "%d'  Offside" % last_event_minute
+		"half":
+			last_event_text = "Half time"
 		_:
-			last_event_text = "%d'  %s" % [int(ev.get("minute", 0)), text]
+			last_event_text = "%d'  %s" % [last_event_minute, str(ev.get("text", ""))]
 
 
-func _flight_to(target: Vector3, arc: float, duration: float = 0.45) -> void:
-	_ball_from = _ball_pos
-	_ball_to = target
-	_ball_t = 0.0
-	_ball_arc = arc
-	_ball_duration = duration
+func _rig_for_player(player_id: String, team: String):
+	if player_id == "":
+		return null
+	if team == "home":
+		var idx: int = _home_lineup.find(player_id)
+		if idx >= 0 and idx < _home_rigs.size():
+			return _home_rigs[idx]
+	else:
+		var idx2: int = _away_lineup.find(player_id)
+		if idx2 >= 0 and idx2 < _away_rigs.size():
+			return _away_rigs[idx2]
+	return null
 
 
-func _update_ball(delta: float) -> void:
-	if _ball_t < 1.0:
-		_ball_t = minf(1.0, _ball_t + delta / _ball_duration)
-		var t := _ball_t * _ball_t * (3.0 - 2.0 * _ball_t)
-		_ball_pos = _ball_from.lerp(_ball_to, t)
-		_ball_pos.y = 0.16 + sin(PI * _ball_t) * _ball_arc
+func _update_from_timeline(delta: float) -> void:
+	if _tl_frames <= 0:
+		return
+	var tick: float = _minute * 60.0   # DT = 1 match second per tick
+	var fi: float = tick / float(_tl_record)
+	var i0: int = clampi(int(floor(fi)), 0, _tl_frames - 1)
+	var i1: int = mini(i0 + 1, _tl_frames - 1)
+	var t: float = clampf(fi - float(i0), 0.0, 1.0)
+	var smooth: float = clampf(delta * 10.0, 0.0, 1.0)
+	for k in range(22):
+		var o0: int = (i0 * 22 + k) * 2
+		var o1: int = (i1 * 22 + k) * 2
+		var a := Vector2(_tl_players[o0], _tl_players[o0 + 1])
+		var b := Vector2(_tl_players[o1], _tl_players[o1 + 1])
+		var target: Vector2 = a.lerp(b, t)
+		var mt_speed: float = a.distance_to(b) / float(_tl_record)
+		_rig_speed[k] = lerpf(_rig_speed[k], clampf(mt_speed, 0.0, 10.0), smooth)
+		_rig_pos[k] = (_rig_pos[k] as Vector2).lerp(target, smooth)
+	# Ball follows the recorded physical trajectory.
+	var bi: int = clampi(int(tick), 0, _tl_ball_frames - 1)
+	var bj: int = mini(bi + 1, _tl_ball_frames - 1)
+	var bt: float = clampf(tick - float(bi), 0.0, 1.0)
+	var bp0 := Vector3(_tl_ball[bi * 3], _tl_ball[bi * 3 + 1], _tl_ball[bi * 3 + 2])
+	var bp1 := Vector3(_tl_ball[bj * 3], _tl_ball[bj * 3 + 1], _tl_ball[bj * 3 + 2])
+	_ball_smooth = _ball_smooth.lerp(bp0.lerp(bp1, bt), smooth)
+	var ball_speed: float = bp0.distance_to(bp1)
+	var carrier := -1
+	var best := 1.6
+	for k in range(22):
+		var d: float = (_rig_pos[k] as Vector2).distance_to(Vector2(_ball_smooth.x, _ball_smooth.z))
+		if d < best:
+			best = d
+			carrier = k
+	for k in range(22):
+		var rig: Dictionary = _home_rigs[k] if k < 11 else _away_rigs[k - 11]
+		var node: Node3D = rig["node"]
+		var pos: Vector2 = _rig_pos[k]
+		var prev := Vector2(node.position.x, node.position.z)
+		node.position.x = pos.x
+		node.position.z = pos.y
+		var move: Vector2 = pos - prev
+		if move.length() > 0.02:
+			node.rotation.y = lerp_angle(node.rotation.y, atan2(move.x, move.y), clampf(delta * 8.0, 0.0, 1.0))
+		_animate_rig(rig, delta, _rig_speed[k], k == carrier, ball_speed, k)
 	if _ball != null:
-		_ball.position = _ball_pos
+		_ball.position = _ball_smooth
+		_ball.rotation.x += delta * 8.0
 	if _ball_shadow != null:
-		_ball_shadow.position = Vector3(_ball_pos.x, 0.03, _ball_pos.z)
-		var s: float = clampf(1.0 - (_ball_pos.y - 0.16) * 0.3, 0.35, 1.0)
-		_ball_shadow.scale = Vector3(s, 1.0, s)
+		_ball_shadow.position = Vector3(_ball_smooth.x, 0.03, _ball_smooth.z)
+		var sc: float = clampf(1.0 - (_ball_smooth.y - 0.11) * 0.3, 0.35, 1.0)
+		_ball_shadow.scale = Vector3(sc, 1.0, sc)
 
 
-func _update_motion(delta: float) -> void:
-	var ball2 := Vector2(_ball_pos.x, _ball_pos.z)
-	for side in ["home", "away"]:
-		var rigs: Array = _home_rigs if side == "home" else _away_rigs
-		var bases: Array = _home_base if side == "home" else _away_base
-		var sign := 1.0 if side == "home" else -1.0
-		for i in range(rigs.size()):
-			var rig: Dictionary = rigs[i]
-			var node: Node3D = rig["node"]
-			var base: Vector2 = bases[i]
-			var cur := Vector2(node.position.x, node.position.z)
-			var target := base
-			# Team shape drifts with the ball, pushes up when attacking.
-			target.x += ball2.x * 0.20
-			target.y += ball2.y * 0.30
-			if _last_team == side:
-				target.y += sign * 4.5
-			elif _last_team != "":
-				target.y -= sign * 3.5
-			# Goalkeeper keeps the line and tracks the ball.
-			if rig["is_gk"]:
-				target = Vector2(clampf(ball2.x * 0.10, -5.5, 5.5), base.y + clampf(ball2.y * 0.03, -3.0, 1.5))
-			else:
-				var d_to_ball := cur.distance_to(ball2)
-				if d_to_ball < 16.0:
-					# Nearest players press the ball.
-					var press: float = clampf((16.0 - d_to_ball) / 16.0, 0.0, 1.0)
-					target = target.lerp(ball2, press * 0.75)
-			target += rig["jitter"] * sin(_time * 0.8 + float(rig["phase"])) * 0.6
-			target.x = clampf(target.x, -HALF_WIDTH + 1.5, HALF_WIDTH - 1.5)
-			target.y = clampf(target.y, -HALF_LENGTH + 1.0, HALF_LENGTH - 1.0)
-			var to := target - cur
-			var dist := to.length()
-			var speed: float = clampf(dist * 2.2, 1.2, 9.5)
-			if _celebrate_timer > 0.0 and rig == _scorer_rig:
-				speed = 4.0
-			var step: float = minf(dist, speed * delta)
-			var np := cur + (to.normalized() * step if dist > 0.001 else Vector2.ZERO)
-			node.position.x = np.x
-			node.position.z = np.y
-			rig["speed"] = lerpf(float(rig["speed"]), speed, clampf(delta * 5.0, 0.0, 1.0))
-			if dist > 0.2:
-				var target_angle := atan2(to.x, to.y)
-				node.rotation.y = lerp_angle(node.rotation.y, target_angle, clampf(delta * 8.0, 0.0, 1.0))
-			_animate_rig(rig, delta)
-
-
-func _animate_rig(rig: Dictionary, delta: float) -> void:
+func _animate_rig(rig: Dictionary, delta: float, speed: float, is_carrier: bool, ball_speed: float, idx: int) -> void:
 	var node: Node3D = rig["node"]
-	var speed: float = rig["speed"]
-	var amp: float = clampf(speed / 9.5, 0.0, 1.0)
-	rig["phase"] = float(rig["phase"]) + delta * (3.0 + speed * 2.2)
-	var ph: float = rig["phase"]
+	var amp: float = clampf(speed / 9.0, 0.0, 1.0)
+	_rig_phase[idx] = _rig_phase[idx] + delta * (3.0 + speed * 2.4)
+	var ph: float = _rig_phase[idx]
 	var swing: float = sin(ph) * amp * 0.85
 	var legs: Array = rig["legs"]
 	var arms: Array = rig["arms"]
@@ -863,14 +880,23 @@ func _animate_rig(rig: Dictionary, delta: float) -> void:
 		arms[0].rotation.x = -2.6
 		arms[1].rotation.x = -2.6
 		node.position.y = 0.02 + absf(sin(_time * 6.0)) * 0.35
+	elif rig["is_gk"] and ball_speed > 14.0:
+		var dx: float = clampf(_ball_smooth.x - node.position.x, -1.0, 1.0)
+		node.rotation.z = lerp(node.rotation.z, -dx * 1.1, clampf(delta * 6.0, 0.0, 1.0))
+		arms[0].rotation.x = -2.2
+		arms[1].rotation.x = -2.2
+		node.position.y = 0.02
 	else:
+		node.rotation.z = lerp(node.rotation.z, 0.0, clampf(delta * 6.0, 0.0, 1.0))
 		arms[0].rotation.x = -swing * 0.8
 		arms[1].rotation.x = swing * 0.8
 		node.position.y = 0.02 + absf(sin(ph)) * 0.05 * amp
+		if is_carrier:
+			node.position.y += 0.02
 
 
 func _update_camera(delta: float) -> void:
-	var focus := Vector3(_ball_pos.x * 0.55, 0.0, _ball_pos.z * 0.9)
+	var focus := Vector3(_ball_smooth.x * 0.55, 0.0, _ball_smooth.z * 0.9)
 	if _celebrate_timer > 0.0 and _scorer_rig != null:
 		var sp: Vector3 = _scorer_rig["node"].position
 		focus = Vector3(sp.x, 0.8, sp.z)

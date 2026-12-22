@@ -11,6 +11,7 @@ const Career = preload("res://scripts/core/career.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
+const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const ClubData = preload("res://scripts/data/club.gd")
 
 var _passed := 0
@@ -38,6 +39,7 @@ func _init() -> void:
 	_test_tactics()
 	_test_transfers()
 	_test_ai_manager()
+	_test_positional_match()
 	_test_bye_week()
 	_test_real_world()
 	print("== RESULT: %d passed, %d failed (%d ms) ==" % [_passed, _failed, Time.get_ticks_msec() - t0])
@@ -273,7 +275,7 @@ func _test_season_rollover() -> void:
 	var age_before: int = w.players[w.clubs[club_id].player_ids[0]].age
 	var guard := 0
 	while not career.season_over() and guard < 40:
-		career.play_next_match()
+		career.play_next_match(false)
 		guard += 1
 	_check(career.season_over(), "season completes after all rounds")
 	_check(guard == 30, "season took 30 matchdays")
@@ -558,3 +560,41 @@ func _test_bye_week() -> void:
 	_check(career.current_league().round_index == 2, "bye round advanced too (round index 2, got %d)" % career.current_league().round_index)
 	_check(int(career.current_league().table[bye_club]["played"]) == 1, "bye club played exactly one match")
 	_check(career.matches_managed == 1, "one match managed")
+
+
+func _test_positional_match() -> void:
+	print("[positional match]")
+	var w = WorldGenerator.generate(777, ["TR"])
+	var l = w.leagues["TR_L1"]
+	var home = w.clubs[l.club_ids[0]]
+	var away = w.clubs[l.club_ids[1]]
+	var t0 := Time.get_ticks_msec()
+	var r1 = PositionalMatch.simulate(w, home, away, Rng.new(4242))
+	print("    one positional match: %d ms" % (Time.get_ticks_msec() - t0))
+	# A match mutates player fitness/stats, so determinism is checked on a fresh world.
+	var w2 = WorldGenerator.generate(777, ["TR"])
+	var r2 = PositionalMatch.simulate(w2, w2.clubs[l.club_ids[0]], w2.clubs[l.club_ids[1]], Rng.new(4242))
+	_check(int(r1["home_goals"]) == int(r2["home_goals"]) and int(r1["away_goals"]) == int(r2["away_goals"]) and r1["events"].size() == r2["events"].size(), "positional simulation is deterministic")
+	_check(int(r1["stats"]["home"]["possession"]) + int(r1["stats"]["away"]["possession"]) == 100, "possession sums to 100")
+	_check(r1["lineups"]["home"].size() == 11 and r1["lineups"]["away"].size() == 11, "lineups have 11 players each")
+	var goal_events := 0
+	for ev in r1["events"]:
+		if ev["type"] == "goal":
+			goal_events += 1
+	_check(goal_events == int(r1["home_goals"]) + int(r1["away_goals"]), "goal events match the scoreline")
+	var tl: Dictionary = r1["timeline"]
+	var rec: int = int(tl["record_every"])
+	_check(tl["players"].size() == (5400 / rec) * 44, "timeline has a position frame per recorded tick")
+	_check(tl["ball"].size() == 5400 * 3, "ball path recorded every tick")
+	_check(rec > 0 and int(tl["dt"]) == 1, "timeline metadata is usable by the presentation")
+	var total_goals := 0
+	var total_shots := 0
+	var n := 4
+	for i in range(n):
+		var r = PositionalMatch.simulate(w, home, away, Rng.new(9000 + i))
+		total_goals += int(r["home_goals"]) + int(r["away_goals"])
+		total_shots += int(r["stats"]["home"]["shots"]) + int(r["stats"]["away"]["shots"])
+	var avg: float = float(total_goals) / float(n)
+	print("    avg goals %.2f, avg shots %.1f over %d positional sims" % [avg, float(total_shots) / float(n), n])
+	_check(avg > 0.5 and avg < 6.0, "average goals per match is plausible (0.5..6.0)")
+	_check(float(total_shots) / float(n) > 4.0, "shots are generated")
