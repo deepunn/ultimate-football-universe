@@ -1,50 +1,41 @@
 # DEVELOPMENT ARCHITECTURE
 
-## Stack (Phase 1 decision)
+## Stack (final engine decision - ADR-004)
 
-- **Language:** Kotlin
-- **UI:** Jetpack Compose (Material 3 based custom design system)
-- **Persistence:** SQLite via Room; JSON for save metadata
-- **Match engine:** Pure Kotlin deterministic simulation core, decoupled from rendering
-- **Match visualization:** Phase A: 2D tactical pitch (Canvas). Phase B: stylized 3D (OpenGL ES) once the simulation is solid.
-- **Build:** Gradle + Android Gradle Plugin, Android SDK in the PRoot Debian environment, APK signed and installed on the device.
+- **Engine:** Godot 4.8 stable (official Linux arm64 build runs locally in PRoot)
+- **Language:** GDScript
+- **Renderer:** GL Compatibility (OpenGL ES 3), matching the Mali GPU / OpenGL ES 3.2 on the device
+- **Persistence:** SQLite (via godot-sqlite or built-in ResourceSaver for saves; decided at implementation time)
+- **Match engine:** deterministic GDScript simulation core, decoupled from presentation
+- **Version control:** git (local), GitHub for remote CI
+- **Build:** GitHub Actions x86_64 runner -> Godot headless export -> signed debug APK artifact
+- **Device testing:** install APK on the tablet
 
-## Why not Unity
+## Legacy prototype
 
-See `ARCHITECTURE_DECISIONS.md` ADR-001. Short version: Unity Editor cannot run in Termux/PRoot on this tablet, so a Unity pipeline would require a separate PC or cloud build machine that is not part of this setup.
+The original Kotlin/Jetpack Compose prototype lives at the repository root (`app/`, `build.gradle.kts`, ...). It is preserved at git tag `kotlin-prototype-checkpoint` and a tarball backup. Its useful flows (new career, adaptive nav, dashboard) are the reference for migration into Godot. It will not develop independently.
 
-## Module map (planned packages)
+## Local capability split (verified)
+
+| Operation | Local (Termux/PRoot) | Remote CI |
+|---|---|---|
+| Edit GDScript / scenes / project files | Yes | - |
+| Run GDScript logic (`--headless --script`) | Yes | - |
+| Godot editor (import, export) | **No** - PRoot crash (ADR-004) | Yes |
+| Export Android APK | No | Yes |
+| Install + test APK on device | Needs user action | - |
+
+## Project layout
 
 ```
-core/            simulation clock, events, RNG, shared types
-database/        Room entities, DAOs, world data generation
-simulation/      world simulation, competition progression
-football/        players, clubs, tactics, attributes, contracts
-match-engine/    deterministic match simulation (pure Kotlin, no Android deps)
-club-management/ transfers, finances, training, staff
-economy/         club and personal finances
-career/          manager career, reputation, life simulation
-media/           news, press, social feed
-ui/              Compose screens, design system, navigation
-audio/           sound and atmosphere
-rendering/       match visualization (2D now, 3D later)
-tools/           database editor, mod loader
-save/            save slots, autosave, migration
-android/         app shell, lifecycle, permissions
+godot/                      Godot 4.8 project (the game)
+  project.godot
+  scenes/                   .tscn scenes
+  scripts/                  .gd scripts
+  export_presets.cfg        Android export configuration
+.github/workflows/          remote build pipeline
+app/                        legacy Kotlin prototype (frozen)
+*.md                        project state documentation
 ```
 
-Every package is created only when it has real code. No placeholder scripts.
-
-## Build pipeline
-
-1. JDK (Debian apt)
-2. Gradle 8.x (official distribution)
-3. Android SDK command-line tools (platforms + build-tools)
-4. aapt2 arm64 workaround (Google's prebuilt aapt2 is x86_64; use an arm64 build and point Gradle at it)
-5. `./gradlew assembleDebug` -> APK
-6. Install and launch on the device for verification
-
-## Testing
-
-- Unit tests for simulation and match engine (JVM, no device needed)
-- Instrumented/manual checks for UI, save/load and lifecycle on the device
+New modules are created only when they contain real code.

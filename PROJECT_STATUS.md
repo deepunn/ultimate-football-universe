@@ -1,23 +1,22 @@
 # PROJECT STATUS
 
-- **Phase:** 1 - Development infrastructure (first APK built)
+- **Phase:** 1 - Development infrastructure (Godot foundation)
 - **Date:** 2026-12-22
+- **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
 
 ## Milestones
 
-- [x] Environment probed (Android 16 tablet, arm64, Debian 13 PRoot, 70 GB free)
-- [x] Architecture decision recorded (ADR-001: Kotlin native, phased match visualization)
-- [x] Project documentation + git repository
-- [x] Full on-device toolchain: JDK 21, Gradle 8.13, Android SDK 35
-- [x] aapt2 arm64 workaround (qemu-x86_64)
-- [x] **First signed debug APK built and verified** (`app-debug.apk`, 8.3 MB)
-- [ ] APK installed and launched on device (blocked on user action)
-- [x] Design system foundations (dark-first theme)
-- [x] Adaptive navigation shell (rail/bottom bar)
-- [x] New career flow (name + club -> dashboard, in-memory)
-- [ ] Persistent save system (Room/SQLite)
-- [ ] World database
+- [x] Environment probed (Android 16 tablet, MT6789 Mali GPU, GLES 3.2, Debian 13 PRoot)
+- [x] Kotlin prototype built (first APK) - preserved as legacy at tag `kotlin-prototype-checkpoint`
+- [x] Godot 4.8 stable verified running locally (official Linux arm64 build)
+- [x] Godot editor verified NOT runnable under PRoot (real blocker, ADR-004)
+- [x] GDScript execution verified locally (`--headless --script`)
+- [x] Godot project created with first 3D scene (pitch, camera, light, animated ball)
+- [x] Android export preset + GitHub Actions build workflow prepared
+- [ ] Remote CI build verified (needs GitHub repository/credentials)
+- [ ] Godot APK installed and launched on device
+- [ ] Gameplay migration from prototype
 
 ## Honest scope statement
 
-This is a studio-scale vision. Progress is measured in verified, working increments; each session ends with a checkpoint committed to git.
+Studio-scale vision; progress in verified increments, each session checkpointed in git.

@@ -1,0 +1,68 @@
+name: Android Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Download Godot 4.8
+        run: |
+          mkdir -p "$HOME/godot"
+          curl -fL -o /tmp/godot.zip "https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=linux.x86_64.zip&platform=linux.64"
+          unzip -q /tmp/godot.zip -d "$HOME/godot"
+          sudo ln -sf "$HOME/godot/Godot_v4.8-stable_linux.x86_64" /usr/local/bin/godot
+          godot --version
+
+      - name: Download export templates
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          curl -fL -o /tmp/templates.tpz "https://downloads.godotengine.org/?version=4.8&flavor=stable&slug=export_templates.tpz&platform=templates"
+          unzip -q /tmp/templates.tpz -d /tmp/templates
+          mv /tmp/templates/templates/* "$HOME/.local/share/godot/export_templates/4.8.stable/"
+
+      - name: Create debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Configure signing path
+        working-directory: godot
+        run: sed -i "s#^keystore/debug=.*#keystore/debug=\"$HOME/.android/debug.keystore\"#" export_presets.cfg
+
+      - name: Import project
+        working-directory: godot
+        run: godot --headless --import || true
+
+      - name: Export debug APK
+        working-directory: godot
+        run: |
+          mkdir -p build
+          godot --headless --export-debug "Android" build/ufu-debug.apk
+
+      - name: Verify APK
+        working-directory: godot
+        run: |
+          ls -lh build/ufu-debug.apk
+          "$ANDROID_HOME"/build-tools/*/aapt dump badging build/ufu-debug.apk | head -n 3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ufu-debug-apk
+          path: godot/build/ufu-debug.apk

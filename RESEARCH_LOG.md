@@ -22,6 +22,15 @@ Findings:
 - AGP 8.9.1 + Gradle 8.13 + Kotlin 2.1.10 + Compose BOM 2025.02.00 built successfully on-device
   (5m 23s first build, no daemon, 1536m heap).
 
+## 2026-12-22 - Godot engine verification
+
+Findings:
+- Godot 4.8 stable: official Linux arm64 build runs natively here (`4.8.stable.official`).
+- `--headless --script` GDScript execution works.
+- Editor mode (import/export path) SIGSEGVs under PRoot on every 4.x version tested (4.6/4.7/4.8 arm64, 4.8 x86_64 via qemu), even under Xvfb, with seccomp off, single-thread and malloc tunables. Stripped binary, no symbols; crash inside `free()` on a worker thread during editor init.
+- Conclusion: remote CI for import/export is mandatory (ADR-004).
+- Device GPU: Mali (MT6789 / Helio G99 class), OpenGL ES 3.2, `/dev/mali0` present; Vulkan not confirmed.
+
 ## Pending research topics
 
 - aapt2 arm64 workaround with modern AGP

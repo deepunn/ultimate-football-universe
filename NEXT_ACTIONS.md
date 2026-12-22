@@ -1,12 +1,16 @@
 # NEXT ACTIONS
 
-Ordered backlog (top = next):
+1. **User:** provide GitHub repository + credentials (or authorize `gh` login) so the remote build pipeline can run
+2. Verify GitHub Actions build produces an installable Godot APK
+3. **User:** install the APK on the tablet (needs termux-setup-storage or wireless adb)
+4. Build the Godot main menu / new career flow (port from Kotlin prototype)
+5. Design system in Godot (UI theme resources)
+6. Save system (SQLite or ResourceSaver)
+7. World database generation (fictional football universe)
+8. Match engine v0 (deterministic, 2D tactical view on a SubViewport)
+9. Stylized 3D match presentation
 
-1. User: install and launch `app-debug.apk` on the tablet; confirm it opens
-2. Design system foundations (colors, typography, spacing, reusable components)
-3. App navigation shell (bottom nav phone / side nav tablet)
-4. Core simulation clock + save system (Room/SQLite)
-5. World database schema v1 + fictional world generator
-6. Squad screen (first real management screen)
-7. Match engine v0 (deterministic, 2D visualization)
-8. First JVM unit tests for simulation
+## Blocked
+
+- APK install verification on device: needs user action (shared storage not mounted in PRoot)
+- Remote builds: needs GitHub access
