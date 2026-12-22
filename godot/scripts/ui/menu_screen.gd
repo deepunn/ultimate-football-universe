@@ -4,6 +4,7 @@ extends Control
 const UI = preload("res://scripts/ui/ui.gd")
 const PitchBackdrop = preload("res://scripts/ui/pitch_backdrop.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
+const WorldGenerator = preload("res://scripts/data/world_generator.gd")
 
 var _app
 var _load_box: VBoxContainer
@@ -59,7 +60,7 @@ func _ready() -> void:
 	menu.add_child(_load_box)
 
 	left.add_child(UI.spacer())
-	left.add_child(UI.label("v0.2.0  ·  Godot 4.8  ·  Offline single-player", 13, UI.MUTED))
+	left.add_child(UI.label("v0.3.0  ·  Godot 4.8  ·  Offline single-player", 13, UI.MUTED))
 
 	# Right column: feature panel
 	var right := UI.vbox(16)
@@ -73,9 +74,26 @@ func _ready() -> void:
 	cv.add_child(UI.label("YOUR CLUB. YOUR CAREER.", 22, UI.GOLD, true))
 	cv.add_child(UI.wrapped_label("Take charge of a club in a living football world. Build the squad, set the tactics, manage the board and the fans, and watch your matches unfold in 3D.", 16, UI.TEXT))
 	cv.add_child(UI.divider())
-	cv.add_child(UI.label("6 countries  ·  12 leagues  ·  192 clubs  ·  4,608 players", 15, UI.MUTED))
-	cv.add_child(UI.label("Deterministic simulation  ·  Full season cycle  ·  Save slots", 15, UI.MUTED))
+	if WorldGenerator.real_world_available():
+		var rs: Dictionary = WorldGenerator.real_summary()
+		cv.add_child(UI.label("%d countries  ·  %d leagues  ·  %d clubs  ·  %s players" % [int(rs["countries"]), int(rs["leagues"]), int(rs["clubs"]), _thousands(int(rs["players"]))], 15, UI.MUTED))
+		cv.add_child(UI.label("Real clubs, squads and stadiums  ·  Deterministic simulation", 15, UI.MUTED))
+	else:
+		cv.add_child(UI.label("6 countries  ·  12 leagues  ·  192 clubs  ·  4,608 players", 15, UI.MUTED))
+		cv.add_child(UI.label("Deterministic simulation  ·  Full season cycle  ·  Save slots", 15, UI.MUTED))
 	right.add_child(UI.spacer())
+
+
+func _thousands(n: int) -> String:
+	var s := str(n)
+	var out := ""
+	var c := 0
+	for i in range(s.length() - 1, -1, -1):
+		out = s[i] + out
+		c += 1
+		if c % 3 == 0 and i > 0:
+			out = "," + out
+	return out
 
 
 func _on_new_career() -> void:

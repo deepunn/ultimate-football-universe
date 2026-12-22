@@ -1,34 +1,59 @@
 extends Node3D
-## Stylized 3D match presentation driven by the deterministic match result.
-## Builds the pitch, goals, 22 players and ball in code and plays the event
-## timeline (goals, saves, cards) over ~24 seconds.
+## 3D match presentation driven by the deterministic match result.
+## Builds a stadium (stands, crowd, floodlights, ad boards), a lined pitch,
+## goals with nets, 22 animated player figures and the ball entirely in code,
+## then plays the event timeline over MATCH_DURATION real seconds.
 
 signal finished
 
 const PITCH_LENGTH := 105.0
 const PITCH_WIDTH := 68.0
 const HALF_LENGTH := 52.5
+const HALF_WIDTH := 34.0
 const MATCH_DURATION := 24.0  # real seconds for 90 minutes
 
+const SKIN_TONES := ["F1C7A3", "E0AC7E", "C68863", "8D5524", "5C3317", "F5D0B0"]
+const HAIR_COLORS := ["1A1A1A", "2B1B0E", "4A2C17", "6B4A2A", "C9A227", "111111"]
+
 var _world
-var _result
+var _result: Dictionary
 var _events: Array = []
 var _event_index := 0
 var _minute := 0.0
-var _speed := 3.75
+var _speed := 90.0 / MATCH_DURATION
+var _time := 0.0
 var _finished := false
 var _home_goals := 0
 var _away_goals := 0
+var _rng := RandomNumberGenerator.new()
+
 var _ball: MeshInstance3D
+var _ball_shadow: MeshInstance3D
 var _ball_pos := Vector3.ZERO
-var _ball_target := Vector3.ZERO
-var _home_meshes: Array = []
-var _away_meshes: Array = []
+var _ball_from := Vector3.ZERO
+var _ball_to := Vector3.ZERO
+var _ball_t := 1.0
+var _ball_arc := 0.0
+var _ball_duration := 0.4
+
+var _camera: Camera3D
+var _cam_look := Vector3.ZERO
+var _home_rigs: Array = []
+var _away_rigs: Array = []
 var _home_base: Array = []
 var _away_base: Array = []
 var _home_color := Color("1B5E3B")
 var _away_color := Color("B71C1C")
-var _rng := RandomNumberGenerator.new()
+var _home_short := Color("0E2B1C")
+var _away_short := Color("3A0B0B")
+var _home_gk_color := Color("F9A825")
+var _away_gk_color := Color("00ACC1")
+var _last_team := ""
+var _celebrate_timer := 0.0
+var _scorer_rig = null
+var _last_event_side := ""
+var _mat_cache := {}
+
 var last_event_text := "Kick-off"
 var last_event_minute := 0
 var last_event_team := ""
@@ -38,27 +63,38 @@ func setup(world, result: Dictionary) -> void:
 	_world = world
 	_result = result
 	_events = result.get("events", []).duplicate(true)
-	_rng.seed = 12345
+	_rng.seed = 20261222
 	var home = world.clubs.get(result["home_id"])
 	var away = world.clubs.get(result["away_id"])
 	if home != null:
 		_home_color = _hex(home.primary_color, _home_color)
+		_home_short = _home_color.darkened(0.55)
 	if away != null:
 		_away_color = _hex(away.primary_color, _away_color)
+		_away_short = _away_color.darkened(0.55)
 	if _home_color.is_equal_approx(_away_color):
 		_away_color = Color("E53935")
+		_away_short = Color("4A0D0D")
+	if _home_color.get_luminance() > 0.75:
+		_home_color = Color("1B5E3B")
+	if _away_color.get_luminance() > 0.75:
+		_away_color = Color("B71C1C")
 	_build_environment()
+	_build_stadium()
 	_build_pitch()
 	_build_goals()
+	_build_ad_boards()
+	_build_floodlights()
 	var home_slots: Array = home.slot_list() if home != null else ["GK", "DL", "DC", "DC", "DR", "DM", "MC", "MC", "AML", "AMR", "ST"]
 	var away_slots: Array = away.slot_list() if away != null else home_slots
 	_home_base = _base_positions(home_slots, false)
 	_away_base = _base_positions(away_slots, true)
-	_build_team(_home_base, _home_color, _home_meshes)
-	_build_team(_away_base, _away_color, _away_meshes)
+	_build_team(_home_base, _home_color, _home_short, _home_gk_color, _home_rigs, home)
+	_build_team(_away_base, _away_color, _away_short, _away_gk_color, _away_rigs, away)
 	_build_ball()
-	_ball_pos = Vector3(0, 0.22, 0)
-	_ball_target = _ball_pos
+	_ball_pos = Vector3(0, 0.16, 0)
+	_ball_from = _ball_pos
+	_ball_to = _ball_pos
 	if _ball != null:
 		_ball.position = _ball_pos
 
@@ -69,81 +105,266 @@ func _hex(hex: String, fallback: Color) -> Color:
 	return fallback
 
 
-func _mat(color: Color, unshaded: bool = false) -> StandardMaterial3D:
+func _mat(color: Color, unshaded: bool = false, rough: float = 0.9) -> StandardMaterial3D:
+	var key := "%s|%s|%.2f" % [color.to_html(), str(unshaded), rough]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
+	m.roughness = rough
 	if unshaded:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mat_cache[key] = m
 	return m
 
 
+# ---------------------------------------------------------------- environment
+
 func _build_environment() -> void:
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("0A1018")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("9FB3C8")
-	env.ambient_light_energy = 0.7
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("07101F")
+	sky_mat.sky_horizon_color = Color("2C3A52")
+	sky_mat.ground_horizon_color = Color("1A2230")
+	sky_mat.ground_bottom_color = Color("0A0E14")
+	sky_mat.sun_angle_max = 18.0
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.9
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, 28, 0)
-	sun.light_energy = 1.25
-	sun.shadow_enabled = false
-	add_child(sun)
-	var cam := Camera3D.new()
-	add_child(cam)
-	cam.fov = 42.0
-	cam.look_at_from_position(Vector3(0, 70, 94), Vector3(0, 0, 16), Vector3.UP)
-	cam.current = true
 
+	var key := DirectionalLight3D.new()
+	key.rotation_degrees = Vector3(-58, 34, 0)
+	key.light_color = Color("F2F6FF")
+	key.light_energy = 1.5
+	key.shadow_enabled = true
+	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	key.directional_shadow_max_distance = 110.0
+	key.shadow_bias = 0.04
+	key.shadow_normal_bias = 1.4
+	add_child(key)
+
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-30, -140, 0)
+	fill.light_color = Color("9FB6D8")
+	fill.light_energy = 0.35
+	fill.shadow_enabled = false
+	add_child(fill)
+
+	_camera = Camera3D.new()
+	add_child(_camera)
+	_camera.fov = 48.0
+	_camera.position = Vector3(46, 24, 8)
+	_camera.look_at_from_position(Vector3(46, 24, 8), Vector3(0, 0, 0), Vector3.UP)
+	_camera.current = true
+
+
+# ---------------------------------------------------------------- stadium
+
+func _build_stadium() -> void:
+	# Surrounding apron / concourse.
+	var apron := BoxMesh.new()
+	apron.size = Vector3(150, 0.4, 200)
+	var am := MeshInstance3D.new()
+	am.mesh = apron
+	am.material_override = _mat(Color("20262E"))
+	am.position = Vector3(0, -0.22, 0)
+	add_child(am)
+
+	var concrete := _mat(Color("2A3038"))
+	var seat_hi := _mat(Color("39424E"))
+	var roof_mat := _mat(Color("151A21"))
+	var tier_rows := 6
+	var crowd_xforms: Array = []
+	var crowd_colors: Array = []
+
+	# Long sides (stands along x, facing the pitch).
+	for side in [-1.0, 1.0]:
+		for r in range(tier_rows):
+			var w := BoxMesh.new()
+			w.size = Vector3(2.4, 1.5, 118.0)
+			var mi := MeshInstance3D.new()
+			mi.mesh = w
+			mi.material_override = concrete if r % 2 == 0 else seat_hi
+			mi.position = Vector3(side * (HALF_WIDTH + 6.0 + r * 2.2), 1.0 + r * 1.5, 0)
+			add_child(mi)
+			# Crowd dots on each row.
+			for k in range(int(118.0 / 1.9)):
+				var z := -57.0 + k * 1.9 + _rng.randf_range(-0.3, 0.3)
+				if _rng.randf() < 0.12:
+					continue
+				var x: float = side * (HALF_WIDTH + 5.2 + r * 2.2) + _rng.randf_range(-0.5, 0.5)
+				var y: float = 1.9 + r * 1.5
+				var basis := Basis(Vector3.UP, _rng.randf_range(-0.4, 0.4))
+				crowd_xforms.append(Transform3D(basis, Vector3(x, y, z)))
+				crowd_colors.append(_crowd_color())
+		# Roof over the back rows.
+		var roof := BoxMesh.new()
+		roof.size = Vector3(16.0, 0.4, 122.0)
+		var rm := MeshInstance3D.new()
+		rm.mesh = roof
+		rm.material_override = roof_mat
+		rm.position = Vector3(side * (HALF_WIDTH + 13.0), 12.4, 0)
+		add_child(rm)
+
+	# Short sides (behind the goals).
+	for side in [-1.0, 1.0]:
+		for r in range(tier_rows):
+			var w := BoxMesh.new()
+			w.size = Vector3(74.0, 1.5, 2.4)
+			var mi := MeshInstance3D.new()
+			mi.mesh = w
+			mi.material_override = concrete if r % 2 == 0 else seat_hi
+			mi.position = Vector3(0, 1.0 + r * 1.5, side * (HALF_LENGTH + 6.0 + r * 2.2))
+			add_child(mi)
+			for k in range(int(74.0 / 1.9)):
+				var x := -37.0 + k * 1.9 + _rng.randf_range(-0.3, 0.3)
+				if _rng.randf() < 0.12:
+					continue
+				var z: float = side * (HALF_LENGTH + 5.2 + r * 2.2) + _rng.randf_range(-0.5, 0.5)
+				crowd_xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf_range(-0.4, 0.4)), Vector3(x, 1.9 + r * 1.5, z)))
+				crowd_colors.append(_crowd_color())
+		var roof2 := BoxMesh.new()
+		roof2.size = Vector3(78.0, 0.4, 16.0)
+		var rm2 := MeshInstance3D.new()
+		rm2.mesh = roof2
+		rm2.material_override = roof_mat
+		rm2.position = Vector3(0, 12.4, side * (HALF_LENGTH + 13.0))
+		add_child(rm2)
+
+	# Dugouts on the near touchline.
+	for side in [-1.0, 1.0]:
+		var dug := BoxMesh.new()
+		dug.size = Vector3(1.6, 0.3, 9.0)
+		var dm := MeshInstance3D.new()
+		dm.mesh = dug
+		dm.material_override = _mat(Color("11161C"))
+		dm.position = Vector3(-HALF_WIDTH - 3.0, 2.6, side * 22.0)
+		add_child(dm)
+		for k in range(4):
+			var post := BoxMesh.new()
+			post.size = Vector3(0.12, 2.6, 0.12)
+			var pm := MeshInstance3D.new()
+			pm.mesh = post
+			pm.material_override = _mat(Color("3A4150"))
+			pm.position = Vector3(-HALF_WIDTH - 3.0, 1.3, side * 22.0 - 4.0 + k * 2.6)
+			add_child(pm)
+
+	# Crowd as one multimesh draw call.
+	if not crowd_xforms.is_empty():
+		var crowd_mesh := BoxMesh.new()
+		crowd_mesh.size = Vector3(0.38, 0.62, 0.32)
+		var crowd_mat := StandardMaterial3D.new()
+		crowd_mat.vertex_color_use_as_albedo = true
+		crowd_mat.roughness = 1.0
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = crowd_mesh
+		mm.instance_count = crowd_xforms.size()
+		for i in range(crowd_xforms.size()):
+			mm.set_instance_transform(i, crowd_xforms[i])
+			mm.set_instance_color(i, crowd_colors[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = crowd_mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)
+
+
+func _crowd_color() -> Color:
+	var roll := _rng.randf()
+	if roll < 0.22:
+		return _home_color.lightened(_rng.randf_range(0.0, 0.25))
+	if roll < 0.36:
+		return _away_color.lightened(_rng.randf_range(0.0, 0.25))
+	var base := _rng.randf_range(0.08, 0.45)
+	return Color(base, base * 1.02, base * 1.12)
+
+
+# ---------------------------------------------------------------- pitch
 
 func _build_pitch() -> void:
-	# Grass stripes
-	var stripe_count := 10
+	var stripe_count := 14
 	var stripe_len: float = PITCH_LENGTH / float(stripe_count)
 	for i in range(stripe_count):
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(PITCH_WIDTH, stripe_len)
 		var mi := MeshInstance3D.new()
 		mi.mesh = plane
-		var shade := 0.0 if i % 2 == 0 else 0.045
-		mi.material_override = _mat(Color(0.11 + shade, 0.40 + shade, 0.17 + shade * 0.6))
+		var mat := _mat(Color(0.13, 0.38, 0.17) if i % 2 == 0 else Color(0.11, 0.32, 0.145), false, 0.95)
+		mi.material_override = mat
 		mi.position = Vector3(0, 0.0, -HALF_LENGTH + stripe_len * (i + 0.5))
 		add_child(mi)
-	var line_mat := _mat(Color(0.92, 0.94, 0.92), true)
-	var lw := 0.14
-	_add_line(-PITCH_WIDTH * 0.5, -HALF_LENGTH, PITCH_WIDTH * 0.5, -HALF_LENGTH, lw, line_mat)
-	_add_line(-PITCH_WIDTH * 0.5, HALF_LENGTH, PITCH_WIDTH * 0.5, HALF_LENGTH, lw, line_mat)
-	_add_line(-PITCH_WIDTH * 0.5, -HALF_LENGTH, -PITCH_WIDTH * 0.5, HALF_LENGTH, lw, line_mat)
-	_add_line(PITCH_WIDTH * 0.5, -HALF_LENGTH, PITCH_WIDTH * 0.5, HALF_LENGTH, lw, line_mat)
-	_add_line(-PITCH_WIDTH * 0.5, 0, PITCH_WIDTH * 0.5, 0, lw, line_mat)
-	# Center circle
+
+	var line_mat := _mat(Color(0.94, 0.95, 0.94), true)
+	var lw := 0.12
+	_add_line(-HALF_WIDTH, -HALF_LENGTH, HALF_WIDTH, -HALF_LENGTH, lw, line_mat)
+	_add_line(-HALF_WIDTH, HALF_LENGTH, HALF_WIDTH, HALF_LENGTH, lw, line_mat)
+	_add_line(-HALF_WIDTH, -HALF_LENGTH, -HALF_WIDTH, HALF_LENGTH, lw, line_mat)
+	_add_line(HALF_WIDTH, -HALF_LENGTH, HALF_WIDTH, HALF_LENGTH, lw, line_mat)
+	_add_line(-HALF_WIDTH, 0, HALF_WIDTH, 0, lw, line_mat)
+	# Center circle + spot.
 	var torus := TorusMesh.new()
 	torus.inner_radius = 9.0
-	torus.outer_radius = 9.3
-	torus.rings = 40
-	torus.ring_segments = 8
+	torus.outer_radius = 9.0 + lw
+	torus.rings = 48
+	torus.ring_segments = 6
 	var circle := MeshInstance3D.new()
 	circle.mesh = torus
 	circle.material_override = line_mat
-	circle.position = Vector3(0, 0.12, 0)
-	circle.rotation_degrees = Vector3(90, 0, 0)
+	circle.position = Vector3(0, 0.02, 0)
 	add_child(circle)
-	# Penalty and six-yard boxes
+	_add_disc(Vector3(0, 0.02, 0), 0.18, line_mat)
 	for side in [-1.0, 1.0]:
 		var goal_z: float = side * HALF_LENGTH
-		var pen_depth: float = 16.5 * side
+		var pen_depth: float = 16.5
 		var pen_half: float = 20.16
-		_add_line(-pen_half, goal_z, -pen_half, goal_z - pen_depth, lw, line_mat)
-		_add_line(pen_half, goal_z, pen_half, goal_z - pen_depth, lw, line_mat)
-		_add_line(-pen_half, goal_z - pen_depth, pen_half, goal_z - pen_depth, lw, line_mat)
+		_add_line(-pen_half, goal_z, -pen_half, goal_z - side * pen_depth, lw, line_mat)
+		_add_line(pen_half, goal_z, pen_half, goal_z - side * pen_depth, lw, line_mat)
+		_add_line(-pen_half, goal_z - side * pen_depth, pen_half, goal_z - side * pen_depth, lw, line_mat)
 		var six_half: float = 9.16
-		var six_depth: float = 5.5 * side
-		_add_line(-six_half, goal_z, -six_half, goal_z - six_depth, lw, line_mat)
-		_add_line(six_half, goal_z, six_half, goal_z - six_depth, lw, line_mat)
-		_add_line(-six_half, goal_z - six_depth, six_half, goal_z - six_depth, lw, line_mat)
+		var six_depth: float = 5.5
+		_add_line(-six_half, goal_z, -six_half, goal_z - side * six_depth, lw, line_mat)
+		_add_line(six_half, goal_z, six_half, goal_z - side * six_depth, lw, line_mat)
+		_add_line(-six_half, goal_z - side * six_depth, six_half, goal_z - side * six_depth, lw, line_mat)
+		var spot_z: float = goal_z - side * 11.0
+		_add_disc(Vector3(0, 0.02, spot_z), 0.16, line_mat)
+		# Penalty arc (only the part outside the box).
+		var prev := Vector2.ZERO
+		for k in range(13):
+			var ang: float = deg_to_rad(40.0 + 100.0 * float(k) / 12.0)
+			var pt := Vector2(cos(ang) * 9.15, spot_z - side * sin(ang) * 9.15)
+			if k > 0:
+				_add_line(prev.x, prev.y, pt.x, pt.y, lw, line_mat)
+			prev = pt
+		# Corner arcs.
+		for cx in [-1.0, 1.0]:
+			var cprev := Vector2.ZERO
+			for k in range(7):
+				var ang2: float = deg_to_rad(90.0 * float(k) / 6.0)
+				var pt2 := Vector2(cx * HALF_WIDTH - cx * cos(ang2) * 1.0, goal_z - side * sin(ang2) * 1.0)
+				if k > 0:
+					_add_line(cprev.x, cprev.y, pt2.x, pt2.y, lw, line_mat)
+				cprev = pt2
+
+
+func _add_disc(pos: Vector3, radius: float, mat: Material) -> void:
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = 0.02
+	var mi := MeshInstance3D.new()
+	mi.mesh = cyl
+	mi.material_override = mat
+	mi.position = pos
+	add_child(mi)
 
 
 func _add_line(x1: float, z1: float, x2: float, z2: float, width: float, mat: Material) -> void:
@@ -157,33 +378,150 @@ func _add_line(x1: float, z1: float, x2: float, z2: float, width: float, mat: Ma
 	var mi := MeshInstance3D.new()
 	mi.mesh = box
 	mi.material_override = mat
-	mi.position = Vector3((x1 + x2) * 0.5, 0.03, (z1 + z2) * 0.5)
+	mi.position = Vector3((x1 + x2) * 0.5, 0.02, (z1 + z2) * 0.5)
 	mi.rotation.y = atan2(-dz, dx)
 	add_child(mi)
 
 
+# ---------------------------------------------------------------- goals
+
 func _build_goals() -> void:
-	var post_mat := _mat(Color(0.95, 0.95, 0.95), true)
+	var post_mat := _mat(Color(0.97, 0.97, 0.97), true)
+	var net_mat := StandardMaterial3D.new()
+	net_mat.albedo_color = Color(1, 1, 1, 0.28)
+	net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	net_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var half_w := 3.66
 	var bar_h := 2.44
 	for side in [-1.0, 1.0]:
 		var z: float = side * HALF_LENGTH
 		for sx in [-1.0, 1.0]:
 			var post := BoxMesh.new()
-			post.size = Vector3(0.14, bar_h, 0.14)
+			post.size = Vector3(0.12, bar_h, 0.12)
 			var pm := MeshInstance3D.new()
 			pm.mesh = post
 			pm.material_override = post_mat
 			pm.position = Vector3(sx * half_w, bar_h * 0.5, z)
 			add_child(pm)
 		var bar := BoxMesh.new()
-		bar.size = Vector3(half_w * 2.0 + 0.14, 0.14, 0.14)
+		bar.size = Vector3(half_w * 2.0 + 0.12, 0.12, 0.12)
 		var bm := MeshInstance3D.new()
 		bm.mesh = bar
 		bm.material_override = post_mat
 		bm.position = Vector3(0, bar_h, z)
 		add_child(bm)
+		# Net: back plane + side planes drawn with thin lines.
+		var depth := 2.0
+		var nz: float = z + side * depth
+		for k in range(13):
+			var x := -half_w + k * (half_w * 2.0 / 12.0)
+			_add_net_line(Vector3(x, 0.05, z), Vector3(x, bar_h, nz), net_mat)
+		for k in range(6):
+			var y := bar_h * float(k) / 5.0
+			_add_net_line(Vector3(-half_w, maxf(0.05, y), z), Vector3(-half_w, maxf(0.05, y), nz), net_mat)
+			_add_net_line(Vector3(half_w, maxf(0.05, y), z), Vector3(half_w, maxf(0.05, y), nz), net_mat)
+		for k in range(5):
+			var y2 := bar_h * float(k) / 4.0
+			_add_net_line(Vector3(-half_w, maxf(0.05, y2), nz), Vector3(half_w, maxf(0.05, y2), nz), net_mat)
 
+
+func _add_net_line(from: Vector3, to: Vector3, mat: Material) -> void:
+	var box := BoxMesh.new()
+	var d: Vector3 = to - from
+	box.size = Vector3(0.02, 0.02, maxf(d.length(), 0.02))
+	var mi := MeshInstance3D.new()
+	mi.mesh = box
+	mi.material_override = mat
+	mi.position = (from + to) * 0.5
+	# Orient the long axis (z) along the segment.
+	var dir: Vector3 = d.normalized()
+	var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var right: Vector3 = dir.cross(up).normalized()
+	var new_up: Vector3 = right.cross(dir).normalized()
+	mi.transform.basis = Basis(right, new_up, dir)
+	add_child(mi)
+
+
+# ---------------------------------------------------------------- ad boards
+
+func _build_ad_boards() -> void:
+	var texts := ["UFU", "ULTIMATE FOOTBALL", "NIGHT SHIFT", "GODOT", "FUTBOL", "STADIUM"]
+	var colors := ["0D47A1", "1A1A1A", "B71C1C", "00695C", "F9A825", "283593"]
+	var idx := 0
+	# Long sides.
+	for side in [-1.0, 1.0]:
+		for k in range(9):
+			var z := -40.0 + k * 10.0
+			_add_ad_board(Vector3(side * (HALF_WIDTH + 2.4), 0.55, z), Vector3(0.25, 1.1, 9.0), colors[idx % colors.size()], texts[idx % texts.size()], Vector3(-side, 0, 0))
+			idx += 1
+	# Short sides.
+	for side in [-1.0, 1.0]:
+		for k in range(6):
+			var x := -25.0 + k * 10.0
+			_add_ad_board(Vector3(x, 0.55, side * (HALF_LENGTH + 2.6)), Vector3(9.0, 1.1, 0.25), colors[idx % colors.size()], texts[idx % texts.size()], Vector3(0, 0, -side))
+			idx += 1
+
+
+func _add_ad_board(pos: Vector3, size: Vector3, color_hex: String, text: String, face_dir: Vector3) -> void:
+	var box := BoxMesh.new()
+	box.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = box
+	mi.material_override = _mat(Color(color_hex))
+	mi.position = pos
+	add_child(mi)
+	var lbl := Label3D.new()
+	lbl.text = text
+	lbl.font_size = 64
+	lbl.pixel_size = 0.006
+	lbl.modulate = Color("F2F2F2")
+	lbl.outline_size = 0
+	lbl.double_sided = false
+	lbl.shaded = false
+	lbl.position = pos + face_dir * 0.15
+	lbl.rotation = Vector3(0, atan2(face_dir.x, face_dir.z), 0)
+	add_child(lbl)
+
+
+# ---------------------------------------------------------------- floodlights
+
+func _build_floodlights() -> void:
+	var mast_mat := _mat(Color("3A4150"))
+	var lamp_mat := StandardMaterial3D.new()
+	lamp_mat.albedo_color = Color("FFF7E0")
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color("FFF1C9")
+	lamp_mat.emission_energy_multiplier = 2.2
+	lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var mast := CylinderMesh.new()
+			mast.top_radius = 0.25
+			mast.bottom_radius = 0.45
+			mast.height = 20.0
+			var mm := MeshInstance3D.new()
+			mm.mesh = mast
+			mm.material_override = mast_mat
+			mm.position = Vector3(sx * 54.0, 10.0, sz * 62.0)
+			add_child(mm)
+			var head := BoxMesh.new()
+			head.size = Vector3(5.0, 2.2, 0.5)
+			var hm := MeshInstance3D.new()
+			hm.mesh = head
+			hm.material_override = lamp_mat
+			hm.position = Vector3(sx * 54.0, 20.6, sz * 62.0)
+			hm.rotation_degrees = Vector3(24.0, 0, 0)
+			add_child(hm)
+			var glow := OmniLight3D.new()
+			glow.light_color = Color("FFF2D0")
+			glow.light_energy = 1.2
+			glow.omni_range = 40.0
+			glow.position = Vector3(sx * 50.0, 18.0, sz * 58.0)
+			glow.shadow_enabled = false
+			add_child(glow)
+
+
+# ---------------------------------------------------------------- players
 
 func _base_positions(slots: Array, mirror: bool) -> Array:
 	var out: Array = []
@@ -195,13 +533,13 @@ func _base_positions(slots: Array, mirror: bool) -> Array:
 		var p := Vector2(0, 0)
 		match slot:
 			"GK":
-				p = Vector2(0, -46)
+				p = Vector2(0, -48)
 			"DL":
 				p = Vector2(-26, -32)
 			"DR":
 				p = Vector2(26, -32)
 			"DC":
-				p = Vector2(-9 if dc_i == 0 else 9, -34)
+				p = Vector2(-9 if dc_i == 0 else 9, -35)
 				dc_i += 1
 			"DM":
 				if dm_i == 0:
@@ -238,41 +576,145 @@ func _base_positions(slots: Array, mirror: bool) -> Array:
 	return out
 
 
-func _build_team(base: Array, color: Color, into: Array) -> void:
-	var cap := CapsuleMesh.new()
-	cap.radius = 0.42
-	cap.height = 1.85
-	var mat := _mat(color)
+func _build_team(base: Array, color: Color, short_color: Color, gk_color: Color, into: Array, club) -> void:
 	for i in range(base.size()):
-		var mi := MeshInstance3D.new()
-		mi.mesh = cap
-		mi.material_override = mat
-		mi.position = Vector3(base[i].x, 0.92, base[i].y)
-		add_child(mi)
-		into.append(mi)
+		var is_gk: bool = i == 0
+		var rig: Dictionary = _make_player_rig(color, short_color, gk_color if is_gk else color, is_gk, i)
+		rig["base"] = base[i]
+		rig["node"].position = Vector3(base[i].x, 0.02, base[i].y)
+		add_child(rig["node"])
+		into.append(rig)
+
+
+func _make_player_rig(kit: Color, shorts: Color, gk_kit: Color, is_gk: bool, index: int) -> Dictionary:
+	var node := Node3D.new()
+	var jersey := gk_kit if is_gk else kit
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(_rng.randi()) + index * 7919
+	var skin := Color(SKIN_TONES[rng.randi_range(0, SKIN_TONES.size() - 1)])
+	var hair_col := Color(HAIR_COLORS[rng.randi_range(0, HAIR_COLORS.size() - 1)])
+
+	var torso := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.24
+	cap.height = 0.78
+	torso.mesh = cap
+	torso.material_override = _mat(jersey, false, 0.8)
+	torso.position = Vector3(0, 1.18, 0)
+	node.add_child(torso)
+
+	var shorts_m := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(0.38, 0.24, 0.26)
+	shorts_m.mesh = sb
+	shorts_m.material_override = _mat(shorts if not is_gk else Color("1A1A1A"), false, 0.9)
+	shorts_m.position = Vector3(0, 0.82, 0)
+	node.add_child(shorts_m)
+
+	var head := MeshInstance3D.new()
+	var hs := SphereMesh.new()
+	hs.radius = 0.13
+	hs.height = 0.26
+	head.mesh = hs
+	head.material_override = _mat(skin, false, 0.7)
+	head.position = Vector3(0, 1.67, 0)
+	node.add_child(head)
+
+	var hair := MeshInstance3D.new()
+	var hh := SphereMesh.new()
+	hh.radius = 0.135
+	hh.height = 0.15
+	hair.mesh = hh
+	hair.material_override = _mat(hair_col, false, 1.0)
+	hair.position = Vector3(0, 1.72, -0.01)
+	node.add_child(hair)
+
+	var legs: Array = []
+	var arms: Array = []
+	for sx in [-1.0, 1.0]:
+		var leg_pivot := Node3D.new()
+		leg_pivot.position = Vector3(sx * 0.12, 0.78, 0)
+		node.add_child(leg_pivot)
+		var leg := MeshInstance3D.new()
+		var lc := CapsuleMesh.new()
+		lc.radius = 0.075
+		lc.height = 0.56
+		leg.mesh = lc
+		leg.material_override = _mat(skin, false, 0.8)
+		leg.position = Vector3(0, -0.32, 0)
+		leg_pivot.add_child(leg)
+		var sock := MeshInstance3D.new()
+		var sk := CylinderMesh.new()
+		sk.top_radius = 0.08
+		sk.bottom_radius = 0.07
+		sk.height = 0.24
+		sock.mesh = sk
+		sock.material_override = _mat(jersey, false, 0.9)
+		sock.position = Vector3(0, -0.5, 0)
+		leg_pivot.add_child(sock)
+		legs.append(leg_pivot)
+
+		var arm_pivot := Node3D.new()
+		arm_pivot.position = Vector3(sx * 0.3, 1.42, 0)
+		node.add_child(arm_pivot)
+		var arm := MeshInstance3D.new()
+		var ac := CapsuleMesh.new()
+		ac.radius = 0.055
+		ac.height = 0.48
+		arm.mesh = ac
+		arm.material_override = _mat(skin, false, 0.8)
+		arm.position = Vector3(0, -0.22, 0)
+		arm_pivot.add_child(arm)
+		arms.append(arm_pivot)
+
+	return {
+		"node": node, "legs": legs, "arms": arms, "is_gk": is_gk,
+		"phase": rng.randf_range(0.0, TAU), "speed": 0.0,
+		"jitter": Vector2(rng.randf_range(-1.2, 1.2), rng.randf_range(-1.2, 1.2)),
+	}
 
 
 func _build_ball() -> void:
 	var sph := SphereMesh.new()
-	sph.radius = 0.22
-	sph.height = 0.44
+	sph.radius = 0.14
+	sph.height = 0.28
 	_ball = MeshInstance3D.new()
 	_ball.mesh = sph
-	_ball.material_override = _mat(Color(0.98, 0.98, 0.98))
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.97, 0.97, 0.97)
+	m.roughness = 0.35
+	m.metallic = 0.1
+	_ball.material_override = m
 	add_child(_ball)
+	_ball_shadow = MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.16
+	disc.bottom_radius = 0.16
+	disc.height = 0.005
+	_ball_shadow.mesh = disc
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color(0, 0, 0, 0.35)
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ball_shadow.material_override = sm
+	add_child(_ball_shadow)
 
+
+# ---------------------------------------------------------------- match loop
 
 func _process(delta: float) -> void:
-	if _finished:
+	if _finished or _result.is_empty():
 		return
-	if _result == null:
-		return
+	_time += delta
 	_minute += delta * _speed
-	# Process all events reached so far.
 	while _event_index < _events.size() and float(_events[_event_index]["minute"]) <= _minute:
 		_apply_event(_events[_event_index])
 		_event_index += 1
+	if _celebrate_timer > 0.0:
+		_celebrate_timer = maxf(0.0, _celebrate_timer - delta)
+	_update_ball(delta)
 	_update_motion(delta)
+	_update_camera(delta)
 	if _minute >= 90.0 and _event_index >= _events.size():
 		_minute = 90.0
 		_finished = true
@@ -287,48 +729,154 @@ func _apply_event(ev: Dictionary) -> void:
 	var ez: float = float(ev.get("z", 50.0))
 	var tx: float = ex if team == "home" else -ex
 	var tz: float = (ez - HALF_LENGTH) if team == "home" else (HALF_LENGTH - ez)
-	_ball_target = Vector3(tx, 0.22, tz)
 	last_event_minute = int(ev.get("minute", 0))
 	last_event_team = team
+	_last_team = team
 	var pname := ""
+	var rig = null
+	var lineup: Array = []
 	if _world != null:
 		var p = _world.players.get(ev.get("player", ""))
 		if p != null:
 			pname = p.short_name()
+	var lineups: Dictionary = _result.get("lineups", {})
+	lineup = lineups.get("home" if team == "home" else "away", [])
+	var xi_rigs: Array = _home_rigs if team == "home" else _away_rigs
+	var idx: int = lineup.find(str(ev.get("player", "")))
+	if idx >= 0 and idx < xi_rigs.size():
+		rig = xi_rigs[idx]
+	elif not xi_rigs.is_empty():
+		rig = xi_rigs[_rng.randi_range(0, xi_rigs.size() - 1)]
 	var text: String = str(ev.get("text", ""))
-	if ev["type"] == "goal":
-		if team == "home":
-			_home_goals += 1
-		else:
-			_away_goals += 1
-		_ball_target = Vector3(tx * 0.35, 0.22, tz + (3.0 if team == "home" else -3.0))
-		last_event_text = "GOAL!  %s  (%d')  %s" % [pname, int(ev.get("minute", 0)), text]
-	elif ev["type"] == "save":
-		last_event_text = "%d'  Save!  %s" % [int(ev.get("minute", 0)), pname]
-	elif ev["type"] == "miss":
-		last_event_text = "%d'  Off target  %s" % [int(ev.get("minute", 0)), pname]
-	elif ev["type"] == "yellow":
-		last_event_text = "%d'  Yellow card  %s" % [int(ev.get("minute", 0)), pname]
-	elif ev["type"] == "red":
-		last_event_text = "%d'  RED CARD  %s" % [int(ev.get("minute", 0)), pname]
-	else:
-		last_event_text = "%d'  %s" % [int(ev.get("minute", 0)), text]
+	match str(ev["type"]):
+		"goal":
+			if team == "home":
+				_home_goals += 1
+			else:
+				_away_goals += 1
+			var goal_z: float = HALF_LENGTH - 1.0 if team == "home" else -HALF_LENGTH + 1.0
+			_flight_to(Vector3(clampf(tx, -3.2, 3.2), 0.16, goal_z), 1.2, 0.55)
+			last_event_text = "GOAL!  %s  (%d')  %s" % [pname, int(ev.get("minute", 0)), text]
+			_celebrate_timer = 2.6
+			_scorer_rig = rig
+		"save":
+			_flight_to(Vector3(tx, 0.16, tz), 1.0, 0.35)
+			last_event_text = "%d'  Save!  %s" % [int(ev.get("minute", 0)), pname]
+		"miss":
+			_flight_to(Vector3(tx, 0.16, tz), 1.6, 0.35)
+			last_event_text = "%d'  Off target  %s" % [int(ev.get("minute", 0)), pname]
+		"yellow":
+			last_event_text = "%d'  Yellow card  %s" % [int(ev.get("minute", 0)), pname]
+		"red":
+			last_event_text = "%d'  RED CARD  %s" % [int(ev.get("minute", 0)), pname]
+		_:
+			last_event_text = "%d'  %s" % [int(ev.get("minute", 0)), text]
+
+
+func _flight_to(target: Vector3, arc: float, duration: float = 0.45) -> void:
+	_ball_from = _ball_pos
+	_ball_to = target
+	_ball_t = 0.0
+	_ball_arc = arc
+	_ball_duration = duration
+
+
+func _update_ball(delta: float) -> void:
+	if _ball_t < 1.0:
+		_ball_t = minf(1.0, _ball_t + delta / _ball_duration)
+		var t := _ball_t * _ball_t * (3.0 - 2.0 * _ball_t)
+		_ball_pos = _ball_from.lerp(_ball_to, t)
+		_ball_pos.y = 0.16 + sin(PI * _ball_t) * _ball_arc
+	if _ball != null:
+		_ball.position = _ball_pos
+	if _ball_shadow != null:
+		_ball_shadow.position = Vector3(_ball_pos.x, 0.03, _ball_pos.z)
+		var s: float = clampf(1.0 - (_ball_pos.y - 0.16) * 0.3, 0.35, 1.0)
+		_ball_shadow.scale = Vector3(s, 1.0, s)
 
 
 func _update_motion(delta: float) -> void:
-	if _ball != null:
-		_ball_pos = _ball_pos.lerp(_ball_target, clampf(delta * 5.0, 0.0, 1.0))
-		_ball.position = _ball_pos
 	var ball2 := Vector2(_ball_pos.x, _ball_pos.z)
-	var t := clampf(delta * 2.2, 0.0, 1.0)
-	for i in range(_home_meshes.size()):
-		var target: Vector2 = _home_base[i] + Vector2(ball2.x * 0.22, clampf(ball2.y * 0.25, -18.0, 22.0))
-		var cur: Vector3 = _home_meshes[i].position
-		_home_meshes[i].position = Vector3(lerpf(cur.x, target.x, t), 0.92, lerpf(cur.z, target.y, t))
-	for i in range(_away_meshes.size()):
-		var target: Vector2 = _away_base[i] + Vector2(ball2.x * 0.22, clampf(ball2.y * 0.25, -18.0, 22.0))
-		var cur: Vector3 = _away_meshes[i].position
-		_away_meshes[i].position = Vector3(lerpf(cur.x, target.x, t), 0.92, lerpf(cur.z, target.y, t))
+	for side in ["home", "away"]:
+		var rigs: Array = _home_rigs if side == "home" else _away_rigs
+		var bases: Array = _home_base if side == "home" else _away_base
+		var sign := 1.0 if side == "home" else -1.0
+		for i in range(rigs.size()):
+			var rig: Dictionary = rigs[i]
+			var node: Node3D = rig["node"]
+			var base: Vector2 = bases[i]
+			var cur := Vector2(node.position.x, node.position.z)
+			var target := base
+			# Team shape drifts with the ball, pushes up when attacking.
+			target.x += ball2.x * 0.20
+			target.y += ball2.y * 0.30
+			if _last_team == side:
+				target.y += sign * 4.5
+			elif _last_team != "":
+				target.y -= sign * 3.5
+			# Goalkeeper keeps the line and tracks the ball.
+			if rig["is_gk"]:
+				target = Vector2(clampf(ball2.x * 0.10, -5.5, 5.5), base.y + clampf(ball2.y * 0.03, -3.0, 1.5))
+			else:
+				var d_to_ball := cur.distance_to(ball2)
+				if d_to_ball < 16.0:
+					# Nearest players press the ball.
+					var press: float = clampf((16.0 - d_to_ball) / 16.0, 0.0, 1.0)
+					target = target.lerp(ball2, press * 0.75)
+			target += rig["jitter"] * sin(_time * 0.8 + float(rig["phase"])) * 0.6
+			target.x = clampf(target.x, -HALF_WIDTH + 1.5, HALF_WIDTH - 1.5)
+			target.y = clampf(target.y, -HALF_LENGTH + 1.0, HALF_LENGTH - 1.0)
+			var to := target - cur
+			var dist := to.length()
+			var speed: float = clampf(dist * 2.2, 1.2, 9.5)
+			if _celebrate_timer > 0.0 and rig == _scorer_rig:
+				speed = 4.0
+			var step: float = minf(dist, speed * delta)
+			var np := cur + (to.normalized() * step if dist > 0.001 else Vector2.ZERO)
+			node.position.x = np.x
+			node.position.z = np.y
+			rig["speed"] = lerpf(float(rig["speed"]), speed, clampf(delta * 5.0, 0.0, 1.0))
+			if dist > 0.2:
+				var target_angle := atan2(to.x, to.y)
+				node.rotation.y = lerp_angle(node.rotation.y, target_angle, clampf(delta * 8.0, 0.0, 1.0))
+			_animate_rig(rig, delta)
+
+
+func _animate_rig(rig: Dictionary, delta: float) -> void:
+	var node: Node3D = rig["node"]
+	var speed: float = rig["speed"]
+	var amp: float = clampf(speed / 9.5, 0.0, 1.0)
+	rig["phase"] = float(rig["phase"]) + delta * (3.0 + speed * 2.2)
+	var ph: float = rig["phase"]
+	var swing: float = sin(ph) * amp * 0.85
+	var legs: Array = rig["legs"]
+	var arms: Array = rig["arms"]
+	legs[0].rotation.x = swing
+	legs[1].rotation.x = -swing
+	if _celebrate_timer > 0.0 and rig == _scorer_rig:
+		arms[0].rotation.x = -2.6
+		arms[1].rotation.x = -2.6
+		node.position.y = 0.02 + absf(sin(_time * 6.0)) * 0.35
+	else:
+		arms[0].rotation.x = -swing * 0.8
+		arms[1].rotation.x = swing * 0.8
+		node.position.y = 0.02 + absf(sin(ph)) * 0.05 * amp
+
+
+func _update_camera(delta: float) -> void:
+	var focus := Vector3(_ball_pos.x * 0.55, 0.0, _ball_pos.z * 0.9)
+	if _celebrate_timer > 0.0 and _scorer_rig != null:
+		var sp: Vector3 = _scorer_rig["node"].position
+		focus = Vector3(sp.x, 0.8, sp.z)
+	var desired: Vector3
+	if _celebrate_timer > 0.0:
+		desired = focus + Vector3(20.0, 11.0, 20.0)
+	else:
+		desired = Vector3(focus.x + 46.0, 30.0 + absf(focus.z) * 0.04, focus.z * 0.62 + 6.0)
+	_camera.position = _camera.position.lerp(desired, clampf(delta * 1.6, 0.0, 1.0))
+	_cam_look = _cam_look.lerp(focus, clampf(delta * 2.0, 0.0, 1.0))
+	if _camera.position.distance_to(_cam_look) > 0.5:
+		_camera.look_at(_cam_look, Vector3.UP)
 
 
 func skip() -> void:

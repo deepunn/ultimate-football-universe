@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 2 - Playable core loop (Godot 4.8 vertical slice: world, career, match engine, 3D match, saves)
+- **Phase:** 3 - Real-world database integrated (Godot 4.8: real clubs/players/stadiums, compact saves, AI managers, improved 3D presentation)
 - **Date:** 2026-12-22
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.2.0 (versionCode 2)
+- **Version:** 0.3.0 (versionCode 3)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -14,24 +14,18 @@
 - [x] Godot editor verified NOT runnable under PRoot (real blocker, ADR-004)
 - [x] GDScript execution verified locally (`--headless --script`)
 - [x] GitHub repository connected (token auth, push verified)
-- [x] **GitHub Actions pipeline verified: Godot APK built, signed, arm64-verified** (run 51114341990, 51115108658)
-- [x] Core data layer: deterministic RNG, players (attributes, positions, value, wage, contracts), clubs (formations, tactics, best XI), leagues (fixtures, table), world
-- [x] World generator: 6 countries, 12 leagues, 192 clubs, 4,608 players, full double round-robin fixtures (~0.6 s)
-- [x] Deterministic match engine: team ratings, tactics modifiers, xG, chances, goals, scorers, assists, cards, possession/passing stats, player stats and fitness
-- [x] League simulation: round simulation, standings, season rollover (aging, growth/decline, contracts, new fixtures)
-- [x] Career layer: manager, club, calendar, news feed, board/fan confidence, personal bank, season archive
-- [x] Save system: 8 JSON slots under `user://saves`, SHA-256 checksum, automatic backup + fallback, metadata, corruption detection
-- [x] UI: main menu, new career (country/league/club picker), career shell (dashboard, squad, player profile, tactics, transfers, league table), match screen
-- [x] Tactics screen: 4 formations + projected XI + 5 instruction sliders wired to match engine multipliers and pass accuracy
-- [x] Transfer market v1: buy/sell players with asking price, budget, wage-budget and squad-size rules; persisted in saves
-- [x] Local rendered visual verification (Xvfb + OpenGL3) of all 10 screens including live 3D match and full-time stats
-- [x] CI run 51119239059 (c83c24e) success: tests ran before export; APK 0.2.0 verified with stable debug keystore (CN=UFU Debug)
-- [x] 3D match presentation: pitch, lines, goals, 22 animated players, ball, event timeline (goals/saves/cards), scoreboard, skip, stats
-- [x] Automated tests: 82 core checks + 42 UI flow checks, all headless (run in CI before export)
-- [x] CI: tests -> export -> verify -> artifact; stable debug keystore; tag-triggered GitHub Release job
+- [x] GitHub Actions pipeline verified: Godot APK built, signed, arm64-verified
+- [x] v0.2.0 vertical slice: fictional world, career loop, match engine, 3D match, saves, tactics, transfers, 82+42 tests, published GitHub Release
+- [x] Real football world database collected from Wikipedia (39 countries, 53 leagues, 920 clubs, 23,753 players) with a reproducible Python pipeline in `tools/`
+- [x] Playable real world in engine (`WorldGenerator.generate_real`): real names, squads, ages, stadiums, cities, kit colours; deterministic attributes/values/finances
+- [x] Compact binary saves for the real world (~1 MB instead of ~26 MB), gzip + SHA-256 + backup fallback, legacy saves still load
+- [x] AI managers: formation/tactics selection, in-match adaptation, AI-to-AI transfer windows, academy intake, weekly refresh
+- [x] 3D match presentation rebuilt: stadium bowl, crowd, floodlights, ad boards, goal nets, player figures with limbs, ball shadow, broadcast camera, goal celebrations
+- [x] Real world wired into new career, menu, dashboard and save/load flow
+- [x] Automated tests: 107 core checks + 42 UI flow checks, all headless (run in CI before export)
 - [ ] Godot APK installed and launched on device (user action pending)
-- [ ] Training, finances, media, editor, audio, expanded world (see FEATURE_COMPLETION_MATRIX.md)
+- [ ] Training, finances, media, editor, audio, in-game phone, expanded world (see FEATURE_COMPLETION_MATRIX.md)
 
 ## Honest scope statement
 
-The original master prompt describes a studio-scale football life sim (158 countries, 298 leagues, 4,393 clubs, realistic 3D match, life simulation, media, in-game phone, editor...). That is NOT what exists yet. What exists is a verified, tested vertical slice: fictional 6-country world, career mode, deterministic simulation, stylized 3D match, saves. Progress continues in verified increments, each checkpointed in git.
+The original master prompt describes a studio-scale football life sim (158 countries, 298 leagues, 4,393 clubs, realistic 3D match, life simulation, media, in-game phone, editor...). The project now has a real-world database with 39 countries / 53 leagues / 920 clubs / 23,753 players, a working career loop, AI managers, a deterministic match engine, compact saves and a stadium-level 3D presentation. It is still not that full studio product: animation, media, editor, audio and the remaining depth are tracked honestly in `FEATURE_COMPLETION_MATRIX.md`.

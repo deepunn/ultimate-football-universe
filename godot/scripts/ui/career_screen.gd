@@ -435,15 +435,13 @@ func _show_player(player_id: String) -> void:
 		var gv := UI.vbox(6)
 		gp.add_child(gv)
 		gv.add_child(UI.label(g[1], 12, UI.MUTED, true))
-		for attr_key in _career.world.players[player_id].attrs.keys():
-			pass
 		var attr_list: Array = _attrs_in_group(g[0])
 		for key in attr_list:
 			var row := UI.hbox(8)
 			var k := UI.label(_attr_name(key), 14, UI.TEXT)
 			k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(k)
-			var val: int = int(p.attrs.get(key, 50))
+			var val: int = int(p.attr(key))
 			var v := UI.label(str(val), 15, _ovr_color(val), true)
 			v.custom_minimum_size = Vector2(34, 0)
 			v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

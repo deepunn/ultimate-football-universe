@@ -3,6 +3,15 @@ extends RefCounted
 ## personality, development, contract and season stats.
 
 const POSITIONS := ["GK", "DC", "DL", "DR", "DM", "MC", "ML", "MR", "AMC", "AML", "AMR", "ST"]
+const ATTR_KEYS := ["passing", "shooting", "dribbling", "crossing", "finishing", "tackling", "marking", "heading", "ball_control", "first_touch", "technique",
+	"decisions", "vision", "composure", "leadership", "concentration", "anticipation", "teamwork", "determination", "professionalism", "pressure", "consistency",
+	"pace", "acceleration", "strength", "stamina", "agility", "balance", "jumping", "natural_fitness",
+	"reflexes", "handling", "one_on_ones", "aerial_reach", "kicking"]
+const ATTR_INDEX := {"passing": 0, "shooting": 1, "dribbling": 2, "crossing": 3, "finishing": 4, "tackling": 5, "marking": 6, "heading": 7, "ball_control": 8, "first_touch": 9, "technique": 10,
+	"decisions": 11, "vision": 12, "composure": 13, "leadership": 14, "concentration": 15, "anticipation": 16, "teamwork": 17, "determination": 18, "professionalism": 19, "pressure": 20, "consistency": 21,
+	"pace": 22, "acceleration": 23, "strength": 24, "stamina": 25, "agility": 26, "balance": 27, "jumping": 28, "natural_fitness": 29,
+	"reflexes": 30, "handling": 31, "one_on_ones": 32, "aerial_reach": 33, "kicking": 34}
+const GK_KEYS := ["reflexes", "handling", "one_on_ones", "aerial_reach", "kicking"]
 
 const ATTR_GROUPS := {
 	"technical": ["passing", "shooting", "dribbling", "crossing", "finishing", "tackling", "marking", "heading", "ball_control", "first_touch", "technique"],
@@ -51,7 +60,7 @@ var position := "MC"
 var foot := "Right"
 var club_id := ""
 var squad_number := 0
-var attrs := {}
+var attrs := PackedByteArray()   # 35 compact attribute values (0..99), indexed by ATTR_KEYS
 var overall := 50
 var potential := 60
 var morale := 70
@@ -67,6 +76,8 @@ var career_stats := {"apps": 0, "goals": 0, "assists": 0}
 
 
 func full_name() -> String:
+	if last_name.is_empty():
+		return first_name
 	return first_name + " " + last_name
 
 
@@ -77,7 +88,48 @@ func short_name() -> String:
 
 
 func attr(key: String) -> float:
-	return float(attrs.get(key, 50))
+	var idx: int = ATTR_INDEX.get(key, -1)
+	if idx < 0 or idx >= attrs.size():
+		return 50.0
+	return float(attrs[idx])
+
+
+func set_attr(key: String, value: int) -> void:
+	var idx: int = ATTR_INDEX.get(key, -1)
+	if idx < 0:
+		return
+	if attrs.size() < ATTR_KEYS.size():
+		var old_size := attrs.size()
+		attrs.resize(ATTR_KEYS.size())
+		for i in range(old_size, attrs.size()):
+			attrs[i] = 50
+	attrs[idx] = clampi(value, 1, 99)
+
+
+func recompute_value() -> void:
+	## Market value (EUR) and weekly wage derived from overall, age and potential.
+	var age_factor := 1.0
+	if age <= 23:
+		age_factor = 1.25
+	elif age <= 28:
+		age_factor = 1.0
+	elif age <= 31:
+		age_factor = 0.7
+	elif age <= 34:
+		age_factor = 0.4
+	else:
+		age_factor = 0.2
+	var pot_factor := 1.0 + float(potential - overall) * 0.015
+	var raw_value := pow(float(overall), 3.0) * 24.0 * age_factor * pot_factor
+	value = int(raw_value / 5000.0) * 5000
+	wage = max(500, int(value * 0.002 / 100.0) * 100)
+
+
+func attrs_dict() -> Dictionary:
+	var out := {}
+	for i in range(ATTR_KEYS.size()):
+		out[ATTR_KEYS[i]] = int(attrs[i]) if i < attrs.size() else 50
+	return out
 
 
 func pos_weights() -> Dictionary:
@@ -130,7 +182,7 @@ func to_dict() -> Dictionary:
 	return {
 		"id": id, "first_name": first_name, "last_name": last_name, "age": age, "country": country,
 		"position": position, "foot": foot, "club_id": club_id, "squad_number": squad_number,
-		"attrs": attrs.duplicate(), "overall": overall, "potential": potential, "morale": morale,
+		"attrs": attrs_dict(), "overall": overall, "potential": potential, "morale": morale,
 		"form": form, "fitness": fitness, "injury_days": injury_days, "contract_years": contract_years,
 		"wage": wage, "value": value, "personality": personality.duplicate(),
 		"season_stats": season_stats.duplicate(), "career_stats": career_stats.duplicate(),
@@ -148,7 +200,16 @@ static func from_dict(d: Dictionary):
 	p.foot = str(d.get("foot", "Right"))
 	p.club_id = str(d.get("club_id", ""))
 	p.squad_number = int(d.get("squad_number", 0))
-	p.attrs = d.get("attrs", {}).duplicate()
+	var raw_attrs = d.get("attrs", {})
+	p.attrs.resize(ATTR_KEYS.size())
+	p.attrs.fill(50)
+	if typeof(raw_attrs) == TYPE_DICTIONARY:
+		for i in range(ATTR_KEYS.size()):
+			if raw_attrs.has(ATTR_KEYS[i]):
+				p.attrs[i] = clampi(int(raw_attrs[ATTR_KEYS[i]]), 1, 99)
+	elif typeof(raw_attrs) == TYPE_ARRAY:
+		for i in range(mini(ATTR_KEYS.size(), raw_attrs.size())):
+			p.attrs[i] = clampi(int(raw_attrs[i]), 1, 99)
 	p.overall = int(d.get("overall", 50))
 	p.potential = int(d.get("potential", 60))
 	p.morale = int(d.get("morale", 70))

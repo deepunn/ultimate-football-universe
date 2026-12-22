@@ -40,16 +40,41 @@ func show_menu() -> void:
 func show_new_career() -> void:
 	if world_preview == null:
 		preview_seed = int(Time.get_unix_time_from_system()) % 1000000 + 1
-		world_preview = WorldGenerator.generate(preview_seed)
+		_set_screen(_loading_screen("BUILDING FOOTBALL WORLD..."))
+		await get_tree().process_frame
+		world_preview = _generate_world(preview_seed)
 	_set_screen(NewCareerScreen.new().build(self))
+
+
+func _generate_world(seed_value: int):
+	if WorldGenerator.real_world_available():
+		return WorldGenerator.generate_real(seed_value)
+	return WorldGenerator.generate(seed_value)
+
+
+func _loading_screen(text: String) -> Control:
+	var screen := Control.new()
+	var bg := ColorRect.new()
+	bg.color = UI.BG
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.add_child(bg)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.add_child(center)
+	var v := UI.vbox(10)
+	center.add_child(v)
+	v.add_child(UI.label(text, 26, UI.GOLD, true))
+	v.add_child(UI.label("Real clubs, squads and stadiums are being prepared. This takes a few seconds.", 15, UI.MUTED))
+	return screen
 
 
 func start_new_career(manager_name: String, club_id: String) -> void:
 	if world_preview == null:
 		preview_seed = int(Time.get_unix_time_from_system()) % 1000000 + 1
-		world_preview = WorldGenerator.generate(preview_seed)
+		world_preview = _generate_world(preview_seed)
 	career = Career.create_with_world(manager_name, club_id, world_preview)
 	world_preview = null
+	career.run_preseason()
 	show_career()
 
 

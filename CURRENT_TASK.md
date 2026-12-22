@@ -1,12 +1,12 @@
 # CURRENT TASK
 
-**Task:** v0.2.0 vertical slice is built, tested locally and pushed. CI builds the APK, tests run before export,
-and pushing a `v*` tag publishes a GitHub Release with the APK + SHA256SUMS.
+**Task:** v0.3.0 is feature-complete in the working tree: real-world database (39 countries / 53 leagues / 920 clubs / 23,753 players), compact saves, AI managers, rebuilt 3D match presentation, updated tests (107 core + 42 UI).
 
 **Next (agent):**
-- Watch CI run for this push; verify APK artifact + signature fingerprint (stable debug keystore).
-- Tag `v0.2.0` pushed; verify the release job publishes APK + SHA256SUMS to GitHub Releases.
-- Then training / finances / expanded world.
+- Commit the v0.3.0 work and push it to `main`.
+- Tag `v0.3.0`, watch the GitHub Actions run and verify the release job publishes the APK + SHA256SUMS.
+- Record the verified APK details in `APK_RELEASE_HISTORY.md` / `BUILD_STATUS.md`.
+- Then continue with the backlog in `NEXT_ACTIONS.md`.
 
 **Next (user):**
-- Download the APK from GitHub Releases and install it on the tablet; report whether it launches and renders.
+- Download the latest APK from GitHub Releases and install it on the tablet; report whether it launches and how the 3D match renders on the Mali GPU.

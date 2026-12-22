@@ -5,6 +5,8 @@ const Rng = preload("res://scripts/core/rng.gd")
 const WorldGenerator = preload("res://scripts/data/world_generator.gd")
 const LeagueSim = preload("res://scripts/sim/league_sim.gd")
 const MatchEngine = preload("res://scripts/sim/match_engine.gd")
+const AiManager = preload("res://scripts/sim/ai_manager.gd")
+const Transfers = preload("res://scripts/core/transfers.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -29,7 +31,10 @@ var losses := 0
 static func create(p_manager_name: String, p_club_id: String, seed_value: int):
 	var c = load("res://scripts/core/career.gd").new()
 	c.manager_name = p_manager_name
-	c.world = WorldGenerator.generate(seed_value)
+	if WorldGenerator.real_world_available():
+		c.world = WorldGenerator.generate_real(seed_value)
+	else:
+		c.world = WorldGenerator.generate(seed_value)
 	c.club_id = p_club_id
 	c.league_id = c.world.clubs[p_club_id].league_id
 	c.date_year = c.world.season
@@ -113,6 +118,10 @@ func play_next_match() -> Dictionary:
 	var away = world.clubs[fx["away"]]
 	var round_idx: int = league.round_index
 	var rng = Rng.new(world.seed_value * 31 + league.season * 1009 + round_idx * 7919 + 17)
+	# The opponent's AI manager sets up for this match.
+	var opponent = away if str(fx["home"]) == club_id else home
+	var is_user_home: bool = str(fx["home"]) == club_id
+	AiManager.prepare_club(world, opponent, current_club(), not is_user_home)
 	var user_res: Dictionary = MatchEngine.simulate(world, home, away, rng)
 	LeagueSim.simulate_round(world, league, rng, user_res)
 	# Simulate the other leagues so the world keeps moving.
@@ -124,6 +133,14 @@ func play_next_match() -> Dictionary:
 			continue
 		var orng = Rng.new(world.seed_value * 37 + ol.season * 1013 + ol.round_index * 7919 + hash(lid))
 		LeagueSim.simulate_round(world, ol, orng)
+	# AI clubs refresh their tactics and do some transfer business every few weeks.
+	if round_idx % 4 == 3:
+		var market_rng = Rng.new(world.seed_value * 53 + league.season * 131 + round_idx)
+		AiManager.weekly_tactics(world, market_rng, club_id)
+		var deals: Array = AiManager.run_transfer_window(world, market_rng, club_id, 2)
+		for line in deals:
+			_add_news(str(line))
+		AiManager.ensure_squad_valid(world, market_rng, club_id)
 	last_match = user_res
 	_record_result(user_res)
 	_add_news(_match_report(user_res))
@@ -131,6 +148,20 @@ func play_next_match() -> Dictionary:
 	personal["bank"] = int(personal.get("bank", 0)) + int(personal.get("salary", 0))
 	_advance_days(7)
 	return user_res
+
+
+func run_preseason(transfer_deals: int = 40) -> void:
+	## Starts a season: AI managers re-plan squads and the transfer window opens.
+	var rng = Rng.new(world.seed_value * 61 + world.season * 1471 + 7)
+	AiManager.weekly_tactics(world, rng, club_id)
+	var deals: Array = AiManager.run_transfer_window(world, rng, club_id, transfer_deals)
+	var notable := 0
+	for line in deals:
+		_add_news(str(line))
+		notable += 1
+	AiManager.ensure_squad_valid(world, rng, club_id)
+	if notable > 0:
+		_add_news("Transfer window: %d deals completed across the football world." % notable)
 
 
 func _record_result(res: Dictionary) -> void:
@@ -200,6 +231,7 @@ func start_next_season() -> void:
 	last_match = {}
 	_add_news("Season %s begins. %s finished %s last season." % [season_label(), current_club().name, _ordinal(user_pos)])
 	_add_news("Champion of the previous season: %s." % champion)
+	run_preseason()
 
 
 func _advance_days(n: int) -> void:

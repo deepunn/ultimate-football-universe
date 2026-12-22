@@ -6,6 +6,7 @@ var name := ""
 var country := ""
 var country_code := ""
 var tier := 1
+var strength := 70
 var club_ids := []
 var fixtures := []          # Array of rounds; each round is an Array of [home_id, away_id]
 var round_index := 0
@@ -84,7 +85,7 @@ func is_season_over() -> bool:
 
 func to_dict() -> Dictionary:
 	return {
-		"id": id, "name": name, "country": country, "country_code": country_code, "tier": tier,
+		"id": id, "name": name, "country": country, "country_code": country_code, "tier": tier, "strength": strength,
 		"club_ids": club_ids.duplicate(), "fixtures": fixtures.duplicate(true), "round_index": round_index,
 		"table": table.duplicate(true), "season": season,
 	}
@@ -97,6 +98,7 @@ static func from_dict(d: Dictionary):
 	l.country = str(d.get("country", ""))
 	l.country_code = str(d.get("country_code", ""))
 	l.tier = int(d.get("tier", 1))
+	l.strength = int(d.get("strength", 70))
 	l.club_ids = d.get("club_ids", []).duplicate()
 	l.fixtures = d.get("fixtures", []).duplicate(true)
 	l.round_index = int(d.get("round_index", 0))

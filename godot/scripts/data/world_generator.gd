@@ -18,6 +18,198 @@ const KIT_COLORS := ["1B5E3B", "B71C1C", "1A237E", "F9A825", "4A148C", "00695C",
 
 const STADIUM_SUFFIXES := ["Arena", "Stadium", "Park", "Stadyumu", "Stadion", "Stadio", "Stade"]
 
+const REAL_DATA_PATH := "res://data/world_real.json"
+static var _real_source: Dictionary = {}
+static var _real_ready := false
+static var _real_summary: Dictionary = {}
+static var _real_players: Array = []    # idx -> [first, last, nat, pos, num, base_age, club_id, club_rep, league_strength]
+static var _real_club_ids: Array = []
+static var _pos_masks := {}
+
+
+static func real_source() -> Dictionary:
+	## Parses the shipped real-world database once and caches the raw structure.
+	if _real_source.is_empty():
+		var txt := FileAccess.get_file_as_string(REAL_DATA_PATH)
+		var parsed = JSON.parse_string(txt)
+		if typeof(parsed) == TYPE_DICTIONARY:
+			_real_source = parsed
+	return _real_source
+
+
+static func _ensure_real_index() -> void:
+	if _real_ready:
+		return
+	var src := real_source()
+	_real_players.clear()
+	_real_club_ids.clear()
+	for ldef in src.get("leagues", []):
+		var strength := int(ldef.get("strength", 70))
+		for cdef in ldef.get("clubs", []):
+			var cid := str(cdef["id"])
+			var rep := int(cdef.get("reputation", 50))
+			_real_club_ids.append(cid)
+			for e in cdef.get("players", []):
+				_real_players.append([str(e[0]), str(e[1]), str(e[2]), str(e[3]), int(e[4]), int(e[5]), cid, rep, strength])
+	_real_ready = true
+
+
+static func real_player_count() -> int:
+	_ensure_real_index()
+	return _real_players.size()
+
+
+static func real_world_available() -> bool:
+	return not real_source().is_empty()
+
+
+static func real_summary() -> Dictionary:
+	## Cached counts of the shipped database for menu/dashboard labels.
+	if _real_summary.is_empty():
+		var src := real_source()
+		var clubs := 0
+		var players := 0
+		for ldef in src.get("leagues", []):
+			clubs += ldef.get("clubs", []).size()
+			for cdef in ldef.get("clubs", []):
+				players += cdef.get("players", []).size()
+		_real_summary = {
+			"countries": src.get("countries", []).size(),
+			"leagues": src.get("leagues", []).size(),
+			"clubs": clubs, "players": players,
+		}
+	return _real_summary
+
+
+static func _traits(seed_value: int, idx: int) -> Dictionary:
+	## Deterministic per-player traits derived from the world seed and player index.
+	var h: int = (seed_value * 1103515245 + idx * 2654435761 + 12345) & 0x7FFFFFFF
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7FFFFFFF
+	h = h ^ (h >> 16)
+	return {
+		"foot": "Left" if (h % 100) < 23 else "Right",
+		"personality": {
+			"ambition": 20 + ((h >> 3) % 71),
+			"loyalty": 20 + ((h >> 9) % 71),
+			"temperament": 20 + ((h >> 15) % 71),
+			"professionalism": 25 + ((h >> 21) % 71),
+		},
+	}
+
+
+static func generate_real(seed_value: int) -> WorldData:
+	## Builds the playable world from the shipped real clubs/players database.
+	## Names, squads, ages, stadiums and colours are real; attributes, form,
+	## finances and value are derived deterministically from the seed.
+	var src := real_source()
+	_ensure_real_index()
+	var rng = Rng.new(seed_value)
+	var nr: RandomNumberGenerator = rng._rng
+	var world = WorldData.new()
+	world.seed_value = seed_value
+	world.season = int(src.get("season", 2026))
+	world.source = "real"
+	world.countries = src.get("countries", []).duplicate(true)
+	var player_counter := 0
+	for ldef in src.get("leagues", []):
+		var league = LeagueData.new()
+		league.id = str(ldef["id"])
+		league.name = str(ldef["name"])
+		league.country = str(ldef["country"])
+		league.country_code = str(ldef["country_code"])
+		league.tier = int(ldef["tier"])
+		league.season = world.season
+		league.strength = int(ldef.get("strength", 70))
+		for cdef in ldef.get("clubs", []):
+			var club = ClubData.new()
+			club.id = str(cdef["id"])
+			club.name = str(cdef["name"])
+			club.short_name = str(cdef.get("short", ""))
+			if club.short_name.is_empty():
+				club.short_name = _short_name(club.name)
+			club.city = str(cdef.get("city", ""))
+			club.country = league.country
+			club.league_id = league.id
+			club.reputation = int(cdef.get("reputation", 50))
+			club.budget = maxi(2_000_000, int(pow(float(club.reputation), 2.2) * 4000.0))
+			club.wage_budget = int(club.budget * 0.02)
+			club.stadium_name = str(cdef.get("stadium", ""))
+			club.stadium_capacity = maxi(1000, int(cdef.get("capacity", 5000)))
+			var colors: Array = cdef.get("colors", [])
+			if colors.size() > 0:
+				club.primary_color = str(colors[0])
+			if colors.size() > 1:
+				club.secondary_color = str(colors[1])
+			club.formation = ClubData.FORMATIONS[nr.randi_range(0, ClubData.FORMATIONS.size() - 1)]
+			club.tactics = {"mentality": 3, "pressing": 3, "tempo": 3, "width": 3, "passing_risk": 3}
+			club.board_confidence = 65
+			club.fan_confidence = 65
+			var wage_bill := 0
+			var n_players: int = cdef.get("players", []).size()
+			for _i in range(n_players):
+				player_counter += 1
+				var p = _make_real_player(player_counter, seed_value, club, league.strength, nr)
+				world.players[p.id] = p
+				club.player_ids.append(p.id)
+				wage_bill += p.wage
+			# Make sure every club can comfortably pay its real squad.
+			club.wage_budget = maxi(int(club.budget * 0.02), int(float(wage_bill) * 1.6))
+			world.clubs[club.id] = club
+			league.club_ids.append(club.id)
+		world.leagues[league.id] = league
+		world.league_order.append(league.id)
+	for lid in world.league_order:
+		LeagueSim.start_season(world, world.leagues[lid], Rng.new(LeagueSim.fixture_seed(seed_value, world.season, lid)))
+	return world
+
+
+static func _make_real_player(id: int, seed_value: int, club, league_strength: int, nr: RandomNumberGenerator) -> PlayerData:
+	var entry: Array = _real_players[id - 1]
+	var p = PlayerData.new()
+	p.id = "P%05d" % id
+	p.first_name = entry[0]
+	p.last_name = entry[1]
+	p.country = entry[2]
+	p.position = entry[3]
+	p.squad_number = entry[4]
+	p.age = entry[5]
+	p.club_id = club.id
+	var tr: Dictionary = _traits(seed_value, id)
+	p.foot = tr["foot"]
+	p.personality = tr["personality"]
+	# Current ability from club reputation, league strength and age curve.
+	var base: float = 22.0 + 0.58 * float(club.reputation) + 0.06 * float(league_strength)
+	var age_adj := 0.0
+	if p.age <= 20:
+		age_adj = -3.5
+	elif p.age <= 23:
+		age_adj = -1.5
+	elif p.age <= 30:
+		age_adj = 1.0
+	elif p.age <= 34:
+		age_adj = 0.0
+	else:
+		age_adj = -2.0
+	var target: float = clampf(base + age_adj + nr.randf_range(-7.5, 7.5), 28.0, 92.0)
+	p.attrs = _make_attrs_r(p.position, target, nr)
+	p.overall = p.compute_overall()
+	var upside := 0
+	if p.age <= 20:
+		upside = nr.randi_range(8, 20)
+	elif p.age <= 23:
+		upside = nr.randi_range(5, 14)
+	elif p.age <= 27:
+		upside = nr.randi_range(2, 8)
+	elif p.age <= 30:
+		upside = nr.randi_range(0, 3)
+	p.potential = clampi(p.overall + upside, p.overall, 96)
+	p.recompute_value()
+	p.contract_years = nr.randi_range(1, 5)
+	p.morale = nr.randi_range(55, 85)
+	p.form = nr.randi_range(45, 75)
+	p.fitness = 100
+	return p
+
 
 static func generate(seed_value: int, country_codes: Array = [], clubs_per_league: int = 16) -> WorldData:
 	var rng = Rng.new(seed_value)
@@ -184,22 +376,46 @@ static func _make_player(id: int, pos: String, club, cdef: Dictionary, rng) -> P
 	return p
 
 
-static func _make_attrs(pos: String, target: float, rng) -> Dictionary:
-	var weights: Dictionary = PlayerData.POSITION_WEIGHTS[pos]
-	var attrs := {}
-	for group in PlayerData.ATTR_GROUPS.keys():
-		for key in PlayerData.ATTR_GROUPS[group]:
-			var v := 0.0
+static func _pos_mask(pos: String) -> PackedByteArray:
+	if not _pos_masks.has(pos):
+		var weights: Dictionary = PlayerData.POSITION_WEIGHTS[pos]
+		var mask := PackedByteArray()
+		mask.resize(PlayerData.ATTR_KEYS.size())
+		var gk_keys: Array = PlayerData.GK_KEYS
+		for i in range(PlayerData.ATTR_KEYS.size()):
+			var key: String = PlayerData.ATTR_KEYS[i]
 			if weights.has(key):
-				v = target + rng.range_f(-7.0, 7.0)
-			elif group == "goalkeeping":
-				if pos == "GK":
-					v = target - 5.0 + rng.range_f(-6.0, 6.0)
-				else:
-					v = target - 55.0 + rng.range_f(-8.0, 8.0)
-			elif pos == "GK":
-				v = target - 15.0 + rng.range_f(-8.0, 8.0)
+				mask[i] = 0
+			elif key in gk_keys:
+				mask[i] = 1
 			else:
-				v = target - 10.0 + rng.range_f(-8.0, 8.0)
-			attrs[key] = clampi(int(round(v)), 5, 99)
-	return attrs
+				mask[i] = 2
+		_pos_masks[pos] = mask
+	return _pos_masks[pos]
+
+
+static func _make_attrs(pos: String, target: float, rng) -> PackedByteArray:
+	return _make_attrs_r(pos, target, rng._rng)
+
+
+static func _make_attrs_r(pos: String, target: float, nr: RandomNumberGenerator) -> PackedByteArray:
+	var mask := _pos_mask(pos)
+	var out := PackedByteArray()
+	out.resize(PlayerData.ATTR_KEYS.size())
+	var is_gk: bool = pos == "GK"
+	for i in range(PlayerData.ATTR_KEYS.size()):
+		var m: int = mask[i]
+		var v := 0.0
+		if m == 0:
+			v = target + nr.randf_range(-7.0, 7.0)
+		elif m == 1:
+			if is_gk:
+				v = target - 5.0 + nr.randf_range(-6.0, 6.0)
+			else:
+				v = target - 55.0 + nr.randf_range(-8.0, 8.0)
+		elif is_gk:
+			v = target - 15.0 + nr.randf_range(-8.0, 8.0)
+		else:
+			v = target - 10.0 + nr.randf_range(-8.0, 8.0)
+		out[i] = clampi(int(round(v)), 5, 99)
+	return out

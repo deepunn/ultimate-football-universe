@@ -1,23 +1,24 @@
 # TEST STATUS
 
-## 2026-12-22 - v0.2.0 vertical slice
+## 2026-12-22 - v0.3.0 (real-world database)
 
 | Test | Command | Result |
 |---|---|---|
-| Core tests (82 checks: RNG, world gen, match engine, league sim, career, saves, season rollover, tactics, transfers) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 82/82** (~4.7 s) |
+| Core tests (107 checks: RNG, world gen, real world, match engine, league sim, career, saves, season rollover, tactics, transfers, AI manager) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 107/107** (~11 s) |
 | UI smoke test (42 checks: boot, new career, dashboard, squad, player, tactics, transfers, table, 3D match, skip, autosave, load, next season) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 42/42** |
-| Project boot (new main scene) | `godot --headless --path godot --quit-after 3` | PASS, no errors |
-| Local rendered visual check | `xvfb-run -a godot --path godot --rendering-driver opengl3 --resolution 1280x800 --script res://tests/_shot.gd` | PASS: 10 screenshots (menu, new career, dashboard, squad, player, table, tactics, transfers, live match, full time) inspected |
-| CI tests | GitHub Actions `Run core tests` + `Run UI smoke test` (run 51119239059, commit c83c24e) | PASS (both steps green, APK exported) |
-| Godot APK build (CI) | GitHub Actions run 51114341990 / 51115108658 | PASS (27 MB, arm64-v8a, debug-signed) |
+| Project boot (main scene) | `godot --headless --path godot --quit-after 3` | PASS, no errors |
+| Local rendered visual check | `xvfb-run -a godot --path godot --rendering-driver opengl3 --script res://tests/_shot.gd` | PASS: menu, new career, dashboard, squad, player, table, tactics, transfers, live match, full time |
+| 3D match visual review | `_shot_match.gd` at four timeline points | PASS: stadium, crowd, pitch lines, player figures with shadows, nets, celebration camera |
+| Godot APK build (CI) | GitHub Actions `build-apk` | v0.3.0 run pending |
 | Godot APK install/launch on device | - | PENDING (user action) |
 
 ### Measured numbers (local, arm64 tablet under PRoot)
-- World generation (192 clubs, 4,608 players, 12 leagues fixtures): ~600 ms
+- Real world build: ~2.1-2.6 s (23,753 players, 53 leagues)
+- Matchday (53 leagues): ~1.1 s; preseason AI window: ~1.9 s
+- Save: ~1 MB, write ~0.1-0.2 s, load+decompress ~0.05 s, rebuild ~1.3 s
 - Match simulation: deterministic; 60-match average 2.38 goals/match
-- Save slot write (full world JSON ~800 KB): ~107 ms
-- Load + full career reconstruction: tested, passes
+- See `PERFORMANCE_REPORT.md` for details.
 
 ### Notes
-- `tests/_shot.gd` is a developer screenshot helper, not part of CI.
+- `tests/_shot.gd` / `tests/_shot_match.gd` are developer helper scripts, not part of CI.
 - The Kotlin prototype has no automated tests (legacy).

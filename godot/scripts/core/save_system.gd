@@ -1,9 +1,15 @@
 extends RefCounted
 ## Save system: slot files under user://saves, checksum verification,
 ## backup rotation, metadata and corruption detection.
+##
+## Format v2: gzip-compressed binary var stream. A small header dictionary is
+## followed by the career dictionary; the header holds a SHA-256 of the data
+## bytes so corruption is detected before loading.
+## Legacy v1 JSON saves (header line + JSON payload) are still readable.
 
 const SAVE_DIR := "user://saves"
-const VERSION := 1
+const VERSION := 2
+const FORMAT := "ufu-bin-gz"
 
 
 static func _ensure_dir() -> void:
@@ -11,31 +17,65 @@ static func _ensure_dir() -> void:
 
 
 static func slot_path(slot: int) -> String:
-	return "%s/slot_%d.json" % [SAVE_DIR, slot]
+	return "%s/slot_%d.sav" % [SAVE_DIR, slot]
 
 
 static func backup_path(slot: int) -> String:
-	return "%s/slot_%d.bak.json" % [SAVE_DIR, slot]
+	return "%s/slot_%d.bak.sav" % [SAVE_DIR, slot]
+
+
+static func _legacy_path(slot: int) -> String:
+	return "%s/slot_%d.json" % [SAVE_DIR, slot]
+
+
+static func _sha256_hex(bytes: PackedByteArray) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(bytes)
+	return ctx.finish().hex_encode()
 
 
 static func save_slot(slot: int, data: Dictionary, meta: Dictionary = {}) -> bool:
 	_ensure_dir()
-	var payload := JSON.stringify(data)
-	var header := {"version": VERSION, "checksum": payload.sha256_text(), "meta": meta, "saved_at": Time.get_datetime_string_from_system()}
+	var payload_bytes := var_to_bytes(data)
+	var header := {
+		"version": VERSION, "format": FORMAT, "checksum": _sha256_hex(payload_bytes),
+		"meta": meta, "saved_at": Time.get_datetime_string_from_system(),
+	}
 	var path := slot_path(slot)
 	if FileAccess.file_exists(path):
 		DirAccess.copy_absolute(path, backup_path(slot))
-	var f := FileAccess.open(path, FileAccess.WRITE)
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_GZIP)
 	if f == null:
 		return false
-	f.store_line(JSON.stringify(header))
-	f.store_string(payload)
+	f.store_var(header, false)
+	f.store_buffer(payload_bytes)
 	f.close()
 	return true
 
 
-static func _read_file(path: String) -> Dictionary:
-	## Returns {"header": Dictionary, "data": Dictionary} or {} if invalid.
+static func _read_v2(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_GZIP)
+	if f == null:
+		return {}
+	var header = f.get_var(false)
+	if typeof(header) != TYPE_DICTIONARY or str(header.get("format", "")) != FORMAT:
+		f.close()
+		return {}
+	var payload_bytes := f.get_buffer(f.get_length())
+	f.close()
+	if _sha256_hex(payload_bytes) != str(header.get("checksum", "")):
+		return {}
+	var data = bytes_to_var(payload_bytes)
+	if typeof(data) != TYPE_DICTIONARY:
+		return {}
+	return {"header": header, "data": data}
+
+
+static func _read_legacy(path: String) -> Dictionary:
+	## v1 format: JSON header line + JSON payload line (uncompressed).
 	if not FileAccess.file_exists(path):
 		return {}
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -59,20 +99,31 @@ static func _read_file(path: String) -> Dictionary:
 	return {"header": header, "data": data}
 
 
+static func _read_file(path: String) -> Dictionary:
+	## Returns {"header": Dictionary, "data": Dictionary} or {} if invalid.
+	if not FileAccess.file_exists(path):
+		return {}
+	if path.ends_with(".sav"):
+		return _read_v2(path)
+	return _read_legacy(path)
+
+
+static func _candidate_paths(slot: int) -> Array:
+	return [slot_path(slot), backup_path(slot), _legacy_path(slot), _legacy_path(slot).replace(".json", ".bak.json")]
+
+
 static func load_slot(slot: int) -> Dictionary:
 	## Returns the saved data dictionary, or {} when missing/corrupt.
 	## Falls back to the backup file when the main file fails its checksum.
-	var main := _read_file(slot_path(slot))
-	if not main.is_empty():
-		return main["data"]
-	var bak := _read_file(backup_path(slot))
-	if not bak.is_empty():
-		return bak["data"]
+	for path in _candidate_paths(slot):
+		var r := _read_file(path)
+		if not r.is_empty():
+			return r["data"]
 	return {}
 
 
 static func read_meta(slot: int) -> Dictionary:
-	for path in [slot_path(slot), backup_path(slot)]:
+	for path in _candidate_paths(slot):
 		var r := _read_file(path)
 		if not r.is_empty():
 			var meta: Dictionary = r["header"].get("meta", {})
@@ -91,6 +142,6 @@ static func list_slots(max_slots: int = 8) -> Array:
 
 
 static func delete_slot(slot: int) -> void:
-	for path in [slot_path(slot), backup_path(slot)]:
+	for path in _candidate_paths(slot):
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)

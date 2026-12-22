@@ -45,9 +45,9 @@ func _run() -> void:
 	await _frames(3)
 	var nc = app.current_screen
 	_check(nc != null and nc.get("_club_list") != null, "new career screen is shown")
-	_check(nc._country_opt.item_count == 6, "6 countries listed")
+	_check(nc._country_opt.item_count == 39, "39 countries listed")
 	_check(nc._league_opt.item_count == 2, "2 leagues listed for the first country")
-	_check(nc._clubs.size() == 16, "16 clubs listed for the first league")
+	_check(nc._clubs.size() == 18, "18 clubs listed for the first league")
 	_check(nc._start_btn.disabled, "start button disabled until name + club chosen")
 	nc._name_edit.text = "Test Manager"
 	nc._on_club_selected(nc._clubs[0].id)
@@ -64,7 +64,7 @@ func _run() -> void:
 
 	cs._show_tab("squad")
 	await _frames(2)
-	_check(cs._content.get_child_count() == 26, "squad tab lists header + 24 players + column header (got %d)" % cs._content.get_child_count())
+	_check(cs._content.get_child_count() == app.career.current_club().player_ids.size() + 2, "squad tab lists header + all players + column header (got %d)" % cs._content.get_child_count())
 	var first_pid: String = app.career.current_club().player_ids[0]
 	cs._show_player(first_pid)
 	await _frames(2)
@@ -145,7 +145,7 @@ func _run() -> void:
 	_check(app.career.current_league().round_index == 1, "loaded career keeps round progress")
 
 	# Season end -> next season through the app.
-	app.career.world.leagues[app.career.league_id].round_index = 29
+	app.career.world.leagues[app.career.league_id].round_index = app.career.world.leagues[app.career.league_id].fixtures.size() - 1
 	app.play_next_match()
 	await _frames(3)
 	app.current_screen._on_skip()

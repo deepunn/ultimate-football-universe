@@ -105,3 +105,56 @@ Run the project runtime (not the editor) under `xvfb-run` with `--rendering-driv
 
 - UI/3D regressions can be caught locally without CI round-trips or a device.
 - Software rendering does not prove Mali GPU driver behaviour; final on-device launch remains a user-verified step.
+
+## ADR-008: Real-world football database shipped as data
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+
+### Context
+
+The master prompt asks for global football coverage with real-world scale. Fabricating thousands of clubs would be both dishonest and less useful, while a full licensed database is not available.
+
+### Decision
+
+Collect public data from Wikipedia (2026-27 season league pages and club squad sections, plus Wikidata dates of birth) with a reproducible Python pipeline in `tools/`, and ship the result as `godot/data/world_real.json` (39 countries, 53 leagues, 920 clubs, 23,753 players; club names, squads, stadiums, cities, kit colours, player names and ages). All gameplay numbers (attributes, ratings, values, wages, budgets, tactics) are generated deterministically from the career seed. The engine keeps the fictional generator as a fallback. Attribution and license are recorded in `ATTRIBUTION.md` (CC BY-SA 4.0 for the Wikipedia-derived data).
+
+### Consequences
+
+- Real names and squads make the game credible; nothing pretends to be official ratings.
+- The data file is ~1.2 MB and is re-read when a career is loaded, which keeps saves small.
+- The database can be refreshed by re-running the pipeline; the schema is stable club/league/player ids.
+
+## ADR-009: Compact binary save format (v2)
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (supersedes the file format part of ADR-005)
+
+### Context
+
+Serializing the 23,753-player real world as plain JSON produced a ~26 MB save that took seconds to write and parse. Most of it is repeated static identity data already shipped in `world_real.json`.
+
+### Decision
+
+- Real-world worlds serialize only dynamic state (clubs, league tables, player columns as base64-packed byte arrays, stats, extras) and rebuild identity from the shipped database on load. Fixtures are regenerated deterministically from the seed.
+- Slots are written as gzip-compressed var streams with a header dictionary containing format id, SHA-256 of the payload, metadata and timestamp. Backup rotation and checksum fallback are kept from ADR-005.
+- Legacy JSON slots remain readable.
+
+### Consequences
+
+- Save drops to ~1 MB; write ~0.1 s, load+decompress ~0.05 s, career reconstruction ~1.3 s.
+- Saves depend on the shipped database version; changing player ids or ordering would break old saves, so the database schema is treated as stable.
+
+## ADR-010: AI manager module
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+
+### Decision
+
+One module (`scripts/sim/ai_manager.gd`) owns all non-user club intelligence: formation and instruction selection from squad quality / reputation gap / home advantage, in-match adaptation multipliers, AI-to-AI transfer windows with budget and squad rules, academy intake for short squads and a periodic refresh. It is deterministic given the seeded Rng and is used by the career loop and unit-tested directly.
+
+### Consequences
+
+- The world moves on its own between user matches; AI decisions are explainable heuristics, not scripted outcomes.
+- Weekly cost is bounded: opponent preparation every match, full-world refresh every 4 rounds, transfer windows at season start.

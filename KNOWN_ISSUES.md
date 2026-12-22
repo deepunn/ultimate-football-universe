@@ -9,5 +9,8 @@
 | 5 | Shared storage not mounted in PRoot; `pm install` forbidden | APK cannot be installed from this shell | Publish via GitHub Releases; user installs | Workaround ready, needs user |
 | 6 | Godot editor SIGSEGV under PRoot | No local import/export | Remote CI builds; local GDScript runs + xvfb OpenGL3 rendering work | Open (ADR-004) |
 | 7 | Vulkan support unconfirmed on Mali GPU | Renderer choice | GL Compatibility renderer | Mitigated by design |
-| 8 | Stylized 3D match is simple (capsule players, scripted ball, no skeletal animation) | Visual fidelity far from "realistic 3D match" in master prompt | Treated as v1 presentation; polish planned | Accepted for v0.2.0 |
+| 8 | 3D match players are procedural figures without skeletal animation | Visual fidelity below a AAA match engine | Improved stadium/presentation in v0.3.0; animation backlogged | Open |
 | 9 | On-device launch of Godot APK not yet verified | Real-device rendering unconfirmed | User install + report | Open |
+| 10 | World build/load takes ~2 s on the tablet | Slight delay on new career / loading a save | Loading screen on new career; save load happens on a menu action | Accepted |
+| 11 | Real database covers 53 leagues, not the master prompt's ~298 | Less global depth | Pipeline can add more leagues (`tools/`); engine already scales | Open |
+| 12 | Club names/squads come from Wikipedia at a point in time | Rosters drift from reality | Re-run the pipeline to refresh | Accepted |

@@ -43,6 +43,10 @@ static func build_fixtures(club_ids: Array, rng) -> Array:
 	return first_half + second_half
 
 
+static func fixture_seed(seed_value: int, season: int, league_id: String) -> int:
+	return seed_value * 7 + season * 7919 + hash(league_id)
+
+
 static func start_season(world, league, rng) -> void:
 	league.round_index = 0
 	league.season = world.season
@@ -54,7 +58,8 @@ static func start_season(world, league, rng) -> void:
 		for pid in world.clubs[cid].player_ids:
 			if world.players.has(pid):
 				var p = world.players[pid]
-				p.season_stats = {"apps": 0, "goals": 0, "assists": 0}
+				if int(p.season_stats.get("apps", 0)) != 0 or int(p.season_stats.get("goals", 0)) != 0 or int(p.season_stats.get("assists", 0)) != 0:
+					p.season_stats = {"apps": 0, "goals": 0, "assists": 0}
 
 
 static func simulate_round(world, league, rng, user_result: Dictionary = {}) -> Array:
@@ -107,24 +112,11 @@ static func advance_season(world, rng) -> void:
 		p.form = rng.range_i(45, 70)
 		p.fitness = 100
 		p.injury_days = 0
-		p.attrs["natural_fitness"] = clampi(int(p.attrs.get("natural_fitness", 50)), 5, 99)
+		p.set_attr("natural_fitness", int(p.attr("natural_fitness")))
 		p.overall = p.compute_overall()
-		# Recompute value with current overall/age.
-		var age_factor := 1.0
-		if p.age <= 23:
-			age_factor = 1.25
-		elif p.age <= 28:
-			age_factor = 1.0
-		elif p.age <= 31:
-			age_factor = 0.7
-		elif p.age <= 34:
-			age_factor = 0.4
-		else:
-			age_factor = 0.2
-		var pot_factor := 1.0 + float(p.potential - p.overall) * 0.015
-		p.value = int(pow(float(p.overall), 3.0) * 20.0 * age_factor * pot_factor / 5000.0) * 5000
+		p.recompute_value()
 	for lid in world.league_order:
-		start_season(world, world.leagues[lid], Rng.new(world.seed_value + world.season * 7919 + hash(lid)))
+		start_season(world, world.leagues[lid], Rng.new(fixture_seed(world.seed_value, world.season, lid)))
 
 
 static func _grow_player(p, points: int, rng) -> void:
@@ -137,11 +129,11 @@ static func _grow_player(p, points: int, rng) -> void:
 	for i in range(points):
 		# Prefer position-relevant attributes.
 		var key: String = pool[rng.weighted_index(weights)]
-		p.attrs[key] = clampi(int(p.attrs.get(key, 50)) + 1, 5, 99)
+		p.set_attr(key, int(p.attr(key)) + 1)
 
 
 static func _decline_player(p, rng) -> void:
 	var phys: Array = ["pace", "acceleration", "stamina", "agility", "balance", "jumping"]
 	for i in range(rng.range_i(1, 3)):
 		var key: String = rng.pick(phys)
-		p.attrs[key] = clampi(int(p.attrs.get(key, 50)) - 1, 5, 99)
+		p.set_attr(key, int(p.attr(key)) - 1)

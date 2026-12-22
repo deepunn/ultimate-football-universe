@@ -10,6 +10,8 @@ const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const Career = preload("res://scripts/core/career.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
+const AiManager = preload("res://scripts/sim/ai_manager.gd")
+const ClubData = preload("res://scripts/data/club.gd")
 
 var _passed := 0
 var _failed := 0
@@ -35,6 +37,8 @@ func _init() -> void:
 	_test_season_rollover()
 	_test_tactics()
 	_test_transfers()
+	_test_ai_manager()
+	_test_real_world()
 	print("== RESULT: %d passed, %d failed (%d ms) ==" % [_passed, _failed, Time.get_ticks_msec() - t0])
 	quit(1 if _failed > 0 else 0)
 
@@ -436,3 +440,94 @@ func _test_transfers() -> void:
 		_check(loaded.world.players[bought.id].club_id == club2.id and loaded.current_club().player_ids.has(bought.id), "signed player persists in the saved career")
 		_check(loaded.current_club().budget == club2.budget, "post-transfer budget persists in the save")
 		SaveSystem.delete_slot(6)
+
+
+func _test_ai_manager() -> void:
+	print("[ai manager]")
+	var w = WorldGenerator.generate(4321, ["TR"])
+	var rng = Rng.new(77)
+	var club = w.clubs[w.leagues["TR_L1"].club_ids[0]]
+	var f: String = AiManager.choose_formation(w, club)
+	_check(ClubData.FORMATION_SLOTS.has(f), "AI picks a valid formation (%s)" % f)
+	var tac: Dictionary = AiManager.choose_tactics(w, club, null, true)
+	_check(tac.keys().size() == 5 and int(tac["mentality"]) >= 1 and int(tac["mentality"]) <= 5, "AI tactics are valid")
+	var strong = w.clubs[w.leagues["TR_L1"].club_ids[1]]
+	strong.reputation = 95
+	club.reputation = 40
+	var underdog: Dictionary = AiManager.choose_tactics(w, club, strong, false)
+	_check(int(underdog["mentality"]) <= 3, "underdog AI defends against a stronger side")
+	var trailing: Dictionary = AiManager.adaptation_multipliers(-1, 80, 1.0)
+	var leading: Dictionary = AiManager.adaptation_multipliers(1, 80, 1.0)
+	_check(float(trailing["atk"]) > 1.0 and float(trailing["chance"]) > 1.0, "trailing AI pushes forward late")
+	_check(float(leading["def"]) > 1.0, "leading AI protects the result")
+	var deals: Array = AiManager.run_transfer_window(w, rng, "", 5)
+	_check(deals.size() > 0, "AI transfer window completes deals")
+	var short_club = w.clubs[w.leagues["TR_L1"].club_ids[2]]
+	short_club.player_ids = short_club.player_ids.slice(0, 10)
+	var size_before: int = short_club.player_ids.size()
+	AiManager.ensure_squad_valid(w, rng, "")
+	_check(short_club.player_ids.size() > size_before, "short AI squads are repaired with academy players")
+	var has_gk := false
+	for pid in short_club.player_ids:
+		if w.players[pid].position == "GK":
+			has_gk = true
+	_check(has_gk, "repaired squad has a goalkeeper")
+
+
+func _test_real_world() -> void:
+	print("[real world database]")
+	var t0 := Time.get_ticks_msec()
+	var w = WorldGenerator.generate_real(20261222)
+	print("    real world generated in %d ms" % (Time.get_ticks_msec() - t0))
+	_check(w.source == "real", "world source is real")
+	_check(w.countries.size() == 39, "39 countries in the real database")
+	_check(w.leagues.size() == 53, "53 leagues in the real database")
+	_check(w.clubs.size() == 920, "920 real clubs")
+	_check(w.players.size() > 20000, "more than 20,000 real players (%d)" % w.players.size())
+	var gk_ok := true
+	var xi_ok := true
+	var unique := true
+	var seen := {}
+	for cid in w.clubs.keys():
+		var c = w.clubs[cid]
+		var gks := 0
+		for pid in c.player_ids:
+			if seen.has(pid):
+				unique = false
+			seen[pid] = true
+			if w.players[pid].position == "GK":
+				gks += 1
+		if gks < 1:
+			gk_ok = false
+		if c.best_xi(w.players).size() != 11:
+			xi_ok = false
+	_check(gk_ok, "every real club has a goalkeeper")
+	_check(xi_ok, "every real club can field an XI")
+	_check(unique, "real player ids are unique")
+	var gal = null
+	for cid in w.clubs.keys():
+		if w.clubs[cid].name == "Galatasaray":
+			gal = w.clubs[cid]
+			break
+	_check(gal != null, "known real club exists (Galatasaray)")
+	var w2 = WorldGenerator.generate_real(20261222)
+	_check(w.players["P00001"].overall == w2.players["P00001"].overall and w.clubs["TR_L1_C01"].budget == w2.clubs["TR_L1_C01"].budget, "real world is deterministic for a seed")
+	# Compact save roundtrip of a real-world career.
+	SaveSystem.delete_slot(5)
+	var club_id: String = gal.id
+	var career = Career.create_with_world("Real Tester", club_id, w)
+	w.players["P00001"].overall = 77
+	w.players["P00001"].set_attr("passing", 88)
+	w.players["P00001"].season_stats["goals"] = 3
+	var ok: bool = SaveSystem.save_slot(5, career.to_dict(), {"manager": "Real Tester"})
+	_check(ok, "real world career saves")
+	var size: int = FileAccess.get_file_as_bytes(SaveSystem.slot_path(5)).size()
+	_check(size < 3_000_000, "real save is compact (< 3 MB, got %d bytes)" % size)
+	var loaded = Career.from_dict(SaveSystem.load_slot(5))
+	_check(loaded.world.players.size() == w.players.size(), "all real players roundtrip")
+	_check(int(loaded.world.players["P00001"].attr("passing")) == 88 and int(loaded.world.players["P00001"].overall) == 77, "player attributes roundtrip")
+	_check(int(loaded.world.players["P00001"].season_stats["goals"]) == 3, "season stats roundtrip")
+	var lid: String = w.clubs[club_id].league_id
+	_check(loaded.world.leagues[lid].fixtures.size() == w.leagues[lid].fixtures.size(), "fixtures regenerated identically")
+	_check(loaded.current_club().budget == career.current_club().budget, "club state roundtrips")
+	SaveSystem.delete_slot(5)

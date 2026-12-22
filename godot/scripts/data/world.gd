@@ -1,18 +1,25 @@
 extends RefCounted
-## The generated football world: countries, leagues, clubs and players.
+## The football world: countries, leagues, clubs and players.
+## Real-world worlds (source == "real") use a compact save format: identity
+## comes from res://data/world_real.json, attributes/state are stored as
+## base64-packed columns and fixtures are regenerated deterministically.
 
+const Rng = preload("res://scripts/core/rng.gd")
 const LeagueData = preload("res://scripts/data/league.gd")
 const ClubData = preload("res://scripts/data/club.gd")
 const PlayerData = preload("res://scripts/data/player.gd")
+const LeagueSim = preload("res://scripts/sim/league_sim.gd")
 
 var version := 1
 var seed_value := 0
 var season := 2026
+var source := "fictional"  # "fictional" or "real" (shipped real-world database)
 var countries := []       # [{code, name}]
 var league_order := []    # league ids in display order
 var leagues := {}         # id -> LeagueData
 var clubs := {}           # id -> ClubData
 var players := {}         # id -> PlayerData
+var strength_cache := {}  # club_id -> {attack, defense, midfield, overall} (rebuilt lazily)
 
 
 func league(id: String):
@@ -25,6 +32,20 @@ func club(id: String):
 
 func player(id: String):
 	return players.get(id)
+
+
+func next_player_id() -> String:
+	var n: int = players.size() + 1
+	while players.has("P%05d" % n):
+		n += 1
+	return "P%05d" % n
+
+
+func invalidate_strength(club_id: String = "") -> void:
+	if club_id == "":
+		strength_cache.clear()
+	else:
+		strength_cache.erase(club_id)
 
 
 func clubs_in_league(league_id: String) -> Array:
@@ -68,6 +89,8 @@ func top_scorers(league_id: String, limit: int = 10) -> Array:
 
 
 func to_dict() -> Dictionary:
+	if source == "real":
+		return _to_real_dict()
 	var ldict := {}
 	for lid in leagues.keys():
 		ldict[lid] = leagues[lid].to_dict()
@@ -78,16 +101,19 @@ func to_dict() -> Dictionary:
 	for pid in players.keys():
 		pdict[pid] = players[pid].to_dict()
 	return {
-		"version": version, "seed": seed_value, "season": season, "countries": countries.duplicate(true),
+		"version": version, "seed": seed_value, "season": season, "source": source, "countries": countries.duplicate(true),
 		"league_order": league_order.duplicate(), "leagues": ldict, "clubs": cdict, "players": pdict,
 	}
 
 
 static func from_dict(d: Dictionary):
+	if int(d.get("version", 1)) == 2 and str(d.get("source", "")) == "real":
+		return _from_real_dict(d)
 	var w = load("res://scripts/data/world.gd").new()
 	w.version = int(d.get("version", 1))
 	w.seed_value = int(d.get("seed", 0))
 	w.season = int(d.get("season", 2026))
+	w.source = str(d.get("source", "fictional"))
 	w.countries = d.get("countries", []).duplicate(true)
 	w.league_order = d.get("league_order", []).duplicate()
 	for lid in d.get("leagues", {}).keys():
@@ -96,4 +122,247 @@ static func from_dict(d: Dictionary):
 		w.clubs[cid] = ClubData.from_dict(d["clubs"][cid])
 	for pid in d.get("players", {}).keys():
 		w.players[pid] = PlayerData.from_dict(d["players"][pid])
+	return w
+
+
+# ------------------------------------------------------------------ compact real-world save
+
+func _to_real_dict() -> Dictionary:
+	var WG = load("res://scripts/data/world_generator.gd")
+	var src: Dictionary = WG.real_source()
+	WG._ensure_real_index()
+	var base_season := int(src.get("season", 2026))
+	var base_count: int = WG.real_player_count()
+	var club_order: Array = clubs.keys()
+	var club_index := {}
+	for ci in range(club_order.size()):
+		club_index[club_order[ci]] = ci
+	var n: int = players.size()
+	var attr_bytes := PackedByteArray()
+	var ovr_bytes := PackedByteArray()
+	var pot_bytes := PackedByteArray()
+	var con_bytes := PackedByteArray()
+	var mor_bytes := PackedByteArray()
+	var form_bytes := PackedByteArray()
+	var fit_bytes := PackedByteArray()
+	var inj_bytes := PackedByteArray()
+	var club_bytes := PackedByteArray()
+	club_bytes.resize(n * 2)
+	var num_bytes := PackedByteArray()
+	num_bytes.resize(n * 2)
+	var stats := {}
+	var extra: Array = []
+	for i in range(n):
+		var pid := "P%05d" % (i + 1)
+		var p = players.get(pid)
+		if p == null:
+			continue
+		if p.attrs.size() < PlayerData.ATTR_KEYS.size():
+			p.attrs.resize(PlayerData.ATTR_KEYS.size())
+			p.attrs.fill(50)
+		attr_bytes.append_array(p.attrs)
+		ovr_bytes.append(clampi(p.overall, 1, 255))
+		pot_bytes.append(clampi(p.potential, 1, 255))
+		con_bytes.append(clampi(p.contract_years, 0, 255))
+		mor_bytes.append(clampi(p.morale, 0, 255))
+		form_bytes.append(clampi(p.form, 0, 255))
+		fit_bytes.append(clampi(p.fitness, 0, 255))
+		inj_bytes.append(clampi(p.injury_days, 0, 255))
+		var ci: int = club_index.get(p.club_id, 65535)
+		club_bytes.encode_u16(i * 2, ci)
+		num_bytes.encode_u16(i * 2, clampi(p.squad_number, 0, 65535))
+		var s: Dictionary = p.season_stats
+		var cs: Dictionary = p.career_stats
+		var sa := int(s.get("apps", 0))
+		var sg := int(s.get("goals", 0))
+		var sas := int(s.get("assists", 0))
+		var ca := int(cs.get("apps", 0))
+		var cg := int(cs.get("goals", 0))
+		var cas := int(cs.get("assists", 0))
+		if sa != 0 or sg != 0 or sas != 0 or ca != 0 or cg != 0 or cas != 0:
+			stats[pid] = [sa, sg, sas, ca, cg, cas]
+		if i + 1 > base_count:
+			extra.append([i + 1, p.first_name, p.last_name, p.country, p.position, int(p.age) - (season - base_season)])
+	var clubs_out: Array = []
+	for cid in club_order:
+		var c = clubs[cid]
+		var t: Dictionary = c.tactics
+		clubs_out.append([c.budget, c.wage_budget, c.board_confidence, c.fan_confidence, c.formation,
+			int(t.get("mentality", 3)), int(t.get("pressing", 3)), int(t.get("tempo", 3)),
+			int(t.get("width", 3)), int(t.get("passing_risk", 3))])
+	var leagues_out := {}
+	for lid in league_order:
+		var l = leagues[lid]
+		var tf: Array = []
+		for cid in l.club_ids:
+			var row: Dictionary = l.table.get(cid, {})
+			tf.append(int(row.get("played", 0)))
+			tf.append(int(row.get("won", 0)))
+			tf.append(int(row.get("drawn", 0)))
+			tf.append(int(row.get("lost", 0)))
+			tf.append(int(row.get("gf", 0)))
+			tf.append(int(row.get("ga", 0)))
+			tf.append(int(row.get("pts", 0)))
+		leagues_out[lid] = [l.round_index, l.season, l.club_ids.duplicate(), tf]
+	return {
+		"version": 2, "source": "real", "seed": seed_value, "season": season, "player_count": n,
+		"countries": countries.duplicate(true), "league_order": league_order.duplicate(),
+		"club_order": club_order, "clubs": clubs_out, "leagues": leagues_out,
+		"cols": {
+			"attrs": Marshalls.raw_to_base64(attr_bytes), "overall": Marshalls.raw_to_base64(ovr_bytes),
+			"potential": Marshalls.raw_to_base64(pot_bytes), "contract": Marshalls.raw_to_base64(con_bytes),
+			"morale": Marshalls.raw_to_base64(mor_bytes), "form": Marshalls.raw_to_base64(form_bytes),
+			"fitness": Marshalls.raw_to_base64(fit_bytes), "injury": Marshalls.raw_to_base64(inj_bytes),
+			"club": Marshalls.raw_to_base64(club_bytes), "number": Marshalls.raw_to_base64(num_bytes),
+		},
+		"extra": extra, "stats": stats,
+	}
+
+
+static func _from_real_dict(d: Dictionary):
+	var WG = load("res://scripts/data/world_generator.gd")
+	var src: Dictionary = WG.real_source()
+	WG._ensure_real_index()
+	var w = load("res://scripts/data/world.gd").new()
+	w.version = 2
+	w.seed_value = int(d.get("seed", 0))
+	w.season = int(d.get("season", 2026))
+	w.source = "real"
+	w.countries = d.get("countries", []).duplicate(true)
+	w.league_order = d.get("league_order", []).duplicate()
+	var base_season := int(src.get("season", 2026))
+	var age_shift: int = w.season - base_season
+	var base_count: int = WG.real_player_count()
+	var club_order: Array = d.get("club_order", [])
+	# Index static definitions from the shipped database.
+	var club_defs := {}
+	var league_defs := {}
+	for ldef in src.get("leagues", []):
+		league_defs[str(ldef["id"])] = ldef
+		for cdef in ldef.get("clubs", []):
+			club_defs[str(cdef["id"])] = [cdef, ldef]
+	# Rebuild clubs from static identity + saved dynamic state.
+	var cstate: Array = d.get("clubs", [])
+	for ci in range(club_order.size()):
+		var cid: String = str(club_order[ci])
+		var defs: Array = club_defs[cid]
+		var cdef: Dictionary = defs[0]
+		var ldef: Dictionary = defs[1]
+		var club = ClubData.new()
+		club.id = cid
+		club.name = str(cdef["name"])
+		club.short_name = str(cdef.get("short", ""))
+		if club.short_name.is_empty():
+			club.short_name = WG._short_name(club.name)
+		club.city = str(cdef.get("city", ""))
+		club.country = str(ldef["country"])
+		club.league_id = str(ldef["id"])
+		club.reputation = int(cdef.get("reputation", 50))
+		club.stadium_name = str(cdef.get("stadium", ""))
+		club.stadium_capacity = maxi(1000, int(cdef.get("capacity", 5000)))
+		var colors: Array = cdef.get("colors", [])
+		if colors.size() > 0:
+			club.primary_color = str(colors[0])
+		if colors.size() > 1:
+			club.secondary_color = str(colors[1])
+		var st: Array = cstate[ci]
+		club.budget = int(st[0])
+		club.wage_budget = int(st[1])
+		club.board_confidence = int(st[2])
+		club.fan_confidence = int(st[3])
+		club.formation = str(st[4])
+		club.tactics = {"mentality": int(st[5]), "pressing": int(st[6]), "tempo": int(st[7]),
+			"width": int(st[8]), "passing_risk": int(st[9])}
+		w.clubs[cid] = club
+	# Rebuild leagues and regenerate fixtures deterministically.
+	var league_state: Dictionary = d.get("leagues", {})
+	for lid in w.league_order:
+		var ldef: Dictionary = league_defs[lid]
+		var league = LeagueData.new()
+		league.id = lid
+		league.name = str(ldef["name"])
+		league.country = str(ldef["country"])
+		league.country_code = str(ldef["country_code"])
+		league.tier = int(ldef["tier"])
+		league.strength = int(ldef.get("strength", 70))
+		var ls: Array = league_state[lid]
+		league.round_index = int(ls[0])
+		league.season = int(ls[1])
+		league.club_ids = []
+		for cid in ls[2]:
+			league.club_ids.append(str(cid))
+		league.init_table()
+		var tf: Array = ls[3]
+		for i in range(league.club_ids.size()):
+			var cid: String = league.club_ids[i]
+			var b := i * 7
+			league.table[cid] = {"played": int(tf[b]), "won": int(tf[b + 1]), "drawn": int(tf[b + 2]),
+				"lost": int(tf[b + 3]), "gf": int(tf[b + 4]), "ga": int(tf[b + 5]), "pts": int(tf[b + 6])}
+		league.fixtures = LeagueSim.build_fixtures(league.club_ids, Rng.new(LeagueSim.fixture_seed(w.seed_value, league.season, lid)))
+		w.leagues[lid] = league
+	# Decode player columns.
+	var cols: Dictionary = d.get("cols", {})
+	var attr_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("attrs", "")))
+	var ovr_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("overall", "")))
+	var pot_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("potential", "")))
+	var con_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("contract", "")))
+	var mor_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("morale", "")))
+	var form_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("form", "")))
+	var fit_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("fitness", "")))
+	var inj_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("injury", "")))
+	var club_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("club", "")))
+	var num_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("number", "")))
+	var n: int = int(d.get("player_count", 0))
+	var extra_map := {}
+	for e in d.get("extra", []):
+		extra_map[int(e[0])] = e
+	var stats_map: Dictionary = d.get("stats", {})
+	var astride: int = PlayerData.ATTR_KEYS.size()
+	var real_players: Array = WG._real_players
+	for i in range(n):
+		var idx: int = i + 1
+		var p = PlayerData.new()
+		p.id = "P%05d" % idx
+		if idx <= base_count:
+			var e: Array = real_players[i]
+			p.first_name = e[0]
+			p.last_name = e[1]
+			p.country = e[2]
+			p.position = e[3]
+			p.age = int(e[5]) + age_shift
+		else:
+			var e: Array = extra_map.get(idx, [idx, "Free", "Agent", "", "MC", 24])
+			p.first_name = str(e[1])
+			p.last_name = str(e[2])
+			p.country = str(e[3])
+			p.position = str(e[4])
+			p.age = int(e[5]) + age_shift
+		var off: int = i * astride
+		if off + astride <= attr_bytes.size():
+			p.attrs = attr_bytes.slice(off, off + astride)
+		p.overall = int(ovr_bytes[i]) if i < ovr_bytes.size() else 50
+		p.potential = int(pot_bytes[i]) if i < pot_bytes.size() else p.overall
+		p.contract_years = int(con_bytes[i]) if i < con_bytes.size() else 3
+		p.morale = int(mor_bytes[i]) if i < mor_bytes.size() else 70
+		p.form = int(form_bytes[i]) if i < form_bytes.size() else 60
+		p.fitness = int(fit_bytes[i]) if i < fit_bytes.size() else 100
+		p.injury_days = int(inj_bytes[i]) if i < inj_bytes.size() else 0
+		p.recompute_value()
+		var tr: Dictionary = WG._traits(w.seed_value, idx)
+		p.foot = tr["foot"]
+		p.personality = tr["personality"]
+		var ci: int = club_bytes.decode_u16(i * 2) if i * 2 + 1 < club_bytes.size() else 65535
+		p.club_id = str(club_order[ci]) if ci < club_order.size() else ""
+		p.squad_number = num_bytes.decode_u16(i * 2) if i * 2 + 1 < num_bytes.size() else 0
+		var st = stats_map.get(p.id)
+		if st != null:
+			p.season_stats = {"apps": int(st[0]), "goals": int(st[1]), "assists": int(st[2])}
+			p.career_stats = {"apps": int(st[3]), "goals": int(st[4]), "assists": int(st[5])}
+		w.players[p.id] = p
+	# Rebuild club squad lists in player-index order.
+	for i in range(n):
+		var p = w.players["P%05d" % (i + 1)]
+		var c = w.clubs.get(p.club_id)
+		if c != null:
+			c.player_ids.append(p.id)
 	return w

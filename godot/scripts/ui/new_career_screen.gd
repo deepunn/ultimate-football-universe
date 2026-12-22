@@ -45,7 +45,8 @@ func _ready() -> void:
 	header.add_child(UI.button("BACK", Callable(self, "_on_back"), false, 44))
 	header.add_child(UI.label("NEW CAREER", 30, UI.GOLD, true))
 	header.add_child(UI.spacer())
-	header.add_child(UI.label("Fictional world  ·  Seed %d" % int(_world.seed_value), 14, UI.MUTED))
+	var src_label := "Real-world database" if _world.source == "real" else "Fictional world"
+	header.add_child(UI.label("%s  ·  Seed %d" % [src_label, int(_world.seed_value)], 14, UI.MUTED))
 
 	var body := UI.hbox(20)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -204,7 +205,7 @@ func _refresh_club_info() -> void:
 	_club_info.add_child(_info_row("Wage budget", UI.money(club.wage_budget) + " / week"))
 	_club_info.add_child(_info_row("Formation", club.formation))
 	_club_info.add_child(UI.divider())
-	_club_info.add_child(UI.label("Squad (24 players)", 13, UI.MUTED, true))
+	_club_info.add_child(UI.label("Squad (%d players)" % club.player_ids.size(), 13, UI.MUTED, true))
 	var best = null
 	for pid in club.player_ids:
 		var p = _world.players[pid]

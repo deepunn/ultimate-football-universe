@@ -4,28 +4,31 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 
 | Feature | Level | Notes |
 |---|---|---|
-| Project infrastructure / git | 4 | Docs, repo, checkpointed commits, token auth |
+| Project infrastructure / git | 4 | Docs, repo, checkpointed commits, token auth outside the repo |
 | Godot project foundation | 4 | 4.8 runs locally; local headless + xvfb OpenGL3 rendering verified; editor blocked by PRoot (remote CI) |
-| Remote CI APK pipeline | 4 | GitHub Actions run 51119239059 success: 82+42 tests, import, export, aapt/apksigner verification, artifact; stable debug keystore (CN=UFU Debug) |
-| GitHub Release pipeline | 3 | Tag `v*` job publishes APK + SHA256SUMS via softprops/action-gh-release (first run in progress for v0.2.0) |
+| Remote CI APK pipeline | 4 | GitHub Actions: tests, import, export, aapt/apksigner verification, artifact; stable debug keystore |
+| GitHub Release pipeline | 4 | Tag `v*` publishes APK + SHA256SUMS; v0.2.0 release verified; v0.3.0 in progress |
 | Android app shell | 3 | APK built, signed, arm64 verified; on-device launch still pending user action |
 | Design system | 4 | Dark/gold UFU theme, reusable components, verified in screenshots |
-| App navigation shell | 4 | Menu -> new career -> career shell (dashboard/squad/player/table) -> match -> back |
-| New career flow | 4 | Manager name, country, league, club picker with club profile; deterministic seed; tested |
-| Save system | 4 | 8 JSON slots, SHA-256 checksum, backup fallback, metadata, autosave after match; corruption test passes |
-| World database | 3 | 6 countries, 12 leagues, 192 clubs, 4,608 players, fictional clubs/players, deterministic; full prompt scale (158 countries) not yet |
-| Player simulation | 3 | 30 attributes, positional weights/roles, overall/potential, value/wage/contracts, growth/decline, fitness/morale/form |
+| App navigation shell | 4 | Menu -> new career -> career shell (dashboard/squad/player/table/tactics/transfers) -> match -> back |
+| New career flow | 5 | Manager name, country, league, club picker with real club profile; loading screen for world build; tested |
+| Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format; roundtrip tested |
+| World database | 5 | 39 countries, 53 leagues, 920 clubs, 23,753 players, real names/squads/stadiums/colours; reproducible pipeline; deterministic |
+| Player simulation | 4 | 35 compact attributes, positional weights/roles, overall/potential, value/wage/contracts, growth/decline, fitness/morale/form |
 | Club management | 3 | Formation, tactics, budgets, board/fan confidence shown on dashboard; tactics editable; no training/finances screens yet |
+| AI managers | 3 | Formation/tactics from squad + reputation + home edge, in-match adaptation, AI-to-AI transfers, academy repair, weekly refresh; unit tested, integrated in career |
 | Tactics | 4 | 4 formations with projected best XI + 5 sliders wired to attack/defense/chance multipliers and pass accuracy; UI tested + screenshot verified |
 | Match engine (simulation) | 4 | Deterministic, ratings/xG/chances/goals/scorers/assists/cards/stats, avg 2.38 goals/match over 60 sims; tested |
-| League simulation | 4 | Double round-robin (30 rounds), standings, all 12 leagues advance, season rollover with aging/development; tested |
+| League simulation | 5 | Double round-robin sized per league, standings, all 53 leagues advance, season rollover with aging/development; tested |
 | Match visualization 2D | 0 | Not started |
-| Match visualization 3D | 3 | Stylized pitch, goals, 22 capsule players, ball, event timeline, scoreboard, skip, stats; real 3D animation is basic (players drift toward ball) |
+| Match visualization 3D | 4 | Stadium bowl + crowd + floodlights + ad boards + nets + player figures with limbs + ball shadow + broadcast camera + celebrations; still no skeletal animation |
 | Career / manager life | 2 | Calendar, news feed, manager record/reputation, personal bank; no interactions yet |
 | Media & social | 0 | Not started (only generated club news text) |
-| Transfers & scouting | 3 | Transfer market: browse/filter/sort 4,584+ players, asking price model, buy/sell with budget, wage-budget, squad min/max rules, AI buyer selection, news + persistence; tested; no transfer windows/negotiation/scouting yet |
-| Youth development | 0 | Not started (only player growth) |
-| Economy | 1 | Transfer/wage budgets, wages, personal salary modelled in data; no transfer market UI |
+| Transfers & scouting | 4 | User market (buy/sell, budget/wage/squad rules), AI-to-AI windows, asking price model, persistence; no transfer windows for the user, negotiation or scouting yet |
+| Youth development | 2 | AI academy intake; no user youth screens or development plans |
+| Economy | 2 | Transfer/wage budgets, wages, personal salary modelled; no finances screen |
 | In-game phone | 0 | Not started |
 | Database editor / mods | 0 | Not started |
 | Audio | 0 | Not started |
+| Settings screen | 0 | Not started |
+| Documentation | 5 | Status, decisions, tests, builds, releases, attribution, performance kept current |
