@@ -1,8 +1,9 @@
 # KNOWN ISSUES
 
-| # | Issue | Impact | Workaround |
-|---|---|---|---|
-| 1 | Low free RAM (~875 MiB) with heavy swap | Gradle/compiler may be slow or OOM | Limit Gradle/Kotlin daemon memory; use swap |
-| 2 | No Java yet | Cannot build | Install JDK via apt (in progress) |
-| 3 | Google's prebuilt aapt2 is x86_64 | AGP cannot use it on arm64 | Use arm64 aapt2 + `android.aapt2FromMavenOverride` |
-| 4 | No Unity | 3D pipeline must be in-house | Phased 2D -> stylized 3D visualization |
+| # | Issue | Impact | Workaround | Status |
+|---|---|---|---|---|
+| 1 | Low free RAM (~875 MiB) with heavy swap | Slow builds (5+ min for first build) | Gradle heap capped at 1536m, in-process Kotlin compiler, swap | Mitigated, watch it |
+| 2 | No Java | Could not build | Installed JDK 21 via apt | Solved |
+| 3 | Google's prebuilt aapt2 is x86_64 | AGP cannot use it on arm64 | aapt2 wrapper via qemu-x86_64 + amd64 multilib libs, `android.aapt2FromMavenOverride` | Solved |
+| 4 | No Unity | 3D pipeline must be in-house | Phased 2D -> stylized 3D visualization | Accepted (ADR-001) |
+| 5 | Shared storage not mounted in PRoot; `pm install` forbidden for app UID | APK cannot be installed from inside this shell | User installs manually (termux-setup-storage -> Download) or via adb wireless debugging | Open, needs user |

@@ -1,25 +1,19 @@
 # PROJECT STATUS
 
-- **Phase:** 0 - Environment discovery (nearly done) -> 1 Development infrastructure
+- **Phase:** 1 - Development infrastructure (first APK built)
 - **Date:** 2026-12-22
 
-## Verified so far
+## Milestones
 
-- [x] Environment probed: Android 16 tablet, arm64, Debian 13 PRoot, 70 GB free storage
-- [x] Project root confirmed empty (zero-based start)
-- [x] Network reachable
+- [x] Environment probed (Android 16 tablet, arm64, Debian 13 PRoot, 70 GB free)
 - [x] Architecture decision recorded (ADR-001: Kotlin native, phased match visualization)
-- [x] Initial documentation set created
-
-## In progress
-
-- [ ] Toolchain: JDK, Gradle, Android SDK
-- [ ] First installable APK
-
-## Not started
-
-Everything else - see `FEATURE_COMPLETION_MATRIX.md`.
+- [x] Project documentation + git repository
+- [x] Full on-device toolchain: JDK 21, Gradle 8.13, Android SDK 35
+- [x] aapt2 arm64 workaround (qemu-x86_64)
+- [x] **First signed debug APK built and verified** (`app-debug.apk`, 8.3 MB)
+- [ ] APK installed and launched on device (blocked on user action)
+- [ ] Design system foundations
 
 ## Honest scope statement
 
-This is a studio-scale vision. Progress is measured in verified, working increments; each session should end with a checkpoint committed to git.
+This is a studio-scale vision. Progress is measured in verified, working increments; each session ends with a checkpoint committed to git.

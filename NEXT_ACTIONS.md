@@ -2,15 +2,11 @@
 
 Ordered backlog (top = next):
 
-1. Install JDK 17/21 and verify `java -version`
-2. Download Gradle 8.x distribution
-3. Download Android command-line tools; set up SDK root
-4. Install platform android-35 (or latest stable) and build-tools
-5. Solve aapt2 arm64 (Google ships x86_64; use an arm64 build with `android.aapt2FromMavenOverride`)
-6. Create minimal Compose app skeleton
-7. Build signed debug APK and verify on device
-8. Establish design system foundations (colors, type, spacing)
-9. Core simulation clock + save system
-10. World database schema v1 + fictional world generator
-11. Squad screen (first real management screen)
-12. Match engine v0 (deterministic, 2D visualization)
+1. User: install and launch `app-debug.apk` on the tablet; confirm it opens
+2. Design system foundations (colors, typography, spacing, reusable components)
+3. App navigation shell (bottom nav phone / side nav tablet)
+4. Core simulation clock + save system (Room/SQLite)
+5. World database schema v1 + fictional world generator
+6. Squad screen (first real management screen)
+7. Match engine v0 (deterministic, 2D visualization)
+8. First JVM unit tests for simulation

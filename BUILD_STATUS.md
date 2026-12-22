@@ -1,3 +1,20 @@
 # BUILD STATUS
 
-No builds yet. First build will be recorded here with exact command, result and APK path.
+## 2026-12-22 - First successful debug build
+
+- Command: `gradle :app:assembleDebug --no-daemon --console=plain`
+- Result: **BUILD SUCCESSFUL** in 5m 23s (35 tasks)
+- Output: `app/build/outputs/apk/debug/app-debug.apk` (8.3 MB)
+- Signing: Android Debug certificate (apksigner verify OK)
+- Manifest: package `com.ufu.game`, versionCode 1, versionName 0.1.0, minSdk 26, compileSdk 35
+- Launchable activity: `com.ufu.game.MainActivity`
+
+### Toolchain notes
+- JDK 21 (Debian), Gradle 8.13, AGP 8.9.1, Kotlin 2.1.10, Compose BOM 2025.02.00
+- aapt2 workaround: Google's aapt2 is x86_64; it runs under `qemu-x86_64` with amd64 multilib libraries.
+  `/opt/android-sdk/build-tools/35.0.0/aapt2` is a wrapper script calling `aapt2-x86_64` via qemu,
+  wired into Gradle with `android.aapt2FromMavenOverride`.
+
+## Pending verification
+
+- [ ] Install and launch the APK on the device (blocked: needs user action - shared storage not mounted in PRoot and `pm install` is not permitted for the app UID)

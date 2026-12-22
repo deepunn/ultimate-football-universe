@@ -1,13 +1,13 @@
 # CURRENT TASK
 
-**Task:** Toolchain bring-up - JDK, Gradle, Android SDK, aapt2 arm64 workaround, first debug APK.
+**Task:** Verify the first APK on the device, then start the design system.
 
-**Steps:**
-1. Install JDK via apt
-2. Download Gradle 8.x
-3. Download Android command-line tools, accept licenses, install platform + build-tools
-4. Configure aapt2 override for arm64
-5. Create minimal app module and build a debug APK
-6. Install and launch on the device
+**Blocked on user:**
+1. Run `termux-setup-storage` in Termux (outside proot) so the APK can be copied to Download,
+   OR enable wireless debugging so adb can install it.
+2. Install and open the APK; confirm "ULTIMATE FOOTBALL UNIVERSE / First light" screen.
 
-**Done when:** `app-debug.apk` exists, is signed, installs, and opens a real screen on the tablet.
+**Then (agent):**
+- Design system foundations (palette, typography, spacing, components)
+- App navigation shell
+- Core simulation clock + save system

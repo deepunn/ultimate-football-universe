@@ -5,7 +5,8 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Feature | Level | Notes |
 |---|---|---|
 | Project infrastructure / git | 2 | Docs + repo; toolchain pending |
-| Android app shell | 0 | Blocked on toolchain |
+| Android app shell | 2 | First APK built and signed; on-device launch pending |
+| Build pipeline (on-device APK) | 4 | Gradle+SDK+qemu aapt2 working; verified by successful build |
 | Design system | 0 | - |
 | Save system | 0 | - |
 | World database | 0 | - |
