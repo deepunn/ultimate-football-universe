@@ -53,6 +53,10 @@ var _celebrate_timer := 0.0
 var _scorer_rig = null
 var _last_event_side := ""
 var _mat_cache := {}
+var _frame_accum := 0.0
+var _frame_count := 0
+var _quality_checked := false
+var _key_light: DirectionalLight3D
 
 var last_event_text := "Kick-off"
 var last_event_minute := 0
@@ -149,6 +153,7 @@ func _build_environment() -> void:
 	key.shadow_bias = 0.04
 	key.shadow_normal_bias = 1.4
 	add_child(key)
+	_key_light = key
 
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-30, -140, 0)
@@ -705,6 +710,7 @@ func _build_ball() -> void:
 func _process(delta: float) -> void:
 	if _finished or _result.is_empty():
 		return
+	_adapt_quality(delta)
 	_time += delta
 	_minute += delta * _speed
 	while _event_index < _events.size() and float(_events[_event_index]["minute"]) <= _minute:
@@ -877,6 +883,20 @@ func _update_camera(delta: float) -> void:
 	_cam_look = _cam_look.lerp(focus, clampf(delta * 2.0, 0.0, 1.0))
 	if _camera.position.distance_to(_cam_look) > 0.5:
 		_camera.look_at(_cam_look, Vector3.UP)
+
+
+func _adapt_quality(delta: float) -> void:
+	## Mobile safety net: if the first seconds run slowly, drop shadows once.
+	if _quality_checked:
+		return
+	_frame_accum += delta
+	_frame_count += 1
+	if _frame_accum < 2.5:
+		return
+	_quality_checked = true
+	var avg_fps: float = float(_frame_count) / _frame_accum
+	if avg_fps < 26.0 and _key_light != null:
+		_key_light.shadow_enabled = false
 
 
 func skip() -> void:
