@@ -1,5 +1,14 @@
 # BUILD STATUS
 
+## 2026-12-22 - v0.2.0 GitHub Release (PUBLISHED, VERIFIED)
+
+- Tag `v0.2.0` -> commit `1ff9c23`; workflow run **51120422404** (`push` tag): `build-apk` success, `release` success
+- Steps verified green in the tag run: core tests, UI smoke test, export templates, keystore decode, import, export debug APK, APK verification, artifact upload, release publish
+- Release: https://github.com/deepunn/ultimate-football-universe/releases/tag/v0.2.0
+- Assets: `ufu-v0.2.0-debug-arm64.apk` (27,599,105 bytes, SHA-256 `0ceeede2baf97c777c2e324dd30c62e2845a3722c0282a984ce71ee247df192b`), `SHA256SUMS.txt`
+- Post-download verification: checksum OK, aapt2 badging OK (0.2.0 / code 2 / minSdk 24 / target 36), arm64-v8a libs, stable debug cert `CN=UFU Debug` (SHA-256 89:2B:86:09:...:AF:B3)
+- Main-branch run for the same commit: 51120396650 - success
+
 ## 2026-12-22 - v0.2.0 pipeline (tests + stable keystore + release job)
 
 - Workflow: `.github/workflows/android-build.yml`

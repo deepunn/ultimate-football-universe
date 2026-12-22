@@ -4,6 +4,7 @@
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | 2026-12-22 | Kotlin/Compose (legacy prototype) | 0.1.0 (code 1) | com.ufu.game | 8.3 MB | universal (no native libs) | debug | local Gradle build | apksigner OK, aapt badging OK, install pending |
 | 2 | 2026-12-22 | Godot 4.8 (GL Compatibility) | 0.1.0 (code 1) | com.ufu.universe | 27 MB | arm64-v8a only | debug (Android Debug cert) | GitHub Actions run 51114341990, commit c18d21c | apksigner OK, aapt badging OK, native libs arm64-v8a verified, install pending |
+| 3 | 2026-12-22 | Godot 4.8 (GL Compatibility) | 0.2.0 (code 2) | com.ufu.universe | 27,599,105 bytes | arm64-v8a only | debug, stable keystore (`CN=UFU Debug`) | GitHub Actions tag run 51120422404, commit 1ff9c23, tag `v0.2.0` | **GitHub Release published**; SHA-256 matches SHA256SUMS.txt; aapt badging OK (0.2.0/code 2); arm64-v8a libs verified; cert SHA-256 89:2B:86:09:...:AF:B3; install pending |
 
 ## Godot APK #2 details
 
@@ -18,3 +19,15 @@
 ## Verification still pending
 
 - Install and launch on the tablet; confirm the 3D scene (pitch, animated ball) renders with GL Compatibility on the Mali GPU.
+
+## GitHub Release v0.2.0 (PUBLISHED)
+
+- Release URL: https://github.com/deepunn/ultimate-football-universe/releases/tag/v0.2.0
+- Tag: `v0.2.0` -> commit `1ff9c23` (tactics screen, transfer market v1, neutral=3 tactics balance, 82+42 tests, docs)
+- Workflow run: https://github.com/deepunn/ultimate-football-universe/actions/runs/51120422404 (jobs: `build-apk` success, `release` success)
+- Assets:
+  - `ufu-v0.2.0-debug-arm64.apk` - 27,599,105 bytes - SHA-256 `0ceeede2baf97c777c2e324dd30c62e2845a3722c0282a984ce71ee247df192b`
+  - `SHA256SUMS.txt`
+- Verified after download: `sha256sum -c SHA256SUMS.txt` OK; `aapt2 dump badging`: package `com.ufu.universe`, versionCode 2, versionName 0.2.0, minSdk 24, targetSdk 36; `lib/arm64-v8a/libgodot_android.so` + `libc++_shared.so`; certificate `CN=UFU Debug, O=Ultimate Football Universe, C=TR` (stable debug keystore, so future debug builds install over this one).
+- Local copy of verified APK: `/tmp/release_v020/ufu-v0.2.0-debug-arm64.apk`
+- Not yet verified: installation and launch on a physical Android device.

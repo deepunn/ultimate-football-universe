@@ -13,6 +13,20 @@ See **Releases** on GitHub: https://github.com/deepunn/ultimate-football-univers
 
 Install the APK on an Android device (allow "install unknown apps" for your browser/file manager).
 
+## Screenshots (rendered locally from the real build)
+
+| Menu | New career | Dashboard |
+|---|---|---|
+| ![Menu](docs/screenshots/01_menu.png) | ![New career](docs/screenshots/02_new_career.png) | ![Dashboard](docs/screenshots/03_dashboard.png) |
+
+| Squad | Tactics | Transfer market |
+|---|---|---|
+| ![Squad](docs/screenshots/04_squad.png) | ![Tactics](docs/screenshots/09_tactics.png) | ![Transfers](docs/screenshots/10_transfers.png) |
+
+| 3D match (full time) |
+|---|
+| ![Match](docs/screenshots/08_match_end.png) |
+
 ## What works today (v0.2.0 vertical slice)
 
 - **Fictional world generator (deterministic from a seed):** 6 countries (Türkiye, England, Spain, Germany, Italy, France), 12 leagues, 192 clubs, 4,608 players with 30 attributes, positional roles, potential, value, wage, contracts, personality, morale/form/fitness. Real country names, fully fictional clubs and players.
