@@ -180,3 +180,9 @@
 - Off-ball movement: players in possession drift away from their nearest marker to offer a cleaner passing option; role now weights shooting (attackers shoot more, defenders recycle).
 - Test robustness: the rare red-card scenario is now injected deterministically into a half-time session instead of hunting a seed; the injury scenario searches a seed at runtime (excluding goalkeeper injuries) and the substitute assertion checks the sub event plus minutes instead of exactly 45.
 - Tests: 497 core / 153 UI.
+
+## Iteration 24 - long-career integration (v0.25.0 work)
+
+- Files: `tests/run_tests.gd`.
+- Two complete seasons in a fictional TR world (league + cup weeks), with a rollover between them: verifies the world stays consistent (no duplicate/ghost players, no negative budgets), the cup is archived, the free-agent pool stays bounded, loans are cleared, the user squad stays valid and the career save roundtrips after each season.
+- Tests: 513 core / 153 UI.

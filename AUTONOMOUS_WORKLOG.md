@@ -100,3 +100,7 @@ Chronological log of autonomous development iterations. Details per session are 
 ## Iteration 22 - match engine deepening 2 (v0.24.0)
 - Off-ball drift into space, role-weighted shooting, self-healing red-card/injury scenarios.
 - Tests: 497 core / 153 UI.
+
+## Iteration 23 - long-career integration (v0.25.0)
+- Two-season integration test covering world consistency, cups, free agents, loans and save/load.
+- Tests: 513 core / 153 UI.

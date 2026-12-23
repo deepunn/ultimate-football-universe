@@ -35,7 +35,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 |---|---|---|
 | ![Boardroom](docs/screenshots/21_boardroom.png) | ![Player talk](docs/screenshots/23_player_talk.png) | ![Media](docs/screenshots/19_media.png) |
 
-## What works today (v0.24.0)
+## What works today (v0.25.0)
 
 - **Real football world database:** 39 countries, 53 leagues, 920 clubs and 23,753 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
@@ -69,7 +69,7 @@ Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): cont
 ## Run and test locally (no editor needed)
 
 ```bash
-# Core logic tests (497 checks)
+# Core logic tests (513 checks)
 godot --headless --path godot --script res://tests/run_tests.gd
 
 # UI flow smoke test (153 checks, headless)

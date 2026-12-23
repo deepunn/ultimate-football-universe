@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 23 - Match engine deepening pass 2 (off-ball movement, role-weighted shooting) on top of deepening pass 1 (passing model, receiver behaviour, open-man decisions, corners, foul/penalty balance, xG calibration, interceptions) on top of the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 24 - Long-career integration test (two full seasons with all systems active) on top of match engine deepening 2 (passing model, receiver behaviour, open-man decisions, corners, foul/penalty balance, xG calibration, interceptions) on top of the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.24.0 (versionCode 24, unreleased)
+- **Version:** 0.25.0 (versionCode 25, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -50,7 +50,8 @@
 - [x] Engine correctness pass: tempo/width effective in the positional engine, ball-aware offside, opponent-club injury recovery, consistent training attributes, compact-save id-gap safety
 - [x] Match-engine deepening pass 1: passing model and receiver behaviour, open-man decisions, corners from parries/deflections, foul/penalty balance, xG calibration, interceptions stat
 - [x] Match-engine deepening pass 2: off-ball drift into space, role-weighted shot decisions, self-healing scenario tests
-- [x] Automated tests: 497 core checks + 153 UI flow checks, all headless (run in CI before export)
+- [x] Long-career integration test: two full seasons keep the world consistent, archive cups, bound the free-agent pool, return loans and roundtrip saves
+- [x] Automated tests: 513 core checks + 153 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves

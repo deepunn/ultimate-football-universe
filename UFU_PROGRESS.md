@@ -2,9 +2,14 @@
 
 ## Current phase
 
-Phase 24 - match engine deepening pass 2 (off-ball movement into space, role-weighted shooting, self-healing scenario tests), on top of deepening pass 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.24.0, unreleased on main).
+Phase 25 - long-career integration test (two full seasons with cups, free agents, loans and save/load active), on top of match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.25.0, unreleased on main).
 
-## Completed in the latest iteration (v0.24.0 work)
+## Completed in the latest iteration (v0.25.0 work)
+
+- Long-career integration test: two complete seasons in a fictional world (league rounds plus cup weeks, with rollovers in between) verifying that the world stays consistent (no duplicate or ghost players, no negative club budgets), the national cup is archived each season, the free-agent pool stays bounded, loans are cleared at rollover, the user's squad stays valid, and the career save roundtrips after each season.
+- 513 core checks + 153 UI checks pass.
+
+## Completed in the v0.24.0 iteration
 
 - Off-ball movement: players whose team has the ball now drift away from their nearest opponent to create a cleaner passing option (and the passer already prefers open receivers).
 - Player roles now weight shot decisions: attackers shoot more often, defenders recycle the ball more.

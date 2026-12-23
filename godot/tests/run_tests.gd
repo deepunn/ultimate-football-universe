@@ -73,6 +73,7 @@ func _init() -> void:
 	_test_half_time_management()
 	_test_training_and_finances()
 	_test_bye_week()
+	_test_long_career()
 	_test_real_world()
 	print("== RESULT: %d passed, %d failed (%d ms) ==" % [_passed, _failed, Time.get_ticks_msec() - t0])
 	quit(1 if _failed > 0 else 0)
@@ -892,6 +893,41 @@ func _test_bye_week() -> void:
 	_check(career.current_league().round_index == 2, "bye round advanced too (round index 2, got %d)" % career.current_league().round_index)
 	_check(int(career.current_league().table[bye_club]["played"]) == 1, "bye club played exactly one match")
 	_check(career.matches_managed == 1, "one match managed")
+
+
+func _test_long_career() -> void:
+	print("[long career integration]")
+	var w = WorldGenerator.generate(1212, ["TR"])
+	var club_id: String = w.leagues["TR_L1"].club_ids[3]
+	var career = Career.create_with_world("Long Haul", club_id, w)
+	for season_i in range(2):
+		var guard := 0
+		while not career.season_over() and guard < 90:
+			career.play_next_match(false)
+			guard += 1
+		_check(career.season_over(), "season %d completes (%d matchdays)" % [season_i + 1, guard])
+		career.start_next_season()
+		var world_ok := true
+		var seen := {}
+		for cid in w.clubs.keys():
+			var c = w.clubs[cid]
+			if int(c.budget) < 0:
+				world_ok = false
+			for pid in c.player_ids:
+				if not w.players.has(pid) or str(w.players[pid].club_id) != str(cid) or seen.has(pid):
+					world_ok = false
+				seen[pid] = true
+		_check(world_ok, "season %d leaves a consistent world (no duplicate or ghost players, no negative budgets)" % (season_i + 1))
+		_check(career.cup_history.size() == season_i + 1, "season %d archives the cup" % (season_i + 1))
+		_check(career.free_agent_ids.size() <= FreeAgents.MAX_POOL, "season %d keeps the free-agent pool bounded" % (season_i + 1))
+		_check(career.loans.is_empty(), "season %d starts without active loans" % (season_i + 1))
+		_check(w.clubs.has(club_id) and w.clubs[club_id].player_ids.size() >= Transfers.MIN_SQUAD, "season %d keeps the user's squad valid" % (season_i + 1))
+		SaveSystem.delete_slot(5)
+		SaveSystem.save_slot(5, career.to_dict(), {"manager": "Long Haul"})
+		var loaded = Career.from_dict(SaveSystem.load_slot(5))
+		_check(loaded.manager_name == "Long Haul" and loaded.world.season == w.season, "season %d save roundtrips" % (season_i + 1))
+		_check(loaded.cup.get("ties", []).size() == career.cup.get("ties", []).size() and loaded.free_agent_ids.size() == career.free_agent_ids.size(), "season %d cup and free-agent state roundtrip" % (season_i + 1))
+		SaveSystem.delete_slot(5)
 
 
 func _test_positional_match() -> void:

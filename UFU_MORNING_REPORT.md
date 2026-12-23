@@ -143,3 +143,8 @@
 
 - Off-ball players now move away from markers to offer passing options, and player roles weight shot decisions. The rare red-card/injury scenarios are now self-healing instead of pinned to fragile seeds.
 - Tests now 497 core + 153 UI. No release tagged; publishing needs your authorization.
+
+## Update - long-career integration (v0.25.0 work)
+
+- A two-season integration test now proves the world stays consistent across rollovers with cups, free agents, loans and save/load all active.
+- Tests now 513 core + 153 UI. No release tagged; publishing needs your authorization.

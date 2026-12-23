@@ -127,3 +127,8 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 - Off-ball drift and the role shot weighting are a few extra vector operations in the existing per-tick movement/decision code; no extra passes over the world and no extra match simulations in the game.
 - The core suite is ~132 s because the injury scenario now searches seeds at runtime (a handful of first-half simulations) instead of relying on a pinned seed.
 - Core suite: 497 checks. UI suite: 153 checks.
+
+## v0.25.0 checks
+
+- Long-career integration (two complete seasons in a fictional TR world, ~66 league matchdays plus cup weeks) runs in about 5 s inside the core suite and covers world consistency, cup history, the free-agent pool bound, loan return and a save/load roundtrip after each season.
+- Core suite: 513 checks in ~137 s. UI suite: 153 checks.
