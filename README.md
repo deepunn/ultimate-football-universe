@@ -35,7 +35,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 |---|---|---|
 | ![Boardroom](docs/screenshots/21_boardroom.png) | ![Player talk](docs/screenshots/23_player_talk.png) | ![Media](docs/screenshots/19_media.png) |
 
-## What works today (v0.28.0)
+## What works today (v0.29.0)
 
 - **Real football world database:** 39 countries, 53 leagues, 920 clubs and 23,753 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
@@ -52,7 +52,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **Interactive half time:** the live 2D/3D match pauses at 45' with first-half score, stats and player ratings. Pick one of five team talks (with previews), make up to five substitutions (GK-for-GK only, undo), switch formation or change mentality/pressing/passing risk, then start the second half. Sent-off players cannot continue or be substituted.
 - **League simulation:** every league plays a double round-robin sized to its club count, all 53 leagues advance each matchday, standings, season rollover with aging, growth/decline, contract countdown and new fixtures. Multi-division countries have real promotion and relegation (bottom three of a division swap with the top three below); the manager's league follows their club.
 - **National cup:** a knockout cup for every club of your country runs alongside the league, one round every four league rounds. Your ties are played as normal matches (the league waits that week), AI ties are simulated, draws are settled on penalties, winners earn prize money, and the winner is archived each season.
-- **Continental competitions:** Champions League, Europa League and Conference League run alongside your league every other round. Every top-division champion qualifies, remaining places follow the league tables in order, and the national cup winner enters the Europa League. Each competition has a group stage (groups of four, home and away) and a knockout bracket; your matches are played normally, AI ties are simulated, drawn knockouts go to penalties, and prize money, a season archive and a continental panel on the Table tab track it all.
+- **Continental competitions:** Champions League, Europa League and Conference League run alongside your league every other round. Every top-division champion qualifies, remaining places follow the league tables in order, and the national cup winner enters the Europa League. Each competition has a group stage (groups of four, home and away) and a knockout bracket with two-legged ties, aggregate scores, an optional away-goals rule, a single-match final and penalties when ties stay level; your matches are played normally, AI ties are simulated, and prize money, a season archive and a continental panel on the Table tab track it all.
 - **Database editor:** an Editor tab lets you change players, clubs, leagues, stadiums and kits in-game. Edits are a validated override layer on top of the shipped database (which is never modified), can be reverted field by field or entirely, survive saves, and import/export as JSON.
 - **Mods:** drop mod folders with a `mod.json` manifest into `user://mods` (database/kit/league overrides and club logos), then enable them from the Editor tab. Manifests are validated, conflicting fields between mods are reported, enabling/disabling takes effect on the next apply and a backup lets you roll back a bad mod set. Mods never modify the shipped database or your save data.
 - **In-game smartphone:** Messages (threads from real season news), News, Bank (personal balance and transactions), Calendar (next fixtures), Contacts (board, agent, journalist, supporters), Social (post with consequences, follower count, club feed), League table and Settings (match view, save management).
@@ -72,7 +72,7 @@ Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): live
 ## Run and test locally (no editor needed)
 
 ```bash
-# Core logic tests (599 checks)
+# Core logic tests (647 checks)
 godot --headless --path godot --script res://tests/run_tests.gd
 
 # UI flow smoke test (167 checks, headless)

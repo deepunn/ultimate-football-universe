@@ -558,3 +558,25 @@ The database editor introduced a validated override layer with tracked originals
 - The shipped database and existing saves are never modified by mods; a broken mod set can be rolled back from the backup.
 - On Android the mods root lives in the app's user data directory, so mods are installed by copying folders there (documented limit; no in-app mod browser yet).
 - Load order is the sorted mod id (no manual reordering yet); conflicts are surfaced in the editor's mods panel.
+
+## ADR-030: Two-legged continental knockouts and tie resolution
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The first continental implementation played single-leg knockouts with penalties on a draw. Real continental football uses home-and-away ties with aggregate scores, an optional away-goals rule and a single-match final, and the user asked for those rules. The competition state is career-level JSON, so the tie format is also a save-format concern.
+
+### Decision
+
+- Knockout ties are dictionaries (`home`, `away`, `legs`, `pens`, `winner`): the better seed hosts the first leg, the other club hosts the second. Every round is two-legged except the final. The user's played match fills the current leg (with venue swapped for the second leg) through the normal match flow; all other legs use the statistical engine.
+- Aggregate = leg1 home goals + leg2 away goals vs leg1 away goals + leg2 home goals. A level aggregate is decided by the away-goals rule when enabled (`career.continental.away_goals`, off by default) and otherwise by a shootout. Extra time is not simulated yet - documented as the remaining gap for this area.
+- Group tiebreakers now apply head-to-head (points, goal difference, goals scored between the tied pair) before overall goal difference, as in UEFA competitions.
+- The continental state carries a `version`; v1 single-leg saves migrate to v2 on load. A knockout in progress is restarted from the group tables (group results and a finished competition's winner are kept) because the old pair arrays cannot be converted losslessly.
+
+### Consequences
+
+- A continental season is now 13 matchdays for a 32-club field (6 group + 7 knockout), scheduled every `step` league rounds; short leagues use step 1 so the bracket still fits.
+- The away-goals rule is configurable but has no UI toggle yet (set in the career state or by a mod).
+- Suspensions across rounds are still not modelled; that is a separate feature.

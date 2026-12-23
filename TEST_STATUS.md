@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.29.0 work (continental quality)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (647 checks: adds two-legged ties, aggregate, away-goals on/off, single-match final, head-to-head tiebreakers, v1->v2 migration and calendar reliability - one matchday per week, league waits, weekly systems exactly once) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 647/647** (~142 s) |
+| UI smoke test (167 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 167/167** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.28.0 work (mod manager)
 
 | Test | Command | Result |

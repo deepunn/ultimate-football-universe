@@ -51,7 +51,15 @@ static func ko_rounds(size: int) -> int:
 
 
 static func total_matchdays(cont: Dictionary) -> int:
-	return GROUP_ROUNDS + ko_rounds(int(cont.get("size", 16)))
+	## Group matchdays plus every knockout round; all rounds are two-legged
+	## except the single-match final.
+	var size := int(cont.get("size", 16))
+	var rounds := ko_rounds(size)
+	return GROUP_ROUNDS + (rounds - 1) * 2 + 1
+
+
+static func legs_for_round(size: int, round_index: int) -> int:
+	return 1 if round_index >= ko_rounds(size) - 1 else 2
 
 
 static func ko_round_name(size: int, round_index: int) -> String:
@@ -201,9 +209,9 @@ static func start_season(world, career, standings: Dictionary = {}) -> Array:
 	var md_total := GROUP_ROUNDS + ko_rounds(size)
 	var step := clampi(rounds_left / maxi(1, md_total), 1, 2)
 	career.continental = {
-		"season": int(world.season), "size": size, "matchday": 0,
+		"season": int(world.season), "size": size, "matchday": 0, "version": 2,
 		"next_round_at": FIRST_ROUND_AT, "step": step, "comps": comps,
-		"user_comp": user_comp, "notice": "",
+		"user_comp": user_comp, "notice": "", "away_goals": false,
 	}
 	var lines: Array = []
 	if user_comp != "":
@@ -215,6 +223,7 @@ static func ensure_season(world, career) -> void:
 	## Seeds the competitions for saves made before they existed (or a new
 	## career). Uses the current tables as a proxy for the final standings.
 	if not career.continental.is_empty():
+		migrate(career)
 		return
 	if career.season_over():
 		return
@@ -225,6 +234,26 @@ static func ensure_season(world, career) -> void:
 	var r: int = int(career.current_league().round_index)
 	var step := maxi(1, int(career.continental.get("step", 2)))
 	career.continental["next_round_at"] = maxi(FIRST_ROUND_AT, int(ceil(float(r + 1) / float(step))) * step)
+
+
+static func migrate(career) -> void:
+	## v1 (single-leg knockout arrays) -> v2 (two-legged tie dictionaries).
+	## A knockout in progress is restarted from the group tables; finished
+	## competitions keep their winner.
+	var cont: Dictionary = career.continental
+	if cont.is_empty() or int(cont.get("version", 1)) >= 2:
+		return
+	for key in KEYS:
+		var comp: Dictionary = cont.get("comps", {}).get(key, {})
+		if comp.is_empty():
+			continue
+		if str(comp.get("winner", "")) == "" and not comp.get("ko", []).is_empty():
+			comp["ko"] = []
+			comp["ko_index"] = 0
+		comp["ko_leg"] = 0
+	cont["version"] = 2
+	if not cont.has("away_goals"):
+		cont["away_goals"] = false
 
 
 static func round_due(career) -> bool:
@@ -301,10 +330,18 @@ static func user_fixture(career) -> Dictionary:
 	if int(comp["ko_index"]) >= comp["ko"].size():
 		return {}
 	var ki := int(comp["ko_index"])
-	for pair in comp["ko"][ki]:
-		if str(pair[0]) == user or str(pair[1]) == user:
-			return {"comp": key, "name": comp["name"], "home": str(pair[0]), "away": str(pair[1]),
-				"stage": ko_round_name(int(cont.get("size", 16)), ki)}
+	var leg := int(comp.get("ko_leg", 0))
+	var legs := legs_for_round(int(comp["groups"].size() * 4), ki)
+	for tie in comp["ko"][ki]:
+		var home_id := str(tie["home"])
+		var away_id := str(tie["away"])
+		if home_id == user or away_id == user:
+			var leg_home := home_id if leg == 0 else away_id
+			var leg_away := away_id if leg == 0 else home_id
+			var stage := ko_round_name(int(cont.get("size", 16)), ki)
+			if legs > 1:
+				stage += " (1st leg)" if leg == 0 else " (2nd leg)"
+			return {"comp": key, "name": comp["name"], "home": leg_home, "away": leg_away, "stage": stage}
 	return {}
 
 
@@ -424,9 +461,20 @@ static func _group_table_for(comp: Dictionary, gi: int) -> Array:
 	var out: Array = []
 	for cid in rows.keys():
 		out.append(rows[cid])
+	var gi_ref := gi
+	var comp_ref := comp
 	out.sort_custom(func(x, y):
 		if int(x["pts"]) != int(y["pts"]):
 			return int(x["pts"]) > int(y["pts"])
+		# Head-to-head first (points, goal difference, goals scored in the
+		# matches between the two clubs), then overall goal difference.
+		var h2h: Array = _head_to_head(comp_ref, gi_ref, str(x["club_id"]), str(y["club_id"]))
+		if h2h[0] != h2h[1]:
+			return h2h[0] > h2h[1]
+		if h2h[2] != h2h[3]:
+			return h2h[2] > h2h[3]
+		if h2h[4] != h2h[5]:
+			return h2h[4] > h2h[5]
 		var gdx: int = int(x["gf"]) - int(x["ga"])
 		var gdy: int = int(y["gf"]) - int(y["ga"])
 		if gdx != gdy:
@@ -439,6 +487,45 @@ static func _group_table_for(comp: Dictionary, gi: int) -> Array:
 		row["pos"] = pos
 		pos += 1
 	return out
+
+
+static func _head_to_head(comp: Dictionary, gi: int, a: String, b: String) -> Array:
+	## [points_a, points_b, gd_a, gd_b, gf_a, gf_b] from the matches between a
+	## and b in this group.
+	var pts := {a: 0, b: 0}
+	var gd := {a: 0, b: 0}
+	var gf := {a: 0, b: 0}
+	for round_results in comp.get("group_results", []):
+		for m in round_results:
+			var home := str(m["home"])
+			var away := str(m["away"])
+			var hg := int(m["hg"])
+			var ag := int(m["ag"])
+			if home == a and away == b:
+				gf[a] += hg
+				gf[b] += ag
+				gd[a] += hg - ag
+				gd[b] += ag - hg
+				if hg > ag:
+					pts[a] += 3
+				elif ag > hg:
+					pts[b] += 3
+				else:
+					pts[a] += 1
+					pts[b] += 1
+			elif home == b and away == a:
+				gf[b] += hg
+				gf[a] += ag
+				gd[b] += hg - ag
+				gd[a] += ag - hg
+				if hg > ag:
+					pts[b] += 3
+				elif ag > hg:
+					pts[a] += 3
+				else:
+					pts[a] += 1
+					pts[b] += 1
+	return [pts[a], pts[b], gd[a], gd[b], gf[a], gf[b]]
 
 
 static func group_table(career, comp_key: String, group_index: int) -> Array:
@@ -460,8 +547,9 @@ static func user_group_index(career) -> int:
 	return -1
 
 
-static func _ko_pair(home_id: String, away_id: String) -> Array:
-	return [home_id, away_id, -1, -1, [0, 0], ""]
+static func _ko_tie(home_id: String, away_id: String) -> Dictionary:
+	## home_id is the better seed: it hosts the first leg.
+	return {"home": home_id, "away": away_id, "legs": [[-1, -1], [-1, -1]], "pens": [0, 0], "winner": ""}
 
 
 static func _seed_knockout(career, comp: Dictionary) -> void:
@@ -472,69 +560,107 @@ static func _seed_knockout(career, comp: Dictionary) -> void:
 		if table.size() >= 2:
 			winners.append(str(table[0]["club_id"]))
 			runners.append(str(table[1]["club_id"]))
-	var pairs: Array = []
+	var ties: Array = []
 	for i in range(winners.size()):
-		pairs.append(_ko_pair(winners[i], runners[(i + 1) % runners.size()]))
-	comp["ko"] = [pairs]
+		ties.append(_ko_tie(winners[i], runners[(i + 1) % runners.size()]))
+	comp["ko"] = [ties]
 	comp["ko_index"] = 0
-	if _user_would_be_out(career, comp, pairs):
+	comp["ko_leg"] = 0
+	if _user_would_be_out(career, comp, ties):
 		comp["user_out"] = true
 
 
-static func _user_would_be_out(career, comp: Dictionary, pairs: Array) -> bool:
+static func _user_would_be_out(career, comp: Dictionary, ties: Array) -> bool:
 	var user := str(career.club_id)
 	var in_groups := false
 	for group in comp["groups"]:
 		if group.has(user):
 			in_groups = true
-	for pair in pairs:
-		if str(pair[0]) == user or str(pair[1]) == user:
+	for tie in ties:
+		if str(tie["home"]) == user or str(tie["away"]) == user:
 			return false
 	return in_groups
 
 
-static func _play_ko_round(world, career, comp: Dictionary, rng, user_result: Dictionary) -> Array:
+static func tie_aggregate(tie: Dictionary) -> Array:
+	## [home_total, away_total, home_away_goals, away_away_goals] or [] when
+	## the tie has not been played. The final is a single leg.
+	var legs: Array = tie.get("legs", [])
+	if legs.size() < 2 or int(legs[0][0]) < 0:
+		return []
+	if int(legs[1][0]) < 0:
+		return [int(legs[0][0]), int(legs[0][1]), 0, 0]
+	var home_total: int = int(legs[0][0]) + int(legs[1][1])
+	var away_total: int = int(legs[0][1]) + int(legs[1][0])
+	return [home_total, away_total, int(legs[1][1]), int(legs[0][1])]
+
+
+static func _settle_tie(tie: Dictionary, away_goals_enabled: bool, rng) -> String:
+	var agg := tie_aggregate(tie)
+	var winner := ""
+	if agg.is_empty():
+		return ""
+	var home_id := str(tie["home"])
+	var away_id := str(tie["away"])
+	if int(agg[0]) > int(agg[1]):
+		winner = home_id
+	elif int(agg[1]) > int(agg[0]):
+		winner = away_id
+	elif away_goals_enabled and int(agg[2]) != int(agg[3]):
+		winner = home_id if int(agg[2]) > int(agg[3]) else away_id
+	else:
+		var pens := _shootout(rng)
+		tie["pens"] = pens
+		winner = home_id if int(pens[0]) >= int(pens[1]) else away_id
+	tie["winner"] = winner
+	return winner
+
+
+static func _play_ko_leg(world, career, comp: Dictionary, rng, user_result: Dictionary) -> Array:
 	var lines: Array = []
 	if comp["ko"].is_empty():
 		_seed_knockout(career, comp)
 	var ki := int(comp["ko_index"])
 	if ki >= comp["ko"].size():
 		return lines
-	var pairs: Array = comp["ko"][ki]
+	var leg := int(comp.get("ko_leg", 0))
+	var ties: Array = comp["ko"][ki]
 	var user := str(career.club_id)
 	var used_user := false
-	var winners: Array = []
-	var ko_prize: int = int(PRIZE_KO[mini(ki, PRIZE_KO.size() - 1)])
-	for pair in pairs:
-		var home_id := str(pair[0])
-		var away_id := str(pair[1])
+	for tie in ties:
+		var home_id := str(tie["home"])
+		var away_id := str(tie["away"])
 		if home_id == "" or away_id == "":
-			winners.append(home_id if home_id != "" else away_id)
+			tie["legs"][leg] = [0, 0]
 			continue
+		var leg_home := home_id if leg == 0 else away_id
+		var leg_away := away_id if leg == 0 else home_id
 		var hg := 0
 		var ag := 0
-		var pens := [0, 0]
-		var winner := ""
-		if not user_result.is_empty() and not used_user and (home_id == user or away_id == user):
-			var o := _orient(user_result, home_id, away_id)
+		if not user_result.is_empty() and not used_user and (leg_home == user or leg_away == user):
+			var o := _orient(user_result, leg_home, leg_away)
 			hg = int(o["home_goals"])
 			ag = int(o["away_goals"])
 			used_user = true
 		else:
-			var sim: Dictionary = MatchEngine.simulate(world, world.clubs[home_id], world.clubs[away_id], rng)
+			var sim: Dictionary = MatchEngine.simulate(world, world.clubs[leg_home], world.clubs[leg_away], rng)
 			hg = int(sim.get("home_goals", 0))
 			ag = int(sim.get("away_goals", 0))
-		if hg > ag:
-			winner = home_id
-		elif ag > hg:
-			winner = away_id
-		else:
-			pens = _shootout(rng)
-			winner = home_id if int(pens[0]) >= int(pens[1]) else away_id
-		pair[2] = hg
-		pair[3] = ag
-		pair[4] = pens
-		pair[5] = winner
+		tie["legs"][leg] = [hg, ag]
+	comp["ko_leg"] = leg + 1
+	if int(comp["ko_leg"]) < legs_for_round(int(comp["groups"].size() * 4), ki):
+		return lines
+	# Both legs are done: settle every tie and build the next round.
+	var away_goals: bool = bool(career.continental.get("away_goals", false))
+	var winners: Array = []
+	var ko_prize: int = int(PRIZE_KO[mini(ki, PRIZE_KO.size() - 1)])
+	for tie in ties:
+		var home_id := str(tie["home"])
+		var away_id := str(tie["away"])
+		if home_id == "" or away_id == "":
+			winners.append(home_id if home_id != "" else away_id)
+			continue
+		var winner := _settle_tie(tie, away_goals, rng)
 		winners.append(winner)
 		_award(world, career, comp, winner, ko_prize)
 		if winner == user:
@@ -543,19 +669,20 @@ static func _play_ko_round(world, career, comp: Dictionary, rng, user_result: Di
 			comp["user_out"] = true
 			career.current_club().board_confidence = maxi(0, int(career.current_club().board_confidence) - 2)
 	comp["ko_index"] = ki + 1
+	comp["ko_leg"] = 0
 	if winners.size() == 1:
-		comp["winner"] = winners[0]
-		_award(world, career, comp, winners[0], PRIZE_CHAMPION)
-		var champ = world.clubs.get(winners[0])
-		lines.append("Continental: %s won the %s." % [champ.name if champ != null else winners[0], comp["name"]])
-		if winners[0] == user:
+		comp["winner"] = str(winners[0])
+		_award(world, career, comp, str(winners[0]), PRIZE_CHAMPION)
+		var champ = world.clubs.get(str(winners[0]))
+		lines.append("Continental: %s won the %s." % [champ.name if champ != null else str(winners[0]), comp["name"]])
+		if str(winners[0]) == user:
 			career.current_club().board_confidence = mini(100, int(career.current_club().board_confidence) + 5)
 	else:
-		var next_pairs: Array = []
+		var next_ties: Array = []
 		for i in range(0, winners.size(), 2):
 			if i + 1 < winners.size():
-				next_pairs.append(_ko_pair(str(winners[i]), str(winners[i + 1])))
-		comp["ko"].append(next_pairs)
+				next_ties.append(_ko_tie(str(winners[i]), str(winners[i + 1])))
+		comp["ko"].append(next_ties)
 	return lines
 
 
@@ -580,7 +707,7 @@ static func resolve_matchday(world, career, rng, user_result: Dictionary = {}) -
 		if md < GROUP_ROUNDS:
 			lines.append_array(_play_group_matchday(world, career, comp, rng, ur))
 		else:
-			lines.append_array(_play_ko_round(world, career, comp, rng, ur))
+			lines.append_array(_play_ko_leg(world, career, comp, rng, ur))
 		if not ur.is_empty():
 			used_user = true
 	cont["matchday"] = int(cont.get("matchday", 0)) + 1
@@ -643,4 +770,31 @@ static func user_status(career) -> String:
 	var away = career.world.clubs.get(str(fx["away"]))
 	var hn: String = home.short_name if home != null else str(fx["home"])
 	var an: String = away.short_name if away != null else str(fx["away"])
-	return "%s: %s vs %s (%s)." % [NAMES[key], hn, an, str(fx.get("stage", ""))]
+	var txt := "%s: %s vs %s (%s)." % [NAMES[key], hn, an, str(fx.get("stage", ""))]
+	var info := user_tie(career)
+	if not info.is_empty() and int(info["leg"]) == 1:
+		var agg := tie_aggregate(info["tie"])
+		if not agg.is_empty():
+			var user_home: bool = str(info["tie"]["home"]) == str(career.club_id)
+			var ours: int = int(agg[0]) if user_home else int(agg[1])
+			var theirs: int = int(agg[1]) if user_home else int(agg[0])
+			txt += " Aggregate %d-%d." % [ours, theirs]
+	return txt
+
+
+static func user_tie(career) -> Dictionary:
+	## The user's current knockout tie: {round, leg, tie} or {}.
+	var cont: Dictionary = career.continental
+	var key := str(cont.get("user_comp", ""))
+	if key == "":
+		return {}
+	var comp: Dictionary = cont["comps"].get(key, {})
+	if comp.is_empty() or str(comp.get("winner", "")) != "":
+		return {}
+	var ki := int(comp.get("ko_index", 0))
+	if ki >= comp.get("ko", []).size():
+		return {}
+	for tie in comp["ko"][ki]:
+		if str(tie["home"]) == str(career.club_id) or str(tie["away"]) == str(career.club_id):
+			return {"round": ki, "leg": int(comp.get("ko_leg", 0)), "tie": tie}
+	return {}

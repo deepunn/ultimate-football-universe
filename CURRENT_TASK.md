@@ -1,16 +1,17 @@
 # CURRENT TASK
 
-**Task:** v0.28.0 - mod manager. 599 core + 167 UI tests pass on main (unreleased).
+**Task:** v0.29.0 - continental competition quality. 647 core + 167 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
-- Mod manager (`scripts/core/mod_manager.gd` + a mods panel in the Editor tab): scans `user://mods/<mod>/mod.json` manifests, validates them (id slug, name, known override sections, logo files, duplicate ids), lists each mod with its status, enables/disables them (persisted in `<root>/mods.cfg`) and detects conflicts between enabled mods.
-- Applying mods rebuilds the override layer from the shipped values, applies mods in id order and then the user's editor layer (user edits win). Disabling a mod removes its changes; a backup (`user://mods_backup.json`) is written before applying and restorable. Mods apply on career create/load and are never baked into saves.
-- Logo overrides resolve to real image files and render in the career top bar.
-- Tests: 21 new core checks and 4 new UI checks. 599 core + 167 UI checks pass.
+- Two-legged continental knockouts (every round except the single-match final): aggregate scoring, optional away-goals rule (off by default), penalties when still level, venue swap for the second leg, and the aggregate shown in the status line. The user plays both legs through the normal match flow; other legs are simulated.
+- Group tiebreakers now include head-to-head (points, goal difference, goals scored) before overall goal difference.
+- Versioned continental state with v1->v2 migration (in-progress knockouts restart from the group tables; finished competitions keep their winner).
+- Calendar reliability tests: exactly one matchday per continental week, league round unchanged, calendar advances once, weekly finances exactly once.
+- 48 new core checks. 647 core + 167 UI checks pass.
 
 **Next (agent):**
-- The user expanded the roadmap (continental quality/confederations, staff, advanced youth/transfers/analytics, living world, national teams, media, save reliability, deeper editor/mod features, performance, engine depth, final presentation). Next after this commit: audit the repo against the roadmap, merge it into NEXT_ACTIONS.md by dependency/importance/risk, then continue one feature at a time.
-- Immediately queued from the earlier plan: live in-play management, skeletal animation (or documented procedural fallback), engine quality items.
+- Continue the merged roadmap in NEXT_ACTIONS.md. Next up: confederation architecture (UEFA/AFC/CAF/CONMEBOL/CONCACAF/OFC with separate competitions), then realistic qualification (coefficients, country slots, preliminary rounds), then extra time and cross-round suspensions for continental ties.
+- Full roadmap: performance harness, save reliability audit, engine quality/depth, staff, advanced youth/transfers/analytics/economy, living world, national teams, media, live in-play management, skeletal animation, final presentation last.
 
 **Next (user):**
 - Install the latest APK on the tablet when convenient; authorize the eventual v1.0.0 release.

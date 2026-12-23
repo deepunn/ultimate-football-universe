@@ -837,6 +837,73 @@ func _test_continental() -> void:
 		if comp["ko"].is_empty() or comp["ko"][0].size() != comp["groups"].size() * 2 / 2:
 			ko_ready = false
 	_check(ko_ready, "group results seed the knockout bracket")
+	# Two-legged knockout: every tie plays both legs and produces one winner.
+	Continental.finish(w3, c3, Rng.new(77))
+	var legs_ok := true
+	for key in Continental.KEYS:
+		var comp: Dictionary = c3.continental["comps"][key]
+		for round_ties in comp["ko"]:
+			for tie in round_ties:
+				if int(tie["legs"][0][0]) < 0 or str(tie["winner"]) == "":
+					legs_ok = false
+	_check(legs_ok, "knockout ties play their legs and record a winner")
+	var ties_total := 0
+	for key in Continental.KEYS:
+		ties_total += c3.continental["comps"][key]["ko"].size()
+	_check(ties_total > 0, "knockout rounds are archived per competition")
+	_check(Continental.total_matchdays(c3.continental) == 9, "a 8-club field runs 6 group + 3 knockout matchdays (%d)" % Continental.total_matchdays(c3.continental))
+	# Aggregate scoring: sum of both legs.
+	var tie_test := Continental._ko_tie("H", "A")
+	tie_test["legs"] = [[2, 1], [1, 2]]
+	var agg: Array = Continental.tie_aggregate(tie_test)
+	_check(int(agg[0]) == 4 and int(agg[1]) == 2, "aggregate sums both legs")
+	_check(Continental.tie_aggregate(Continental._ko_tie("H", "A")).is_empty(), "an unplayed tie has no aggregate")
+	# Away goals: optional rule, off by default.
+	_check(not bool(c3.continental.get("away_goals", true)), "the away-goals rule is off by default")
+	var tie_ag := Continental._ko_tie("H", "A")
+	tie_ag["legs"] = [[1, 0], [2, 1]]  # aggregate 2-2, H scored 1 away, A scored 0 away
+	_check(Continental._settle_tie(tie_ag, false, Rng.new(3)) != "" and tie_ag["pens"] != [0, 0], "a level aggregate without away goals goes to penalties")
+	var tie_ag2 := Continental._ko_tie("H", "A")
+	tie_ag2["legs"] = [[1, 0], [2, 1]]
+	var ag_winner := Continental._settle_tie(tie_ag2, true, Rng.new(3))
+	_check(ag_winner == "H" and tie_ag2["pens"] == [0, 0], "the away-goals rule decides a level aggregate")
+	var tie_plain := Continental._ko_tie("H", "A")
+	tie_plain["legs"] = [[2, 0], [1, 0]]
+	_check(Continental._settle_tie(tie_plain, true, Rng.new(3)) == "H", "a clear aggregate wins without penalties")
+	# Head-to-head outranks overall goal difference inside a group.
+	var comp_h := {"groups": [["A", "B", "C", "D"]], "group_results": [[
+		{"home": "A", "away": "B", "hg": 1, "ag": 0},
+		{"home": "A", "away": "C", "hg": 2, "ag": 0},
+		{"home": "D", "away": "A", "hg": 3, "ag": 0},
+		{"home": "B", "away": "C", "hg": 3, "ag": 0},
+		{"home": "B", "away": "D", "hg": 3, "ag": 0},
+		{"home": "C", "away": "D", "hg": 1, "ag": 0},
+	]]}
+	var htable: Array = Continental._group_table_for(comp_h, 0)
+	var pos_a := -1
+	var pos_b := -1
+	for row in htable:
+		if str(row["club_id"]) == "A":
+			pos_a = int(row["pos"])
+		elif str(row["club_id"]) == "B":
+			pos_b = int(row["pos"])
+	_check(pos_a > 0 and pos_a < pos_b, "head-to-head puts the winner above a team with better goal difference (A %d, B %d)" % [pos_a, pos_b])
+	var h2h: Array = Continental._head_to_head(comp_h, 0, "A", "B")
+	_check(int(h2h[0]) == 3 and int(h2h[1]) == 0 and int(h2h[2]) == 1, "head-to-head points and goal difference are computed")
+	# Old v1 continental saves migrate: an unfinished knockout restarts from the groups.
+	var w_m = WorldGenerator.generate(4242, ["TR"])
+	var c_m = Career.create_with_world("Migration", w_m.leagues["TR_L1"].club_ids[4], w_m)
+	c_m.continental["version"] = 1
+	c_m.continental["comps"]["CL"]["ko"] = [[["x", "y", 1, 0, [0, 0], "x"]]]
+	c_m.continental["comps"]["CL"]["winner"] = ""
+	Continental.migrate(c_m)
+	_check(int(c_m.continental["version"]) == 2 and c_m.continental["comps"]["CL"]["ko"].is_empty(), "old continental saves migrate to two-legged knockouts")
+	var c_m2 = Career.create_with_world("Migration 2", w_m.leagues["TR_L1"].club_ids[4], w_m)
+	c_m2.continental["version"] = 1
+	c_m2.continental["comps"]["EL"]["winner"] = "some_id"
+	c_m2.continental["comps"]["EL"]["ko"] = [[["x", "y", 1, 0, [0, 0], "x"]]]
+	Continental.migrate(c_m2)
+	_check(str(c_m2.continental["comps"]["EL"]["winner"]) == "some_id", "a finished competition keeps its winner through migration")
 	# A full AI-resolved season produces one real winner per competition.
 	Continental.finish(w3, c3, Rng.new(77))
 	var winners_ok := true
@@ -912,6 +979,31 @@ func _test_continental() -> void:
 	_check(int(c6.continental.get("season", 0)) == w6.season and int(c6.continental.get("matchday", -1)) == 0, "the new continental season starts fresh")
 	# The UI status line works for every state.
 	_check(Continental.user_status(c6) != "", "continental status text is available")
+	# Calendar reliability: one matchday per continental week, the league waits,
+	# and exactly one week passes per played match (weekly systems run once).
+	var w_r = WorldGenerator.generate(4242, ["TR"])
+	var c_r = Career.create_with_world("Reliability", w_r.leagues["TR_L1"].club_ids[5], w_r)
+	var md_seen := {}
+	var guard_r := 0
+	var weeks := 0
+	while guard_r < 60 and md_seen.size() < 3:
+		guard_r += 1
+		var md_before: int = int(c_r.continental.get("matchday", 0))
+		var day_before: String = c_r.date_string()
+		var round_before: int = c_r.current_league().round_index
+		var cont_due: bool = Continental.round_due(c_r)
+		var user_cont: bool = cont_due and not Continental.user_fixture(c_r).is_empty()
+		var funds_before: int = c_r.finance_history.size()
+		c_r.play_next_match(false)
+		weeks += 1
+		if user_cont:
+			_check(int(c_r.continental.get("matchday", 0)) == md_before + 1, "a continental week resolves exactly one matchday")
+			_check(c_r.current_league().round_index == round_before, "the league round is unchanged on a continental week")
+		if cont_due:
+			md_seen[md_before] = true
+		_check(c_r.date_string() != day_before, "the calendar advances on every played week")
+		_check(c_r.finance_history.size() == mini(30, funds_before + 1), "weekly finances run exactly once per week")
+	_check(md_seen.size() >= 2, "several distinct continental matchdays were played")
 
 
 func _test_database_editor() -> void:

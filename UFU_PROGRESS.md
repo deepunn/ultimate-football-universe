@@ -2,9 +2,18 @@
 
 ## Current phase
 
-Phase 28 - mod manager (folder-scanned mods with manifest validation, enable/disable, conflict detection, backup/restore and override/logo application at load), on top of the database editor, continental club competitions, the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.28.0, unreleased on main).
+Phase 29 - continental competition quality (two-legged knockouts with aggregate, optional away goals, single-match final, head-to-head group tiebreakers, save migration and a calendar reliability pass), on top of the mod manager, database editor, continental club competitions, the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.29.0, unreleased on main).
 
-## Completed in the latest iteration (v0.28.0 work)
+## Completed in the latest iteration (v0.29.0 work)
+
+- Two-legged continental knockouts: every round except the single-match final is home and away, with aggregate scoring, an optional away-goals rule (off by default, `career.continental.away_goals`) and penalties when the aggregate is still level. The user plays both legs through the normal match flow (venue swaps for the second leg); other legs use the statistical engine. The status line shows the aggregate before the second leg.
+- Group tiebreakers now include head-to-head (points, goal difference, goals scored between the tied pair) ahead of overall goal difference.
+- Save migration: continental state is versioned; v1 single-leg saves convert to v2 on load (an in-progress knockout restarts from the group tables, a finished competition keeps its winner).
+- Calendar reliability tests: exactly one continental matchday per continental week, the league round unchanged on a continental week, the calendar advancing once per week and weekly finances processed exactly once.
+- 48 new core checks. 647 core checks + 167 UI checks pass.
+- Still open in this area (tracked in NEXT_ACTIONS.md): extra time, confederation split, coefficients/slots/preliminary rounds, cross-round suspensions.
+
+## Completed in the v0.28.0 iteration
 
 - Mod manager (`scripts/core/mod_manager.gd` + a mods panel in the Editor tab): scans `user://mods/<mod>/mod.json` manifests (id, name, version, author, description, overrides, logos), validates them (id slug, name, known override sections, logo files exist, duplicate ids) and lists each mod with its status.
 - Enable/disable persists in `<root>/mods.cfg`. Enabled mods merge in id order (later wins) into the same override layer as the editor, with conflict detection (same field, different values) surfaced in the panel.

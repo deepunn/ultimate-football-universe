@@ -2,13 +2,13 @@
 
 Consolidated test evidence. Detailed per-release history is in `TEST_STATUS.md`; visual checks are in `VISUAL_QA_REPORT.md`; mobile limits are in `MOBILE_UI_QA_REPORT.md`.
 
-Last run: 2026-12-23, v0.28.0 work (unreleased).
+Last run: 2026-12-23, v0.29.0 work (unreleased).
 
 ## Automated suites
 
 | Suite | Command | Result | Time |
 |---|---|---|---|
-| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **599 passed, 0 failed** | ~144 s |
+| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **647 passed, 0 failed** | ~142 s |
 | UI flow (`tests/test_ui.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/test_ui.gd` | **167 passed, 0 failed** | not separately timed |
 | Main scene boot | `godot --headless --path godot --quit-after 3` | PASS, no errors | <5 s |
 | Rendered screenshots (`tests/_shot.gd`) | `xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --rendering-driver opengl3 --resolution 1280x800 --script res://tests/_shot.gd` | 27 PNGs written, inspected | ~1-2 min |
@@ -16,7 +16,7 @@ Last run: 2026-12-23, v0.28.0 work (unreleased).
 
 Run core and UI suites sequentially: both use `user://saves` and would race on slot files.
 
-## Core coverage (599 checks)
+## Core coverage (647 checks)
 
 - RNG determinism, name generation, world generation (fictional and real), real database integrity.
 - Player/club data: attributes, overall/potential, value/wage, contracts, best XI, formations.
