@@ -64,3 +64,8 @@ Chronological log of autonomous development iterations. Details per session are 
 ## Iteration 14 - commentary variety (v0.16.0)
 - `commentary.gd`: deterministic, varied broadcast lines for every match event, shared by the 2D and 3D views; goals carry the running score.
 - Tests: 407 core / 137 UI.
+
+## Iteration 15 - set-piece variety (v0.17.0)
+- Short corners, indirect free-kick lay-offs and penalty rebounds (with event markers) in the positional engine.
+- Refreshed the scripted red-card scenario seed after the RNG stream shifted.
+- Tests: 416 core / 137 UI.

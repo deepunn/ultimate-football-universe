@@ -2,9 +2,15 @@
 
 ## Current phase
 
-Phase 16 - varied broadcast commentary shared by the 2D and 3D match views, on top of loans/free agents, goal replays, accessibility and persistent settings, promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.16.0, unreleased on main).
+Phase 17 - richer set-piece choreography (short corners, indirect free kicks, penalty rebounds) on top of commentary variety, loans/free agents, goal replays, accessibility and persistent settings, promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.17.0, unreleased on main).
 
-## Completed in the latest iteration (v0.16.0 work)
+## Completed in the latest iteration (v0.17.0 work)
+
+- More set-piece choreography in the positional engine: corners are sometimes played short to a teammate who comes to the ball (instead of always being crossed), free kicks in the attacking half can be indirect lay-offs to a better-placed shooter, and saved penalties now either rebound into open play (loose ball scramble) or are gathered by the keeper. Event data marks short corners, indirect free kicks and penalty rebounds.
+- Found and fixed while testing: the scripted red-card scenario's fixed seed no longer produced a sending-off after the new RNG draws; the scenario seed was updated (the engine behaviour itself was correct).
+- 416 core checks + 137 UI checks pass.
+
+## Completed in the v0.16.0 iteration
 
 - Commentary variety: a new deterministic `scripts/core/commentary.gd` turns engine events into varied broadcast lines (goals with the running score, saves, misses, cards, offsides, corners, free kicks, penalties, injuries, substitutions, half time) with a stable per-event pick, shared by the 2D and 3D match views instead of their fixed strings. Unknown events fall back to the engine text.
 - 407 core checks + 137 UI checks pass.
@@ -82,7 +88,7 @@ Phase 16 - varied broadcast commentary shared by the 2D and 3D match views, on t
 
 ## Remaining backlog (priority order)
 
-1. Live in-play substitutions/instructions and richer 2D presentation: more set-piece choreography (short corners, indirect free kicks, penalty rebounds).
+1. Live in-play substitutions/instructions and richer match presentation.
 2. Dynamic events; media questions reacting to form and transfers.
 3. Expanded world: cup competitions and continental qualification, more leagues from the pipeline.
 4. Database editor, mod manager, audio (SFX + crowd ambience), colour-blind/high-contrast accessibility.
@@ -91,7 +97,7 @@ Phase 16 - varied broadcast commentary shared by the 2D and 3D match views, on t
 
 ## Latest tests
 
-- `run_tests.gd`: 407 passed, 0 failed (~73 s).
+- `run_tests.gd`: 416 passed, 0 failed (~81 s).
 - `test_ui.gd`: 137 passed, 0 failed.
 
 ## Known bugs

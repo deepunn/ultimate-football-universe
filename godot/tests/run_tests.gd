@@ -59,6 +59,7 @@ func _init() -> void:
 	_test_boardroom_and_talks()
 	_test_ai_manager()
 	_test_positional_match()
+	_test_set_piece_variety()
 	_test_weather()
 	_test_commentary()
 	_test_app_settings()
@@ -807,6 +808,50 @@ func _test_positional_match() -> void:
 	_check(avg > 0.5 and avg < 6.0, "average goals per match is plausible (0.5..6.0)")
 	_check(float(total_shots) / float(n) > 4.0, "shots are generated")
 	_check(total_corners > 0, "corners are awarded in the positional engine (%d over %d matches)" % [total_corners, n])
+
+
+func _test_set_piece_variety() -> void:
+	print("[set-piece variety]")
+	var w = WorldGenerator.generate(6060, ["TR"])
+	var l = w.leagues["TR_L1"]
+	var home = w.clubs[l.club_ids[0]]
+	var away = w.clubs[l.club_ids[1]]
+	var short_corners := 0
+	var indirect_fks := 0
+	for i in range(4):
+		var r = PositionalMatch.simulate(w, home, away, Rng.new(8100 + i))
+		for ev in r["events"]:
+			var etype: String = str(ev.get("type", ""))
+			if etype == "corner" and bool(ev.get("short", false)):
+				short_corners += 1
+			elif etype == "freekick" and bool(ev.get("indirect", false)):
+				indirect_fks += 1
+	_check(short_corners > 0, "short corners are taken (%d)" % short_corners)
+	_check(indirect_fks > 0, "indirect free kicks are played (%d)" % indirect_fks)
+	# Penalty saves either rebound into play or are gathered by the keeper.
+	var m = PositionalMatch.new()
+	m._world = w
+	m._rng = Rng.new(4242)
+	m._setup(home, away, {})
+	var rebounds := 0
+	var gathers := 0
+	var state_ok := true
+	for k in range(40):
+		var before: int = m._events.size()
+		m._penalty(m._players[1], 1)
+		if m._events.size() > before:
+			var ev: Dictionary = m._events[m._events.size() - 1]
+			if str(ev.get("type", "")) == "save":
+				if bool(ev.get("rebound", false)):
+					rebounds += 1
+					if m._owner != -1:
+						state_ok = false
+				else:
+					gathers += 1
+					if m._owner < 0:
+						state_ok = false
+	_check(rebounds > 0 and gathers > 0, "saved penalties can rebound into play or be gathered (%d rebounds, %d gathers)" % [rebounds, gathers])
+	_check(state_ok, "a rebound leaves the ball loose and a gathered save stays with the keeper")
 
 
 func _test_commentary() -> void:
@@ -1681,7 +1726,7 @@ func _test_half_time_management() -> void:
 	var lr = wr.leagues["TR_L1"]
 	var hr = wr.clubs[lr.club_ids[0]]
 	var ar = wr.clubs[lr.club_ids[1]]
-	var sr: Dictionary = PositionalMatch.start_match(wr, hr, ar, Rng.new(30), {"away": {"ai": false}})
+	var sr: Dictionary = PositionalMatch.start_match(wr, hr, ar, Rng.new(47), {"away": {"ai": false}})
 	var r1r: Dictionary = sr["r1"]
 	var red_pid := ""
 	var red_minute := 0

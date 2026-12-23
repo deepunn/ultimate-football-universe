@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.17.0 work (set-piece variety)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (416 checks: adds short corners, indirect free kicks and penalty rebound/gather invariants; refreshed red-card scenario seed) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 416/416** (~81 s) |
+| UI smoke test (137 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 137/137** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.16.0 work (commentary variety)
 
 | Test | Command | Result |

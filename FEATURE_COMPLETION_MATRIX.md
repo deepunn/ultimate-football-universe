@@ -20,7 +20,7 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Tactics | 4 | 4 formations with projected best XI + 5 sliders wired to attack/defense/chance multipliers and pass accuracy; UI tested + screenshot verified |
 | Match engine (simulation) | 5 | Positional agent simulation for the user match (22 players, ball physics, duels, fouls, penalties, offside, GK, injuries) + fast statistical engine for AI fixtures; deterministic and tested |
 | Weather & match conditions | 5 | Deterministic 8-condition weather from seed + city + date with real modifiers (passing, control, stamina, shooting, wind drift), HUD label and 2D overlay; tested |
-| Set pieces | 4 | Corner routine with box positioning, free kicks with taker and wall, penalty events with xG; no short corners/indirect FK/reound plays yet |
+| Set pieces | 5 | Corner routine with box positioning and short-corner option, direct free kicks with taker and wall, indirect free-kick lay-offs, penalty events with xG and rebounds; event data marks each variant | Balance and rebound AI could be tuned further |
 | League simulation | 5 | Double round-robin sized per league, standings, all 53 leagues advance, season rollover with aging/development, promotion/relegation between divisions (career league follows the club); tested |
 | Player ratings & MOTM | 5 | Ratings from real simulated actions, MOTM, post-match panel, persisted in last match |
 | Substitutions & in-match AI | 5 | Half-time and in-match subs, fatigue carry-over, AI formation/mentality response, assistant auto-subs toggle; interactive half-time panel in the live 2D/3D match (team talks, subs with GK rule/undo, formation + tactics), red-card carry-over, injury replacement |

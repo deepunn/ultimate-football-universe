@@ -1,7 +1,7 @@
 # NEXT ACTIONS
 
-1. **User:** install the latest APK on the tablet and confirm the app launches; authorize a release when the big release is ready (main is at v0.16.0 work, unreleased).
-2. Live in-play substitutions/instructions and richer 2D presentation: more set-piece choreography (short corners, indirect free kicks, penalty rebounds).
+1. **User:** install the latest APK on the tablet and confirm the app launches; authorize a release when the big release is ready (main is at v0.17.0 work, unreleased).
+2. Live in-play substitutions/instructions and richer match presentation.
 3. Cup competitions and continental qualification, dynamic events, more leagues from the pipeline; optimization pass for positional match and world round.
 4. Database editor / mod manager, audio pass (SFX + crowd ambience), colour-blind palette / high-contrast accessibility.
 5. Mobile narrow-layout pass (collapsible sidebar, table columns) guided by `MOBILE_UI_QA_REPORT.md`.

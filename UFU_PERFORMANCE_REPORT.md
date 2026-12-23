@@ -84,3 +84,8 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 
 - Commentary is a pure string function per event (one hash and a template pick); no per-tick cost, no RNG draws, and both match views already process events one by one during playback.
 - Core suite: 407 checks in ~73 s. UI suite: 137 checks.
+
+## v0.17.0 checks
+
+- Set-piece variants add no extra simulation pass: a short corner is one ordinary pass instead of a cross, an indirect free kick is one lay-off pass, and a penalty rebound simply leaves the existing ball physics running for a few ticks. The only cost is a few extra RNG draws on set pieces.
+- Core suite: 416 checks in ~81 s (four extra positional matches for the variety statistics). UI suite: 137 checks.

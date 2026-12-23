@@ -102,3 +102,9 @@
 
 - The 2D and 3D match views now use a shared deterministic commentary module with varied lines for goals (with the running score), saves, misses, cards, offsides, corners, free kicks, penalties, injuries and substitutions.
 - Tests now 407 core + 137 UI. No release tagged; publishing needs your authorization.
+
+## Update - set-piece variety (v0.17.0 work)
+
+- Corners can be played short, free kicks can be laid off indirectly, and saved penalties can rebound into play instead of always dying.
+- Event data marks each variant; the scripted red-card test seed was refreshed.
+- Tests now 416 core + 137 UI. No release tagged; publishing needs your authorization.

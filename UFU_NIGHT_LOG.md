@@ -114,3 +114,11 @@
 - The fixed per-event strings in both match views were replaced by one deterministic commentary module: goals keep the running score, saves/misses/cards/offsides/corners/free kicks/penalties/injuries/subs get varied phrasings picked by a stable event hash; unknown events fall back to the engine text.
 - Goal-specific presentation state (replay, flash, celebration, scorer) stays in the views; only the text is shared.
 - Tests: 407 core / 137 UI.
+
+## Iteration 16 - set-piece variety (v0.17.0 work)
+
+- Files: `scripts/sim/positional_match.gd`, `tests/run_tests.gd`.
+- Corners can now be played short (one attacker comes to the ball, the taker makes a short pass), free kicks in the attacking half can be indirect lay-offs to a better-placed teammate, and saved penalties either rebound into open play or are gathered by the keeper. Events mark `short`, `indirect`, `penalty` and `rebound` so the variety is observable.
+- Added `_add_event(extra)` to attach presentation fields without changing existing events; `_best_taker` accepts an exclude index.
+- Found and fixed: the scripted first-half red-card scenario used a fixed seed that no longer produced a red card after the new RNG draws - searched a new seed (47) with a fresh world per candidate and updated the test; no engine behaviour was wrong.
+- Tests: 416 core / 137 UI.

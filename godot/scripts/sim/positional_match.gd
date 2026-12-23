@@ -21,6 +21,9 @@ const HALF_W := 34.0
 const GOAL_HALF_W := 3.66
 const GOAL_H := 2.44
 const BALL_R := 0.11
+const PENALTY_REBOUND_CHANCE := 0.55
+const SHORT_CORNER_CHANCE := 0.30
+const INDIRECT_FK_CHANCE := 0.35
 
 const ROLE_OF := {
 	"GK": "GK", "DC": "DEF", "DL": "DEF", "DR": "DEF", "DM": "MID",
@@ -81,6 +84,7 @@ var _player_stats := {}
 var _sub_log: Array = []
 var _set_piece := ""
 var _set_piece_taker := -1
+var _set_piece_mate := -1
 var _weather := {}
 var _injuries: Array = []
 
@@ -1134,19 +1138,33 @@ func _penalty(victim, defending_side: int) -> void:
 		_pause = 2
 		_reset_kickoff(defending_side)
 	else:
+		var sign := 1.0 if atk_side == 0 else -1.0
+		var rebound: bool = gk_idx >= 0 and _rng.chance(PENALTY_REBOUND_CHANCE)
 		if gk_idx >= 0:
 			_players[gk_idx]["acts"]["saves"] += 1
-			_add_event("save", defending_side, gk_idx, "%d'  Penalty saved!  %s" % [_minute, _players[gk_idx]["p"].short_name()], spot.x, spot.y)
-		_pause = 2
-		_owner = gk_idx if gk_idx >= 0 else _nearest_player(spot, defending_side)
+			_add_event("save", defending_side, gk_idx, "%d'  Penalty saved!  %s" % [_minute, _players[gk_idx]["p"].short_name()], spot.x, spot.y, "", "", {"penalty": true, "rebound": rebound})
 		_ball["pos"] = Vector3(spot.x, BALL_R, spot.y)
-		_ball["vel"] = Vector3.ZERO
+		if rebound:
+			# The keeper parries it back into play: a scramble follows instead
+			# of a dead ball.
+			var target := Vector3(_rng.range_f(-8.0, 8.0), _rng.range_f(1.5, 4.0), -sign * _rng.range_f(4.0, 12.0))
+			_ball["vel"] = (target - _ball["pos"]).normalized() * _rng.range_f(8.0, 14.0)
+			_owner = -1
+			_last_kicker = gk_idx
+			_kick_tick = _tick_now
+			_pause = 1
+		else:
+			_pause = 2
+			_owner = gk_idx if gk_idx >= 0 else _nearest_player(spot, defending_side)
+			_ball["vel"] = Vector3.ZERO
 
 
-func _best_taker(side: int, attrs: Array) -> int:
+func _best_taker(side: int, attrs: Array, exclude: int = -1) -> int:
 	var best := -1
 	var best_score := -1.0
 	for i in range(22):
+		if i == exclude:
+			continue
 		var pl = _players[i]
 		if int(pl["side"]) != side or _off(pl) or pl["role"] == "GK":
 			continue
@@ -1193,9 +1211,29 @@ func _corner(attacking_side: int, spot: Vector2) -> void:
 		return
 	_arrange_box(attacking_side, 5, taker)
 	_restart(spot, attacking_side, taker)
-	_add_event("corner", attacking_side, taker, "%d'  Corner  %s" % [_minute, _players[taker]["p"].short_name()], spot.x, spot.y)
-	_set_piece = "corner"
+	# Some corners are played short to a teammate instead of crossed.
+	var short: bool = _rng.chance(SHORT_CORNER_CHANCE)
+	_add_event("corner", attacking_side, taker, "%d'  Corner  %s" % [_minute, _players[taker]["p"].short_name()], spot.x, spot.y, "", "", {"short": short})
+	_set_piece = "corner_short" if short else "corner"
 	_set_piece_taker = taker
+	if short:
+		var sign := 1.0 if attacking_side == 0 else -1.0
+		var dir: Vector2 = (Vector2(0, sign * HALF_L) - spot).normalized()
+		var short_pos: Vector2 = spot + dir * 8.0
+		var mate := -1
+		var bd := 1e9
+		for i in range(22):
+			var pl = _players[i]
+			if i == taker or int(pl["side"]) != attacking_side or _off(pl) or pl["role"] == "GK":
+				continue
+			var d: float = (pl["pos"] as Vector2).distance_to(short_pos)
+			if d < bd:
+				bd = d
+				mate = i
+		if mate >= 0:
+			_players[mate]["pos"] = short_pos
+			_players[mate]["face"] = dir
+			_set_piece_mate = mate
 
 
 func _free_kick(victim, pos: Vector2) -> void:
@@ -1213,15 +1251,21 @@ func _free_kick(victim, pos: Vector2) -> void:
 		_set_piece = "freekick_shot"
 		_set_piece_taker = taker
 	elif pos.y * sign > 0.0:
-		_set_piece = "freekick_cross"
+		# A lay-off (indirect) or a cross, depending on range.
+		if dist < 45.0 and _rng.chance(INDIRECT_FK_CHANCE):
+			_set_piece = "freekick_indirect"
+		else:
+			_set_piece = "freekick_cross"
 		_set_piece_taker = taker
 
 
 func _execute_set_piece() -> void:
 	var kind := _set_piece
 	var taker := _set_piece_taker
+	var mate := _set_piece_mate
 	_set_piece = ""
 	_set_piece_taker = -1
+	_set_piece_mate = -1
 	if taker < 0 or taker >= 22:
 		return
 	var pl = _players[taker]
@@ -1230,6 +1274,9 @@ func _execute_set_piece() -> void:
 	match kind:
 		"corner":
 			_cross_into_box(taker)
+		"corner_short":
+			if mate >= 0 and mate < 22:
+				_pass(pl, {"idx": mate})
 		"freekick_shot":
 			_add_event("freekick", int(pl["side"]), taker, "%d'  Free kick  %s" % [_minute, pl["p"].short_name()], pp.x, pp.y)
 			_arrange_wall(pl, 3)
@@ -1238,6 +1285,19 @@ func _execute_set_piece() -> void:
 			_add_event("freekick", int(pl["side"]), taker, "%d'  Free kick  %s" % [_minute, pl["p"].short_name()], pp.x, pp.y)
 			_arrange_box(int(pl["side"]), 4, taker)
 			_cross_into_box(taker)
+		"freekick_indirect":
+			var side: int = int(pl["side"])
+			_add_event("freekick", side, taker, "%d'  Free kick  %s" % [_minute, pl["p"].short_name()], pp.x, pp.y, "", "", {"indirect": true})
+			var lay_mate := _best_taker(side, ["shooting", "technique", "composure"], taker)
+			if lay_mate >= 0:
+				var sign := 1.0 if side == 0 else -1.0
+				var goal := Vector2(0, sign * HALF_L)
+				var lay: Vector2 = pp + (goal - pp).normalized() * 3.0 + Vector2(_rng.range_f(-1.5, 1.5), _rng.range_f(-1.5, 1.5))
+				_players[lay_mate]["pos"] = lay
+				_players[lay_mate]["face"] = (goal - lay).normalized()
+				_pass(pl, {"idx": lay_mate})
+			else:
+				_shoot(pl, true)
 
 
 func _cross_into_box(taker_idx: int) -> void:
@@ -1543,7 +1603,7 @@ func _gk_index(side: int) -> int:
 	return -1
 
 
-func _add_event(type: String, side: int, player_idx: int, text: String, bx: float = 0.0, bz: float = 0.0, player_id: String = "", assist: String = "") -> void:
+func _add_event(type: String, side: int, player_idx: int, text: String, bx: float = 0.0, bz: float = 0.0, player_id: String = "", assist: String = "", extra: Dictionary = {}) -> void:
 	var pid: String = player_id
 	if pid == "" and player_idx >= 0 and player_idx < 22:
 		pid = _players[player_idx]["id"]
@@ -1551,11 +1611,14 @@ func _add_event(type: String, side: int, player_idx: int, text: String, bx: floa
 	# measured in the attacking direction of the event's team.
 	var ex: float = bx if side == 0 else -bx
 	var ez: float = (bz + HALF_L) if side == 0 else (HALF_L - bz)
-	_events.append({
+	var ev := {
 		"minute": _minute, "type": type, "team": "home" if side == 0 else "away",
 		"player": pid, "assist": assist, "x": clampf(ex, -22.0, 22.0), "z": clampf(ez, 0.0, 105.0),
 		"text": text,
-	})
+	}
+	for k in extra.keys():
+		ev[k] = extra[k]
+	_events.append(ev)
 
 
 # ------------------------------------------------------------------ recording

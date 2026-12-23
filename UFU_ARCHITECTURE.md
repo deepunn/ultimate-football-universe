@@ -78,7 +78,7 @@ tests/                      headless suites and developer helpers
 ## Weather, set pieces and injuries (v0.11.0)
 
 - `Weather.for_match(world, home_club, day, month, year)` derives a JSON-safe weather dict from the world seed, home city, date and a seasonal temperature table. It travels as `plans["weather"]` into both halves and is echoed in the half/merged results. The engine reads `pass_error`, `control`, `stamina`, `shot_spread` and `wind_x/z`; the UI reads `label`, `temp_c`, `rain`, `snow`, `fog`.
-- Set pieces are ordinary simulation states: corners place attackers and markers in the box and cross a physical ball; direct free kicks line up a wall, use set-piece attributes and reuse the shot pipeline; penalties emit an event and count as a shot with 0.76 xG.
+- Set pieces are ordinary simulation states: corners place attackers and markers in the box and cross a physical ball (or are played short to a teammate), direct free kicks line up a wall and reuse the shot pipeline, indirect free kicks lay the ball off to a better-placed shooter, penalties emit an event and count as a shot with 0.76 xG, and saved penalties can rebound into open play. Event dictionaries carry variant flags (`short`, `indirect`, `penalty`, `rebound`) so presentation and tests can see them.
 - Injuries are recorded as `injury` events with a `days` field. The player is parked and finalized at the injury minute. `finish_match` passes injured ids as `unavailable` (parked) and `injured` (substitutable) to the second half; `InMatchAI.halftime` replaces them when the side is AI-managed. `apply_match_stats` writes the recovery time to `injury_days`.
 
 ## Loans and free agents (v0.15.0)
@@ -97,7 +97,7 @@ tests/                      headless suites and developer helpers
 
 ## Testing architecture
 
-- `tests/run_tests.gd`: headless core checks (407) using slots 4-7.
+- `tests/run_tests.gd`: headless core checks (416) using slots 4-7.
 - `tests/test_ui.gd`: headless full-flow UI checks (137) driving the real `main.tscn` with slot 1.
 - `tests/_shot.gd`: Xvfb screenshot harness (27 shots) driving the real UI; `_shot_match.gd` captures the 3D view (5 shots); both clean slot 1 before and after.
 - Run suites sequentially (shared `user://saves`).
