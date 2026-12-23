@@ -514,3 +514,25 @@ The world had domestic leagues and one national cup, but no European-style club 
 - Every top-division champion enters a competition, and position order within a league is respected - tested.
 - When the user's league is very short and the bracket outruns it, remaining matchdays are resolved at the season rollover (the user may miss a final); this is the same fallback the cup already uses and is documented as a limit.
 - Only the user's country has a simulated national cup, so only its winner can qualify through a cup; other countries' cup winners are represented by league positions only.
+
+## ADR-028: Database editor as a tracked override layer
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The shipped real-world database (`res://data/world_real.json`) is a read-only resource rebuilt on every load, and the compact save stores only state, not identity. An in-game editor must therefore never write the shipped data, must survive save/load, and must be undoable - but once an override is baked into the in-memory world, the original value is gone.
+
+### Decision
+
+- `scripts/core/db_editor.gd` owns an override layer: a JSON-compatible dictionary (`{"version", "players", "clubs", "leagues", "stadiums", "kits"}`) of per-entity field values. It is stored on the Career and persisted with the save; on load it is re-applied to the world right after the shipped database is rebuilt.
+- Every edit goes through validation (known entity and field, non-empty text, numeric ranges, enum membership, hex colours, known attributes 1-99) and is applied to the live world immediately.
+- The original value of every touched field is tracked in a parallel `database_originals` structure so a field edit, or the whole layer, can be reverted exactly. JSON import reverts the old layer first and re-applies the imported one with tracking enabled.
+- Export/import use a plain JSON file (`user://database_overrides.json` by default) - this doubles as the mod format for the mod manager work.
+
+### Consequences
+
+- The shipped database is never modified; a bad override file can at worst be rejected by validation (the game skips invalid entries when applying).
+- Overrides are part of the career save, which grows by a few KB for normal edits.
+- Because names of base entities are re-read from the shipped database on load, overrides are the only way identity edits persist - tested for the compact real-world save.

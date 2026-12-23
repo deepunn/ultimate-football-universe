@@ -13,6 +13,7 @@ const Responsive = preload("res://scripts/ui/responsive.gd")
 const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
+const DbEditor = preload("res://scripts/core/db_editor.gd")
 
 var _passed := 0
 var _failed := 0
@@ -532,6 +533,37 @@ func _run() -> void:
 	_check(app.career.player_talks.has(talk_pid) and app.career.player_talks[talk_pid].size() == 1, "player talk history persists after loading the save")
 	_check(loan_id == "" or app.career.loans.has(loan_id), "loan state persists through the app save/load")
 	cs = app.current_screen
+
+	# Database editor: edit a player, export/import the layer, revert.
+	cs._show_tab("editor")
+	await _frames(2)
+	_check(cs._content.get_child_count() >= 4, "editor tab renders (head + sections + list + json)")
+	var edit_pid: String = app.career.current_club().player_ids[0]
+	var edit_old: String = str(app.career.world.players[edit_pid].first_name)
+	cs._on_editor_select(edit_pid)
+	await _frames(2)
+	_check(cs._editor_fields.has("first_name"), "selecting a player opens the edit form")
+	cs._editor_fields["first_name"].text = "UiEdited"
+	cs._on_editor_apply()
+	await _frames(2)
+	_check(str(app.career.world.players[edit_pid].first_name) == "UiEdited", "editor applies a player name change")
+	_check(DbEditor.count(app.career.database_overrides) >= 1, "editor stores the override in the career")
+	cs._on_editor_select(edit_pid)
+	await _frames(2)
+	cs._editor_fields["age"].text = "99"
+	cs._on_editor_apply()
+	await _frames(2)
+	_check(cs._editor_notice.contains("between"), "editor shows validation errors")
+	cs._on_editor_export()
+	await _frames(2)
+	_check(cs._editor_notice.contains("Exported"), "editor exports the override layer")
+	cs._on_editor_import()
+	await _frames(2)
+	_check(cs._editor_notice.contains("Imported"), "editor imports the override layer")
+	cs._on_editor_revert_all()
+	await _frames(2)
+	_check(str(app.career.world.players[edit_pid].first_name) == edit_old, "revert all restores the original name")
+	_check(DbEditor.count(app.career.database_overrides) == 0, "revert all clears the override layer")
 
 	# Season end -> next season through the app (second half skipped after the break).
 	# Park the cup and the continental matchday so the final round is a league match.

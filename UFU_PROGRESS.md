@@ -2,9 +2,17 @@
 
 ## Current phase
 
-Phase 26 - continental club competitions (Champions League / Europa League / Conference League), on top of the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.26.0, unreleased on main).
+Phase 27 - database editor (in-game editing of players/clubs/leagues/stadiums/kits as a validated, revertible override layer with JSON import/export), on top of continental club competitions, the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.27.0, unreleased on main).
 
-## Completed in the latest iteration (v0.26.0 work)
+## Completed in the latest iteration (v0.27.0 work)
+
+- Database editor (`scripts/core/db_editor.gd` + an Editor tab in the career shell): edit players (names, position, age, country, foot, attributes), clubs (name, short name, city, reputation), leagues (name), stadiums (name, capacity) and kits (home/away colours) in-game. Every edit is validated (known entity/field, ranges, enums, hex colours, attribute keys) and applied to the live world immediately.
+- The editor is an override layer stored on the Career (`database_overrides`) plus tracked originals (`database_originals`): single-field revert and full revert restore the pre-edit values exactly, and the layer is re-applied after loading a save (critical for the compact real-world save, whose identity comes from the shipped database). The shipped `world_real.json` is never written.
+- JSON import/export of the layer (`user://database_overrides.json`), with validation before applying and clear error messages; this file format is reused by the mod manager.
+- 32 new core checks (edits, validation, revert, JSON/file roundtrip, save re-apply, real-save override survival) and 9 new UI checks.
+- 578 core checks + 163 UI checks pass.
+
+## Completed in the v0.26.0 iteration
 
 - Continental club competitions (`scripts/core/continental.gd`): Champions League, Europa League and Conference League run every other league round. The field adapts to the world (8/16/32 clubs per competition), each competition is a 6-matchday group stage (groups of four, double round-robin) followed by a knockout bracket seeded from the group tables, with penalties for drawn ties.
 - Qualification: top-division champions first (leagues by average club reputation), then every remaining top-division place in table order, then lower divisions only if the pool is short; the national cup winner enters the Europa League. Final standings are snapshotted at the rollover before the tables reset; the first season uses club reputation.

@@ -13,6 +13,7 @@ const Loans = preload("res://scripts/core/loans.gd")
 const FreeAgents = preload("res://scripts/core/free_agents.gd")
 const Cup = preload("res://scripts/core/cup.gd")
 const Continental = preload("res://scripts/core/continental.gd")
+const DbEditor = preload("res://scripts/core/db_editor.gd")
 const Training = preload("res://scripts/core/training.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
@@ -65,6 +66,8 @@ var cup := {}
 var cup_history := []
 var continental := {}
 var continental_history := []
+var database_overrides := {}
+var database_originals := {}
 var _pending_match := {}
 
 
@@ -717,6 +720,7 @@ func to_dict() -> Dictionary:
 		"loans": loans.duplicate(true), "free_agent_ids": free_agent_ids.duplicate(),
 		"cup": cup.duplicate(true), "cup_history": cup_history.duplicate(true),
 		"continental": continental.duplicate(true), "continental_history": continental_history.duplicate(true),
+		"database_overrides": database_overrides.duplicate(true), "database_originals": database_originals.duplicate(true),
 	}
 
 
@@ -767,6 +771,10 @@ static func from_dict(d: Dictionary):
 	c.cup_history = d.get("cup_history", []).duplicate(true)
 	c.continental = d.get("continental", {}).duplicate(true)
 	c.continental_history = d.get("continental_history", []).duplicate(true)
+	c.database_overrides = DbEditor.normalize(d.get("database_overrides", {}))
+	c.database_originals = d.get("database_originals", {}).duplicate(true)
+	# Re-apply the editor/mod override layer on top of the shipped database.
+	DbEditor.apply(c.world, c.database_overrides)
 	# Drop loan entries that no longer match the loaded world (older saves,
 	# or a loan that was already returned before saving).
 	var stale: Array = []

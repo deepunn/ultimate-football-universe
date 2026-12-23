@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.27.0 work (database editor)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (578 checks: adds editor edits for players/clubs/leagues/stadiums/kits, attribute edits with overall recompute, validation rejects, field/full revert, JSON + file roundtrip, fresh-world apply, save re-apply and real-save override survival) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 578/578** (~140 s) |
+| UI smoke test (163 checks: adds the editor tab render, select + form, apply, validation notice, export/import and revert all) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 163/163** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.26.0 work (continental competitions)
 
 | Test | Command | Result |

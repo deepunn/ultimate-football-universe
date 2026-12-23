@@ -15,6 +15,7 @@ const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
 const Cup = preload("res://scripts/core/cup.gd")
 const Continental = preload("res://scripts/core/continental.gd")
+const DbEditor = preload("res://scripts/core/db_editor.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
 
 var _app
@@ -45,6 +46,11 @@ var _sidebar_panel: PanelContainer
 var _pad: MarginContainer
 var _nav_toggle: Button
 var _layout_mode := "wide"
+var _editor_section := "players"
+var _editor_search := ""
+var _editor_selected := ""
+var _editor_notice := ""
+var _editor_fields := {}
 
 
 func build(app) -> Control:
@@ -112,6 +118,7 @@ func _ready() -> void:
 	_add_nav(nav, "boardroom", "Boardroom")
 	_add_nav(nav, "table", "League Table")
 	_add_nav(nav, "media", "Media & Press")
+	_add_nav(nav, "editor", "Database Editor")
 	nav.add_child(UI.divider())
 	_status_lbl = UI.wrapped_label("", 13, UI.MUTED)
 	nav.add_child(_status_lbl)
@@ -231,6 +238,8 @@ func _show_tab(key: String) -> void:
 			_build_table()
 		"media":
 			_build_media()
+		"editor":
+			_build_editor()
 		_:
 			_build_dashboard()
 
@@ -1890,3 +1899,210 @@ func _build_youth() -> void:
 		var release_btn := UI.small_button("RELEASE", Callable(self, "_on_release_youth").bind(pid))
 		release_btn.custom_minimum_size = Vector2(88, 36)
 		h.add_child(release_btn)
+
+
+# ---------------------------------------------------------------- Database editor
+
+func _on_editor_section(section: String) -> void:
+	_editor_section = section
+	_editor_selected = ""
+	_editor_notice = ""
+	_editor_fields = {}
+	_show_tab("editor")
+
+
+func _on_editor_search_changed(text: String) -> void:
+	_editor_search = text
+	_show_tab("editor")
+
+
+func _on_editor_select(id: String) -> void:
+	_editor_selected = id
+	_editor_notice = ""
+	_editor_fields = {}
+	_show_tab("editor")
+
+
+func _editor_field_text(field: String) -> String:
+	var value = DbEditor.current_value(_career.world, _editor_section, _editor_selected, field)
+	if field == "attrs":
+		return ""
+	if value == null:
+		return ""
+	return str(value)
+
+
+func _on_editor_apply() -> void:
+	if _editor_selected == "":
+		return
+	var applied := 0
+	var errors: Array = []
+	for field in _editor_fields.keys():
+		var le: LineEdit = _editor_fields[field]
+		var text: String = le.text.strip_edges()
+		if field == "attrs":
+			if text == "":
+				continue
+			var attrs := {}
+			var bad := false
+			for part in text.split(",", false):
+				var kv: PackedStringArray = part.split("=", false)
+				if kv.size() != 2 or not str(kv[1]).strip_edges().is_valid_int():
+					bad = true
+					break
+				attrs[str(kv[0]).strip_edges()] = int(str(kv[1]).strip_edges())
+			if bad:
+				errors.append("attrs must be key=value pairs, e.g. passing=88, shooting=76.")
+				continue
+			var res_a: Dictionary = DbEditor.edit(_career.world, _career.database_overrides, _career.database_originals, _editor_section, _editor_selected, field, attrs)
+			if bool(res_a["ok"]):
+				applied += 1
+			else:
+				errors.append(str(res_a["error"]))
+			continue
+		var res: Dictionary = DbEditor.edit(_career.world, _career.database_overrides, _career.database_originals, _editor_section, _editor_selected, field, text)
+		if bool(res["ok"]):
+			applied += 1
+		else:
+			errors.append(str(res["error"]))
+	if errors.is_empty():
+		_editor_notice = "Applied %d change(s). Saved with the career." % applied
+	else:
+		_editor_notice = " / ".join(errors)
+	_show_tab("editor")
+
+
+func _on_editor_revert() -> void:
+	if _editor_selected == "":
+		return
+	var restored := 0
+	for field in _editor_fields.keys():
+		if DbEditor.revert(_career.world, _career.database_overrides, _career.database_originals, _editor_section, _editor_selected, str(field)):
+			restored += 1
+	_editor_notice = "Reverted %d field(s)." % restored
+	_show_tab("editor")
+
+
+func _on_editor_revert_all() -> void:
+	var restored: int = DbEditor.revert_all(_career.world, _career.database_overrides, _career.database_originals)
+	_editor_notice = "Reverted %d field(s); override layer cleared." % restored
+	_show_tab("editor")
+
+
+func _on_editor_export() -> void:
+	var res: Dictionary = DbEditor.export_file(DbEditor.EXPORT_PATH, _career.database_overrides)
+	if bool(res["ok"]):
+		_editor_notice = "Exported %d override(s) to %s" % [DbEditor.count(_career.database_overrides), DbEditor.EXPORT_PATH]
+	else:
+		_editor_notice = str(res["error"])
+	_show_tab("editor")
+
+
+func _on_editor_import() -> void:
+	var res: Dictionary = DbEditor.import_file(DbEditor.EXPORT_PATH)
+	if not bool(res["ok"]):
+		_editor_notice = "Import failed: " + " / ".join(res["errors"])
+		_show_tab("editor")
+		return
+	var imported: Dictionary = res["overrides"]
+	var errors: Array = DbEditor.validate(_career.world, imported)
+	if not errors.is_empty():
+		_editor_notice = "Import rejected: " + " / ".join(errors.slice(0, 3))
+		_show_tab("editor")
+		return
+	DbEditor.revert_all(_career.world, _career.database_overrides, _career.database_originals)
+	_career.database_overrides = imported
+	var applied: int = DbEditor.apply_tracked(_career.world, _career.database_overrides, _career.database_originals)
+	_editor_notice = "Imported and applied %d override(s)." % applied
+	_show_tab("editor")
+
+
+func _build_editor() -> void:
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label("DATABASE EDITOR", 26, UI.GOLD, true))
+	head.add_child(UI.label("Override layer  ·  the shipped database is never modified", 14, UI.MUTED))
+	head.add_child(UI.spacer())
+	head.add_child(UI.label("%d override(s)" % DbEditor.count(_career.database_overrides), 14, UI.TEXT, true))
+
+	# Section selector.
+	var sections := UI.hbox(8)
+	_content.add_child(sections)
+	for section in DbEditor.SECTIONS:
+		var b := UI.small_button(DbEditor.section_label(section).to_upper(), Callable(self, "_on_editor_section").bind(section))
+		b.custom_minimum_size = Vector2(120, 40)
+		if section == _editor_section:
+			b.add_theme_color_override("font_color", UI.GOLD)
+		sections.add_child(b)
+
+	if _editor_notice != "":
+		_content.add_child(UI.wrapped_label(_editor_notice, 14, UI.GOLD))
+
+	# Entity list with search.
+	var list_panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+	_content.add_child(list_panel)
+	var lv := UI.vbox(6)
+	list_panel.add_child(lv)
+	var search_row := UI.hbox(10)
+	lv.add_child(search_row)
+	search_row.add_child(UI.label("FIND", 12, UI.MUTED, true))
+	var search_edit := LineEdit.new()
+	search_edit.placeholder_text = "Search %s by id or name..." % _editor_section
+	search_edit.text = _editor_search
+	search_edit.custom_minimum_size = Vector2(320, 38)
+	search_edit.text_changed.connect(_on_editor_search_changed)
+	search_row.add_child(search_edit)
+	var rows := 0
+	for id in DbEditor.search(_career.world, _editor_section, _editor_search, 12):
+		var row := UI.hbox(10)
+		lv.add_child(row)
+		row.add_child(UI.label(id, 13, UI.MUTED))
+		var name_lbl := UI.label(DbEditor.display_name(_career.world, _editor_section, id), 15, UI.GOLD if id == _editor_selected else UI.TEXT, id == _editor_selected)
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_lbl)
+		var sel := UI.small_button("SELECT", Callable(self, "_on_editor_select").bind(id))
+		sel.custom_minimum_size = Vector2(88, 34)
+		row.add_child(sel)
+		rows += 1
+	if rows == 0:
+		lv.add_child(UI.label("No entries match.", 14, UI.MUTED))
+
+	# Edit form for the selected entity.
+	if _editor_selected != "":
+		var form_panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+		_content.add_child(form_panel)
+		var fv := UI.vbox(8)
+		form_panel.add_child(fv)
+		fv.add_child(UI.label("EDIT  %s  %s" % [_editor_section.trim_suffix("s").to_upper(), _editor_selected], 13, UI.MUTED, true))
+		_editor_fields = {}
+		for field in DbEditor.FIELDS[_editor_section].keys():
+			var frow := UI.hbox(10)
+			fv.add_child(frow)
+			var fl := UI.label(DbEditor.field_label(str(field)), 14, UI.TEXT)
+			fl.custom_minimum_size = Vector2(150, 0)
+			frow.add_child(fl)
+			var le := LineEdit.new()
+			le.text = _editor_field_text(str(field))
+			le.custom_minimum_size = Vector2(360, 38)
+			le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if field == "attrs":
+				le.placeholder_text = "e.g. passing=88, shooting=76 (leave empty to keep)"
+			frow.add_child(le)
+			_editor_fields[str(field)] = le
+		var actions := UI.hbox(10)
+		fv.add_child(actions)
+		actions.add_child(UI.button("APPLY", Callable(self, "_on_editor_apply"), true, 44))
+		actions.add_child(UI.button("REVERT FIELD EDITS", Callable(self, "_on_editor_revert"), false, 44))
+
+	# JSON import / export.
+	var json_panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+	_content.add_child(json_panel)
+	var jv := UI.vbox(8)
+	json_panel.add_child(jv)
+	jv.add_child(UI.label("JSON OVERRIDE FILE", 12, UI.MUTED, true))
+	jv.add_child(UI.wrapped_label("%s  ·  Import validates every entry before applying; the shipped database is never touched." % DbEditor.EXPORT_PATH, 13, UI.MUTED))
+	var jrow := UI.hbox(10)
+	jv.add_child(jrow)
+	jrow.add_child(UI.button("EXPORT JSON", Callable(self, "_on_editor_export"), false, 44))
+	jrow.add_child(UI.button("IMPORT JSON", Callable(self, "_on_editor_import"), false, 44))
+	jrow.add_child(UI.button("REVERT ALL", Callable(self, "_on_editor_revert_all"), false, 44))

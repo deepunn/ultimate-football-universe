@@ -30,6 +30,7 @@ const Commentary = preload("res://scripts/core/commentary.gd")
 const AudioSynth = preload("res://scripts/core/audio_synth.gd")
 const Cup = preload("res://scripts/core/cup.gd")
 const Continental = preload("res://scripts/core/continental.gd")
+const DbEditor = preload("res://scripts/core/db_editor.gd")
 
 var _passed := 0
 var _failed := 0
@@ -61,6 +62,7 @@ func _init() -> void:
 		["loans_and_free_agents", _test_loans_and_free_agents],
 		["cup", _test_cup],
 		["continental", _test_continental],
+		["database_editor", _test_database_editor],
 		["media_and_board", _test_media_and_board],
 		["boardroom_and_talks", _test_boardroom_and_talks],
 		["ai_manager", _test_ai_manager],
@@ -910,6 +912,77 @@ func _test_continental() -> void:
 	_check(Continental.user_status(c6) != "", "continental status text is available")
 
 
+func _test_database_editor() -> void:
+	print("[database editor]")
+	var w = WorldGenerator.generate(555, ["TR"])
+	var club_id: String = w.leagues["TR_L1"].club_ids[0]
+	var career = Career.create_with_world("Editor", club_id, w)
+	var overrides: Dictionary = DbEditor.empty_overrides()
+	var originals := {}
+	_check(DbEditor.count(overrides) == 0 and DbEditor.validate(w, overrides).is_empty(), "an empty override layer is valid")
+	# Player edits: text, enum, int and attributes.
+	var pid: String = w.clubs[club_id].player_ids[0]
+	var old_name: String = str(w.players[pid].first_name)
+	var res: Dictionary = DbEditor.edit(w, overrides, originals, "players", pid, "first_name", "Edited")
+	_check(bool(res["ok"]) and str(w.players[pid].first_name) == "Edited", "player first name is edited in the world")
+	_check(str(originals["players"][pid]["first_name"]) == old_name, "the original value is tracked for reverts")
+	_check(DbEditor.edit(w, overrides, originals, "players", pid, "position", "ST")["ok"] and str(w.players[pid].position) == "ST", "player position is edited")
+	var passing_before: int = int(w.players[pid].attr("passing"))
+	var res_a: Dictionary = DbEditor.edit(w, overrides, originals, "players", pid, "attrs", {"passing": 91})
+	_check(bool(res_a["ok"]) and int(w.players[pid].attr("passing")) == 91, "player attributes are edited (%d -> 91)" % passing_before)
+	_check(int(w.players[pid].overall) == int(w.players[pid].compute_overall()), "overall is recomputed after an attribute edit")
+	# Club, stadium, kit and league edits.
+	var cid: String = club_id
+	_check(DbEditor.edit(w, overrides, originals, "clubs", cid, "name", "Edited FC")["ok"] and str(w.clubs[cid].name) == "Edited FC", "club name is edited")
+	_check(DbEditor.edit(w, overrides, originals, "stadiums", cid, "stadium_capacity", "42000")["ok"] and int(w.clubs[cid].stadium_capacity) == 42000, "stadium capacity is edited")
+	_check(DbEditor.edit(w, overrides, originals, "kits", cid, "home", "#ff0000")["ok"] and str(w.clubs[cid].primary_color) == "FF0000", "kit colour is edited and normalised")
+	_check(DbEditor.edit(w, overrides, originals, "leagues", str(career.league_id), "name", "Edited League")["ok"] and str(w.leagues[career.league_id].name) == "Edited League", "league name is edited")
+	_check(DbEditor.count(overrides) == 7, "the override layer holds every edit (%d)" % DbEditor.count(overrides))
+	# Validation rejects bad values and unknown targets without touching the world.
+	var errors_before: int = DbEditor.count(overrides)
+	_check(not DbEditor.edit(w, overrides, originals, "players", pid, "first_name", "")["ok"], "an empty name is rejected")
+	_check(not DbEditor.edit(w, overrides, originals, "players", pid, "age", "99")["ok"], "an out-of-range age is rejected")
+	_check(not DbEditor.edit(w, overrides, originals, "players", pid, "position", "XX")["ok"], "an invalid position is rejected")
+	_check(not DbEditor.edit(w, overrides, originals, "stadiums", cid, "stadium_capacity", "5")["ok"], "a tiny stadium capacity is rejected")
+	_check(not DbEditor.edit(w, overrides, originals, "kits", cid, "home", "zzz")["ok"], "an invalid colour is rejected")
+	_check(not DbEditor.edit(w, overrides, originals, "clubs", "NOPE", "name", "X")["ok"], "an unknown club id is rejected")
+	_check(not DbEditor.edit(w, overrides, originals, "clubs", cid, "nonsense", "X")["ok"], "an unknown field is rejected")
+	_check(not DbEditor.edit(w, overrides, originals, "players", pid, "attrs", {"nonsense": 5})["ok"], "an unknown attribute is rejected")
+	_check(DbEditor.count(overrides) == errors_before, "rejected edits never enter the override layer")
+	# Revert one field restores the original value.
+	_check(DbEditor.revert(w, overrides, originals, "players", pid, "first_name"), "a field edit can be reverted")
+	_check(str(w.players[pid].first_name) == old_name and not overrides["players"][pid].has("first_name"), "reverting restores the original value and drops the override")
+	# JSON export/import roundtrip.
+	var json_text: String = DbEditor.export_json(overrides)
+	var back: Dictionary = DbEditor.import_json(json_text)
+	_check(bool(back["ok"]) and DbEditor.count(back["overrides"]) == DbEditor.count(overrides), "JSON export/import roundtrips the override layer")
+	_check(not bool(DbEditor.import_json("{ not json")["ok"]), "invalid JSON is rejected")
+	_check(not bool(DbEditor.import_json('{"version": 99}')["ok"]), "a future override version is rejected")
+	var w_fresh = WorldGenerator.generate(555, ["TR"])
+	var applied: int = DbEditor.apply(w_fresh, back["overrides"])
+	_check(applied == DbEditor.count(overrides) and str(w_fresh.clubs[cid].name) == "Edited FC" and int(w_fresh.players[pid].attr("passing")) == 91, "the imported layer applies to a fresh world")
+	# File export/import.
+	var path := "user://test_db_overrides.json"
+	_check(bool(DbEditor.export_file(path, overrides)["ok"]), "override layer exports to a file")
+	var from_file: Dictionary = DbEditor.import_file(path)
+	_check(bool(from_file["ok"]) and DbEditor.count(from_file["overrides"]) == DbEditor.count(overrides), "override layer imports from a file")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	# Revert all restores every original value.
+	var restored: int = DbEditor.revert_all(w, overrides, originals)
+	_check(restored > 0 and str(w.clubs[cid].name) != "Edited FC" and str(w.leagues[career.league_id].name) != "Edited League", "revert all restores the originals (%d fields)" % restored)
+	_check(DbEditor.count(overrides) == 0, "revert all clears the override layer")
+	# The layer persists with the career and is re-applied on load.
+	SaveSystem.delete_slot(5)
+	DbEditor.edit(w, overrides, originals, "clubs", cid, "name", "Saved FC")
+	career.database_overrides = overrides
+	career.database_originals = originals
+	SaveSystem.save_slot(5, career.to_dict(), {"manager": "Editor"})
+	var loaded = Career.from_dict(SaveSystem.load_slot(5))
+	_check(str(loaded.world.clubs[cid].name) == "Saved FC", "the override layer is re-applied after loading a save")
+	_check(DbEditor.count(loaded.database_overrides) == 1 and loaded.database_originals.has("clubs"), "the override layer and originals persist in the save")
+	SaveSystem.delete_slot(5)
+
+
 func _test_ai_manager() -> void:
 	print("[ai manager]")
 	var w = WorldGenerator.generate(4321, ["TR"])
@@ -1034,6 +1107,17 @@ func _test_real_world() -> void:
 		_check(gapped.world.players.has(fresh.id), "a new player with a higher id survives the roundtrip")
 		_check(int(gapped.world.players[fresh.id].attr("passing")) == 55, "attributes after an id gap decode correctly")
 		_check(int(gapped.world.players["P00001"].attr("passing")) == 88, "early players keep their attributes across an id gap")
+	# The editor override layer survives the compact real-world save: names come
+	# from the shipped database on load, so overrides must be re-applied.
+	var ov := DbEditor.empty_overrides()
+	DbEditor.set_field(w, ov, "clubs", club_id, "name", "Override United")
+	DbEditor.set_field(w, ov, "players", "P00001", "last_name", "Overridden")
+	career.database_overrides = ov
+	SaveSystem.save_slot(5, career.to_dict(), {"manager": "Real Tester"})
+	var ov_loaded = Career.from_dict(SaveSystem.load_slot(5))
+	_check(str(ov_loaded.world.clubs[club_id].name) == "Override United", "club name overrides survive the compact real save")
+	_check(str(ov_loaded.world.players["P00001"].last_name) == "Overridden", "player name overrides survive the compact real save")
+	SaveSystem.delete_slot(5)
 	SaveSystem.delete_slot(5)
 
 

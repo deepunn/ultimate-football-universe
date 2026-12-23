@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 26 - Continental club competitions (Champions League / Europa League / Conference League with position- and cup-winner qualification, groups, knockouts, prize money, history, saves and UI) on top of the long-career integration test, match engine deepening 2, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 27 - Database editor (validated override layer with reverts and JSON import/export) on top of continental club competitions, the long-career integration test, match engine deepening 2, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.26.0 (versionCode 26, unreleased)
+- **Version:** 0.27.0 (versionCode 27, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
