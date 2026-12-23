@@ -1,5 +1,15 @@
 # BUILD STATUS
 
+## 2026-12-23 - main-branch CI verification (v0.15.0-v0.25.0 work)
+
+- Checked with the GitHub Actions API using the existing credentials (the token was never printed):
+  - `15e8a95` (v0.22.0): Android Build - **success**
+  - `b630e95` (v0.23.0): Android Build - **success**
+  - `ae9be61` (v0.24.0): Android Build - **success**
+  - `04142c6` (v0.25.0): run started (in progress at the time of the check)
+- Earlier runs `17ab5f7`, `39387ca`, `bd9e651`, `09ec117` also completed successfully.
+- Each run runs the core and UI suites before exporting, so the CI APK builds double as an independent test pass. No GitHub Release or tag was created for these versions.
+
 ## 2026-12-22 - v0.5.0 GitHub Release (PUBLISHED, VERIFIED)
 
 - Tag `v0.5.0` -> commit `b746890`; workflow run **51160427313**: `build-apk` success, `release` success
