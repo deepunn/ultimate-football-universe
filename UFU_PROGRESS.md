@@ -11,7 +11,9 @@ Staff and coaching:
 - Real effects wired into existing systems: training development, academy development, weekly fitness, scouting report quality and injury recovery - each measured by a test rather than a label.
 - Career integration: pool at career start and each season, wages in the weekly finance ledger, physio recovery each week, contract rollover, and save fields with empty defaults for older saves.
 - Staff tab in the career shell: every role with holder or vacancy + effect, the wage bill, candidates with HIRE and DISMISS on filled roles.
-- 12 new core checks and 4 new UI checks. 686 core checks + 171 UI checks pass.
+- In-match coach review (ADR-036): `coach_stance` reads the score, minute and man count and shifts the side's instructions during the half (chasing raises commitment, a lead protects, a man down eases pressing), cached once per tick; the four situation directions are unit-tested.
+- A split-match test that assumed a post-match best XI was made incident-aware (an in-match injury can promote a player who never played into it).
+- 12 new core checks (staff) + 4 coach-review checks, and 4 new UI checks. Final 0.80 line: 709 core checks + 172 UI checks pass.
 
 ## Completed in the latest iteration (v0.60.0 work)
 

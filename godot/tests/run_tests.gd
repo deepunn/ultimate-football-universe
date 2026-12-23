@@ -1681,6 +1681,15 @@ func _test_engine_quality() -> void:
 	_check(int(press[1]["tackles"]) + int(press[1]["fouls"]) > int(press[0]["tackles"]) + int(press[0]["fouls"]), "high pressing engages more duels: tackles+fouls (%d -> %d)" % [int(press[0]["tackles"]) + int(press[0]["fouls"]), int(press[1]["tackles"]) + int(press[1]["fouls"])])
 	var tempo_pair: Array = _tactical_pair(9090, "tempo", 3)
 	_check(int(tempo_pair[1]["passes"]) > int(tempo_pair[0]["passes"]), "high tempo moves the ball more (%d -> %d passes)" % [int(tempo_pair[0]["passes"]), int(tempo_pair[1]["passes"])])
+	# The coach reviews the match situation, not just half time.
+	var chase: Dictionary = PositionalMatch.coach_stance(0, 1, 60, 0)
+	var protect: Dictionary = PositionalMatch.coach_stance(2, 0, 80, 0)
+	var short: Dictionary = PositionalMatch.coach_stance(0, 0, 60, -1)
+	var level_late: Dictionary = PositionalMatch.coach_stance(1, 1, 87, 0)
+	_check(int(chase.get("mentality", 0)) > 0 and int(chase.get("tempo", 0)) > 0, "a trailing coach raises commitment and tempo")
+	_check(int(protect.get("mentality", 0)) < 0, "a leading coach late protects the lead")
+	_check(int(short.get("pressing", 0)) < 0, "a coach eases pressing when a man down")
+	_check(int(level_late.get("tempo", 0)) > 0, "a level side late goes for the winner")
 
 
 func _test_engine_calibration() -> void:
@@ -2623,9 +2632,11 @@ func _test_half_time_management() -> void:
 	_check(int(r_two["home_goals"]) == int(r_one["home_goals"]) and int(r_two["away_goals"]) == int(r_one["away_goals"]), "start_match + finish_match reproduces the simulate score (%d-%d vs %d-%d)" % [int(r_two["home_goals"]), int(r_two["away_goals"]), int(r_one["home_goals"]), int(r_one["away_goals"])])
 	_check(str(r_two["motm"]) == str(r_one["motm"]) and r_two["player_ratings"].size() == r_one["player_ratings"].size() and r_two["events"].size() == r_one["events"].size(), "split flow reproduces events, ratings and MOTM")
 	_check(r_two["timeline"]["players"].size() == r_one["timeline"]["players"].size() and r_two["timeline"]["ball"].size() == r_one["timeline"]["ball"].size(), "split flow stitches the full 90-minute timeline")
+	# Incident-aware: assert it for the players who actually played, not for a
+	# post-match best XI (an in-match injury can promote a non-player into it).
 	var apps_ok0 := true
-	for pid in h_b.best_xi(w_b.players):
-		if int(w_b.players[pid].season_stats.get("apps", 0)) != 1:
+	for pid in r_two["player_stats"].keys():
+		if int(r_two["player_stats"][pid].get("minutes", 0)) > 0 and int(w_b.players[pid].season_stats.get("apps", 0)) != 1:
 			apps_ok0 = false
 	_check(apps_ok0, "split flow applies appearances exactly once")
 	var first_total_ok: bool = first_half_goals <= int(r_two["home_goals"]) + int(r_two["away_goals"])

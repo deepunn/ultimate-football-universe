@@ -4,8 +4,8 @@
 
 | Test | Command | Result |
 |---|---|---|
-| Core tests (686 checks: adds staff pool determinism, hiring rules, wage bill, real effects, physio recovery, save roundtrip and old-save defaults) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 686/686** (~250 s) |
-| UI smoke test (171 checks: adds the Staff tab render, hire and dismiss flows) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 171/171** |
+| Core tests (709 checks: adds staff pool determinism, hiring rules, wage bill, real effects, physio recovery, save roundtrip and old-save defaults; coach-review stance directions; incident-aware split-match appearance check) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 709/709** (~254 s) |
+| UI smoke test (172 checks: adds the Staff tab render, hire and dismiss flows) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 172/172** |
 | Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
 | Godot APK install/launch on device | - | PENDING (user action) |
 

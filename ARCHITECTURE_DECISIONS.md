@@ -696,3 +696,24 @@ Facilities existed (four upgrades with real effects) but the roadmap's staff and
 - Every effect is a multiplier or small integer added to an existing calculation, so no simulation path is forked and the positional engine is untouched.
 - Role quality is bounded by club reputation, so a small club cannot hire elite staff.
 - Further staff depth (assistants influencing match decisions, staff personalities, negotiations) remains in NEXT_ACTIONS.md.
+
+## ADR-036: The coach reviews the match situation, not only half time
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The in-match AI adapted formations, substitutions and tactics only at half time. Real benches react to the score, the minute and a sending-off while the half is running. The open-source research showed both reference projects give the coach a continuous situational read.
+
+### Decision
+
+- `PositionalMatch.coach_stance(goals_for, goals_against, minute, man_diff)` is a pure function returning bounded deltas to a side's own instructions: chasing raises mentality/tempo (more so two goals down), a two-goal lead protects, a one-goal lead late protects, a level side late goes for the winner, and a man down eases pressing and commitment.
+- `_team_tac(side)` applies the stance on top of the side's instructions, cached once per tick (`_tac_cache` reset in `_tick`) so the many per-player calls cost nothing extra.
+- The stance is unit-tested directly (the four situation directions), so the behaviour is proven without a flaky full-match assertion.
+
+### Consequences
+
+- The AI bench now reacts during the half, and the same code serves the user's assistant manager.
+- The extra dictionary is built at most twice per tick.
+- A test that assumed a post-match best XI after a split match was made incident-aware: an in-match injury can promote a player who never played into that XI.

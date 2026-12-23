@@ -72,6 +72,7 @@ var _tick_of_recent_pass := -100
 var _last_pass_receiver := -1
 var _last_pass_tick := -100
 var _mark_cache := {}
+var _tac_cache := {}
 var _mark_cache_tick := -10
 var _kick_tick := -10
 var _home_tac := {}
@@ -714,6 +715,7 @@ func _base_for(slot: String, count: int) -> Vector2:
 
 func _tick(tick: int) -> void:
 	_tick_now = tick
+	_tac_cache = {}
 	if _pause > 0:
 		_pause -= 1
 		return
@@ -736,8 +738,61 @@ func _possession_side() -> int:
 	return 0
 
 
+func _men_on(side: int) -> int:
+	## Players of the side still able to take part (sent off or injured leave
+	## the pitch, so a side can genuinely be short).
+	var n := 0
+	for i in range(22):
+		var pl = _players[i]
+		if int(pl["side"]) == side and not _off(pl):
+			n += 1
+	return n
+
+
+static func coach_stance(goals_for: int, goals_against: int, minute: int, man_diff: int) -> Dictionary:
+	## What a coach changes as the match situation moves - the in-match review
+	## that used to happen only at half time. Returns deltas to the team's own
+	## instructions (empty when nothing should change).
+	var d: int = goals_for - goals_against
+	var out := {}
+	if d <= -1:
+		out["mentality"] = 2 if d <= -2 else 1
+		out["tempo"] = 1
+		out["pressing"] = 1 if d <= -2 else 0
+	elif d >= 2:
+		out["mentality"] = -2
+		out["tempo"] = -1
+	elif d == 1 and minute >= 75:
+		out["mentality"] = -1
+		out["tempo"] = -1
+	elif d == 0 and minute >= 85:
+		out["tempo"] = 1
+	# A man down: do not chase the game with the same numbers.
+	if man_diff < 0:
+		out["pressing"] = int(out.get("pressing", 0)) - 1
+		out["mentality"] = int(out.get("mentality", 0)) - 1
+	for k in out.keys().duplicate():
+		if int(out[k]) == 0:
+			out.erase(k)
+	return out
+
+
 func _team_tac(side: int) -> Dictionary:
-	return _home_tac if side == 0 else _away_tac
+	## The side's own instructions with the coach's current stance applied.
+	if _tac_cache.has(side):
+		return _tac_cache[side]
+	var base: Dictionary = _home_tac if side == 0 else _away_tac
+	var gf: int = _home_goals if side == 0 else _away_goals
+	var ga: int = _away_goals if side == 0 else _home_goals
+	var stance: Dictionary = coach_stance(gf, ga, _minute, _men_on(side) - _men_on(1 - side))
+	if stance.is_empty():
+		_tac_cache[side] = base
+		return base
+	var out: Dictionary = base.duplicate()
+	for k in stance.keys():
+		out[k] = clampi(int(out.get(k, 3)) + int(stance[k]), 1, 5)
+	_tac_cache[side] = out
+	return out
 
 
 # ------------------------------------------------------------------ players
