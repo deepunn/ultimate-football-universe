@@ -2,6 +2,9 @@ extends RefCounted
 ## Transfer market v1: instant transfers between clubs with asking price,
 ## budget, wage-budget and squad-size rules. Mutates the world in place.
 
+const WINDOW_MONTHS := [1, 7, 8]
+const COUNTER_RATIO := 0.93
+const LOWBALL_RATIO := 0.80
 const MIN_SQUAD := 16
 const MAX_SQUAD := 30
 const MAX_AI_SQUAD := 28
@@ -138,3 +141,90 @@ static func _short_money(v: int) -> String:
 	if v >= 1_000:
 		return "€%.0fK" % (float(v) / 1_000.0)
 	return "€%d" % v
+
+
+# ---------------------------------------------------------------- windows & negotiation
+
+static func window_open(month: int) -> bool:
+	## Transfer windows: January (winter) and July-August (summer).
+	return month in WINDOW_MONTHS
+
+
+static func wage_demand(player, buyer_club = null) -> int:
+	## Weekly wage the player asks for to join a new club.
+	var demand: float = float(player.wage) * 1.12 + float(player.overall) * 12.0
+	if buyer_club != null and int(buyer_club.reputation) >= 70:
+		demand *= 0.92
+	return int(ceil(demand / 100.0)) * 100
+
+
+static func evaluate_bid(world, buyer, player, fee: int, wage_offer: int) -> Dictionary:
+	## AI seller and player response to a bid:
+	## accepted / counter (counter_fee) / rejected (reason).
+	var base := {"status": "rejected", "reason": "", "fee": 0, "counter_fee": 0, "wage_demand": 0}
+	if player == null:
+		base["reason"] = "Player not found."
+		return base
+	if player.club_id == buyer.id:
+		base["reason"] = "Already at your club."
+		return base
+	if buyer.player_ids.size() >= MAX_SQUAD:
+		base["reason"] = "Squad limit reached (%d players)." % MAX_SQUAD
+		return base
+	var seller = world.clubs.get(player.club_id)
+	if seller != null and seller.player_ids.size() <= MIN_SQUAD:
+		base["reason"] = "%s cannot sell: squad too small." % seller.name
+		return base
+	var asking: int = asking_price(world, player)
+	var demand: int = wage_demand(player, buyer)
+	base["wage_demand"] = demand
+	base["fee"] = asking
+	if fee > int(buyer.budget):
+		base["reason"] = "Not enough transfer budget (need %s more)." % _short_money(fee - int(buyer.budget))
+		return base
+	if wage_bill(world, buyer) + wage_offer > int(buyer.wage_budget):
+		base["reason"] = "Wage budget exceeded."
+		return base
+	if wage_offer < demand:
+		base["reason"] = "Player demands %s per week." % _short_money(demand)
+		return base
+	if fee >= asking:
+		base["status"] = "accepted"
+		base["fee"] = asking
+		return base
+	var threshold: int = mini(asking, int(ceil(float(asking) * COUNTER_RATIO / 1000.0)) * 1000)
+	if fee >= threshold:
+		base["status"] = "accepted"
+		base["fee"] = fee
+		return base
+	if fee >= int(float(asking) * LOWBALL_RATIO):
+		var counter: int = maxi(threshold, fee + 1000)
+		if counter > asking:
+			counter = asking
+		base["status"] = "counter"
+		base["counter_fee"] = counter
+		base["reason"] = "%s reject the bid but will accept %s." % [seller.name if seller != null else "The club", _short_money(counter)]
+		return base
+	base["reason"] = "Bid too low: %s value the player at %s." % [seller.name if seller != null else "The club", _short_money(asking)]
+	return base
+
+
+static func submit_bid(world, buyer, player_id: String, fee: int, wage_offer: int) -> Dictionary:
+	## Evaluates a bid and completes the transfer when accepted.
+	var player = world.players.get(player_id)
+	var verdict: Dictionary = evaluate_bid(world, buyer, player, fee, wage_offer)
+	if verdict["status"] != "accepted":
+		return verdict
+	var paid: int = int(verdict["fee"])
+	var seller = world.clubs.get(player.club_id)
+	if seller != null:
+		seller.player_ids.erase(player_id)
+		seller.budget += paid
+	buyer.budget -= paid
+	player.club_id = buyer.id
+	player.squad_number = _free_number(world, buyer)
+	player.wage = wage_offer
+	player.contract_years = maxi(2, int(player.contract_years))
+	player.morale = mini(100, int(player.morale) + 8)
+	buyer.player_ids.append(player_id)
+	return {"status": "accepted", "ok": true, "fee": paid, "wage": wage_offer, "wage_demand": verdict["wage_demand"], "player": player, "reason": ""}

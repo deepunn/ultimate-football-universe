@@ -6,6 +6,8 @@ const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const ClubData = preload("res://scripts/data/club.gd")
 const PlayerData = preload("res://scripts/data/player.gd")
+const Scouting = preload("res://scripts/core/scouting.gd")
+const Youth = preload("res://scripts/core/youth.gd")
 
 var _app
 var _career
@@ -20,6 +22,10 @@ var _pos_filter := "ALL"
 var _sort_mode := 0
 var _affordable_only := false
 var _transfer_notice := ""
+var _bid_player_id := ""
+var _bid_fee := 0
+var _bid_wage := 0
+var _bid_notice := ""
 
 
 func build(app) -> Control:
@@ -78,6 +84,7 @@ func _ready() -> void:
 	_add_nav(nav, "squad", "Squad")
 	_add_nav(nav, "tactics", "Tactics")
 	_add_nav(nav, "transfers", "Transfers")
+	_add_nav(nav, "youth", "Youth Academy")
 	_add_nav(nav, "training", "Training")
 	_add_nav(nav, "finances", "Finances")
 	_add_nav(nav, "table", "League Table")
@@ -156,6 +163,8 @@ func _show_tab(key: String) -> void:
 			_build_tactics()
 		"transfers":
 			_build_transfers()
+		"youth":
+			_build_youth()
 		"training":
 			_build_training()
 		"finances":
@@ -616,6 +625,10 @@ func _on_buy_player(player_id: String) -> void:
 	var p = _career.world.players.get(player_id)
 	if p == null:
 		return
+	if not Transfers.window_open(_career.date_month):
+		_transfer_notice = "The transfer window is closed. It opens again in January (and July-August in summer)."
+		_show_tab("transfers")
+		return
 	var seller = _career.world.clubs.get(p.club_id)
 	var seller_name: String = seller.name if seller != null else "Free agent"
 	var res: Dictionary = Transfers.buy_player(_career.world, club, player_id)
@@ -635,6 +648,10 @@ func _on_sell_player(player_id: String) -> void:
 	var p = _career.world.players.get(player_id)
 	if p == null:
 		return
+	if not Transfers.window_open(_career.date_month):
+		_transfer_notice = "The transfer window is closed. It opens again in January."
+		_show_tab("squad")
+		return
 	var res: Dictionary = Transfers.sell_player(_career.world, club, player_id)
 	if res["ok"]:
 		_transfer_notice = "Sold %s to %s for %s." % [p.full_name(), res["buyer"].name, UI.money(int(res["fee"]))]
@@ -643,6 +660,99 @@ func _on_sell_player(player_id: String) -> void:
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 		_toast_time = 2.5
 	_show_tab("squad")
+
+
+func _on_start_bid(player_id: String) -> void:
+	if not Transfers.window_open(_career.date_month):
+		_transfer_notice = "The transfer window is closed. It opens again in January."
+		_show_tab("transfers")
+		return
+	var p = _career.world.players.get(player_id)
+	if p == null:
+		return
+	_bid_player_id = player_id
+	var asking: int = Transfers.asking_price(_career.world, p)
+	_bid_fee = maxi(1000, int(asking / 1000) * 1000)
+	_bid_wage = Transfers.wage_demand(p, _career.current_club())
+	_bid_notice = ""
+	_show_tab("transfers")
+
+
+func _on_cancel_bid() -> void:
+	_bid_player_id = ""
+	_bid_notice = ""
+	_show_tab("transfers")
+
+
+func _on_submit_bid() -> void:
+	var club = _career.current_club()
+	if not Transfers.window_open(_career.date_month):
+		_bid_notice = "The transfer window is closed."
+		_show_tab("transfers")
+		return
+	var p = _career.world.players.get(_bid_player_id)
+	if p == null:
+		_bid_player_id = ""
+		_show_tab("transfers")
+		return
+	var seller = _career.world.clubs.get(p.club_id)
+	var seller_name: String = seller.name if seller != null else "Free agent"
+	var res: Dictionary = Transfers.submit_bid(_career.world, club, _bid_player_id, _bid_fee, _bid_wage)
+	match str(res.get("status", "rejected")):
+		"accepted":
+			var fee: int = int(res["fee"])
+			var wage: int = int(res["wage"])
+			_transfer_notice = "Signed %s from %s for %s on %s per week." % [p.full_name(), seller_name, UI.money(fee), UI.money(wage)]
+			_career.add_news("Transfer: %s signed from %s for %s." % [p.full_name(), seller_name, UI.money(fee)])
+			_bid_player_id = ""
+			_bid_notice = ""
+			_toast.text = "Transfer completed"
+			_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
+			_toast_time = 2.5
+		"counter":
+			_bid_fee = int(res.get("counter_fee", _bid_fee))
+			_bid_notice = str(res.get("reason", "The selling club want a higher fee."))
+		_:
+			_bid_notice = str(res.get("reason", "Bid rejected."))
+	_show_tab("transfers")
+
+
+func _on_scout_player(player_id: String) -> void:
+	var p = _career.world.players.get(player_id)
+	if p == null:
+		return
+	var res: Dictionary = Scouting.start(_career.world, _career, player_id)
+	if res["ok"]:
+		_transfer_notice = "Scout assigned to watch %s. Report due in %d match weeks (cost %s)." % [p.full_name(), Scouting.DURATION, UI.money(Scouting.COST)]
+		_career.add_news("Scouting: %s assigned to watch %s." % [_career.manager_name, p.full_name()])
+		_toast.text = "Scout assigned"
+		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
+		_toast_time = 2.5
+	else:
+		_transfer_notice = "Scout unavailable: %s" % str(res["reason"])
+	_show_tab("transfers")
+
+
+func _on_promote_youth(player_id: String) -> void:
+	var p = _career.world.players.get(player_id)
+	var res: Dictionary = Youth.promote(_career.world, _career, player_id)
+	if res["ok"]:
+		_transfer_notice = "%s promoted to the first team (squad #%d)." % [p.full_name(), int(p.squad_number)]
+		_career.add_news("Academy: %s promoted to the first team." % p.full_name())
+		_toast.text = "Prospect promoted"
+		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
+		_toast_time = 2.5
+	else:
+		_transfer_notice = "Cannot promote: %s" % str(res["reason"])
+	_show_tab("youth")
+
+
+func _on_release_youth(player_id: String) -> void:
+	var p = _career.world.players.get(player_id)
+	var res: Dictionary = Youth.release(_career.world, _career, player_id)
+	if res["ok"]:
+		_transfer_notice = "%s released from the academy." % str(res.get("name", "Prospect"))
+	_show_tab("youth")
 
 
 func _on_pos_filter_selected(idx: int) -> void:
@@ -670,10 +780,87 @@ func _build_transfers() -> void:
 		club.player_ids.size(), Transfers.MAX_SQUAD]
 	head.add_child(UI.label(summary, 14, UI.MUTED))
 
+	var window_open: bool = Transfers.window_open(_career.date_month)
+	var window_lbl := UI.label("TRANSFER WINDOW OPEN — deals allowed this month." if window_open else "TRANSFER WINDOW CLOSED — opens in January. Scouting and the academy still run.", 14, UI.GREEN_LIGHT if window_open else UI.RED, true)
+	_content.add_child(window_lbl)
+
 	if _transfer_notice != "":
 		var notice_panel := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
 		_content.add_child(notice_panel)
 		notice_panel.add_child(UI.label(_transfer_notice, 15, UI.GOLD, true))
+
+	if _bid_player_id != "":
+		var target = _career.world.players.get(_bid_player_id)
+		if target != null and str(target.club_id) != club.id:
+			var seller_c = _career.world.clubs.get(target.club_id)
+			var seller_n: String = seller_c.name if seller_c != null else "Free agent"
+			var asking: int = Transfers.asking_price(_career.world, target)
+			var demand: int = Transfers.wage_demand(target, club)
+			var wage_room: int = maxi(0, int(club.wage_budget) - Transfers.wage_bill(_career.world, club))
+			var nego := UI.panel(UI.SURFACE2, 12, 14, UI.GOLD)
+			_content.add_child(nego)
+			var ng := UI.vbox(8)
+			nego.add_child(ng)
+			var nh := UI.hbox(12)
+			ng.add_child(nh)
+			nh.add_child(UI.label("NEGOTIATING — %s" % target.full_name(), 20, UI.GOLD, true))
+			nh.add_child(UI.label("from %s  ·  %s, age %d" % [seller_n, target.position, int(target.age)], 14, UI.MUTED))
+			nh.add_child(UI.spacer())
+			nh.add_child(UI.small_button("CANCEL", Callable(self, "_on_cancel_bid")))
+			ng.add_child(UI.label("Asking price %s  ·  Wage demand %s/wk  ·  Your budget %s  ·  Wage room %s/wk" % [
+				UI.money(asking), UI.money(demand), UI.money(int(club.budget)), UI.money(wage_room)], 14, UI.TEXT))
+
+			var fee_row := UI.hbox(12)
+			ng.add_child(fee_row)
+			var fee_name := UI.label("TRANSFER FEE", 14, UI.TEXT, true)
+			fee_name.custom_minimum_size = Vector2(130, 0)
+			fee_row.add_child(fee_name)
+			var fee_slider := HSlider.new()
+			fee_slider.min_value = 0
+			fee_slider.max_value = maxi(asking * 2 / 1000 * 1000, int(club.budget))
+			fee_slider.step = 1000
+			fee_slider.value = clampf(float(_bid_fee), 0.0, fee_slider.max_value)
+			fee_slider.custom_minimum_size = Vector2(320, 32)
+			fee_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			fee_slider.focus_mode = Control.FOCUS_NONE
+			fee_row.add_child(fee_slider)
+			var fee_val := UI.label(UI.money(_bid_fee), 15, UI.GOLD, true)
+			fee_val.custom_minimum_size = Vector2(120, 0)
+			fee_row.add_child(fee_val)
+			fee_slider.value_changed.connect(func(v: float) -> void:
+				_bid_fee = int(v)
+				fee_val.text = UI.money(_bid_fee)
+			)
+
+			var wage_row := UI.hbox(12)
+			ng.add_child(wage_row)
+			var wage_name := UI.label("WAGE OFFER", 14, UI.TEXT, true)
+			wage_name.custom_minimum_size = Vector2(130, 0)
+			wage_row.add_child(wage_name)
+			var w_min: int = maxi(100, int(float(demand) * 0.5 / 100.0) * 100)
+			var w_max: int = maxi(w_min + 100, int(float(demand) * 1.5 / 100.0) * 100)
+			var wage_slider := HSlider.new()
+			wage_slider.min_value = w_min
+			wage_slider.max_value = w_max
+			wage_slider.step = 100
+			wage_slider.value = clampf(float(_bid_wage), float(w_min), float(w_max))
+			wage_slider.custom_minimum_size = Vector2(320, 32)
+			wage_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			wage_slider.focus_mode = Control.FOCUS_NONE
+			wage_row.add_child(wage_slider)
+			var wage_val := UI.label(UI.money(_bid_wage) + "/wk", 15, UI.GOLD, true)
+			wage_val.custom_minimum_size = Vector2(120, 0)
+			wage_row.add_child(wage_val)
+			wage_slider.value_changed.connect(func(v: float) -> void:
+				_bid_wage = int(v)
+				wage_val.text = UI.money(_bid_wage) + "/wk"
+			)
+			if _bid_notice != "":
+				ng.add_child(UI.label(_bid_notice, 14, UI.RED, true))
+			var submit_btn := UI.button("SUBMIT BID", Callable(self, "_on_submit_bid"), true, 44)
+			submit_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			submit_btn.custom_minimum_size = Vector2(200, 44)
+			ng.add_child(submit_btn)
 
 	# Filters
 	var filter_panel := UI.panel(UI.SURFACE, 12, 12, UI.OUTLINE)
@@ -744,7 +931,7 @@ func _build_transfers() -> void:
 	var col_name := UI.label("PLAYER", 12, UI.MUTED, true)
 	col_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(col_name)
-	for col_text in ["POS", "AGE", "CLUB", "OVR", "ASKING PRICE", ""]:
+	for col_text in ["POS", "AGE", "CLUB", "OVR", "ASKING PRICE", "", "", ""]:
 		var l := UI.label(col_text, 12, UI.MUTED, true)
 		match col_text:
 			"POS":
@@ -763,7 +950,7 @@ func _build_transfers() -> void:
 				l.custom_minimum_size = Vector2(110, 0)
 				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			_:
-				l.custom_minimum_size = Vector2(96, 0)
+				l.custom_minimum_size = Vector2(62, 0)
 		hh.add_child(l)
 
 	for i in range(shown):
@@ -782,7 +969,15 @@ func _build_transfers() -> void:
 		var name_lbl := UI.label(p.full_name(), 15, UI.TEXT, true)
 		name_lbl.clip_text = true
 		name_v.add_child(name_lbl)
-		if not check["ok"]:
+		var report: Dictionary = Scouting.report_for(_career, p.id)
+		var assignment: Dictionary = Scouting.assignment_for(_career, p.id)
+		if not report.is_empty():
+			name_v.add_child(UI.label("Scout: OVR %d-%d · POT %d-%d · %s confidence" % [
+				int(report["overall_lo"]), int(report["overall_hi"]), int(report["potential_lo"]),
+				int(report["potential_hi"]), str(report["confidence"])], 11, UI.GREEN_LIGHT))
+		elif not assignment.is_empty():
+			name_v.add_child(UI.label("Scout watching · report in %d week(s)" % int(assignment.get("rounds_left", 1)), 11, UI.GOLD))
+		elif not check["ok"]:
 			var reason_lbl := UI.label(str(check["reason"]), 11, UI.MUTED)
 			reason_lbl.clip_text = true
 			name_v.add_child(reason_lbl)
@@ -807,9 +1002,18 @@ func _build_transfers() -> void:
 		fee_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		h.add_child(fee_lbl)
 		var buy_btn := UI.small_button("BUY", Callable(self, "_on_buy_player").bind(p.id))
-		buy_btn.custom_minimum_size = Vector2(96, 36)
-		buy_btn.disabled = not check["ok"]
+		buy_btn.custom_minimum_size = Vector2(62, 36)
+		buy_btn.disabled = not check["ok"] or not window_open
 		h.add_child(buy_btn)
+		var bid_btn := UI.small_button("BID", Callable(self, "_on_start_bid").bind(p.id))
+		bid_btn.custom_minimum_size = Vector2(62, 36)
+		bid_btn.disabled = not check["ok"] or not window_open
+		h.add_child(bid_btn)
+		var scout_check: Dictionary = Scouting.can_scout(_career.world, _career, p.id)
+		var scout_btn := UI.small_button("SCOUT", Callable(self, "_on_scout_player").bind(p.id))
+		scout_btn.custom_minimum_size = Vector2(62, 36)
+		scout_btn.disabled = not scout_check["ok"]
+		h.add_child(scout_btn)
 
 
 # ---------------------------------------------------------------- Table
@@ -976,3 +1180,127 @@ func _build_finances() -> void:
 		pv.add_child(UI.label("No transactions yet.", 14, UI.MUTED))
 	for entry in _career.personal_history.slice(0, 10):
 		pv.add_child(UI.label("%s   %s   %s" % [str(entry["date"]), UI.money(int(entry["amount"])), str(entry["text"])], 14, UI.GREEN_LIGHT if int(entry["amount"]) >= 0 else UI.RED))
+
+
+	# Scouting summary section (appended to the transfer tab).
+	if not _career.scout_assignments.is_empty() or not _career.scout_reports.is_empty():
+		var scout_panel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+		_content.add_child(scout_panel)
+		var sv := UI.vbox(6)
+		scout_panel.add_child(sv)
+		sv.add_child(UI.label("SCOUTING DEPARTMENT  ·  Quality %d  ·  %d / %d scouts busy" % [
+			int(_career.scout_quality), _career.scout_assignments.size(), Scouting.MAX_ACTIVE], 12, UI.MUTED, true))
+		for a in _career.scout_assignments:
+			var ap = _career.world.players.get(str(a.get("player_id", "")))
+			if ap != null:
+				sv.add_child(UI.label("Watching %s (%s) — report in %d match week(s)" % [ap.full_name(), ap.position, int(a.get("rounds_left", 1))], 14, UI.GOLD))
+		var report_ids: Array = _career.scout_reports.keys()
+		report_ids.sort()
+		var shown_reports := 0
+		for pid in report_ids:
+			if shown_reports >= 8:
+				break
+			var srep: Dictionary = _career.scout_reports[pid]
+			sv.add_child(UI.wrapped_label(str(srep.get("text", "")), 13, UI.TEXT))
+			shown_reports += 1
+
+
+# ---------------------------------------------------------------- Youth academy
+
+func _build_youth() -> void:
+	var club = _career.current_club()
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label("YOUTH ACADEMY", 26, UI.GOLD, true))
+	head.add_child(UI.label("Prospects %d / %d  ·  Scout quality %d  ·  %s" % [
+		_career.youth_ids.size(), Youth.MAX_ACADEMY, int(_career.scout_quality), _career.date_string()], 14, UI.MUTED))
+	_content.add_child(UI.wrapped_label("Academy prospects train every week and are not part of the first-team squad until promoted. A new intake arrives before each season. Promoting a prospect adds them to the senior squad and their wage to the weekly bill.", 13, UI.MUTED))
+
+	if _transfer_notice != "":
+		var notice_panel := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
+		_content.add_child(notice_panel)
+		notice_panel.add_child(UI.label(_transfer_notice, 15, UI.GOLD, true))
+
+	if _career.youth_ids.is_empty():
+		_content.add_child(UI.label("No academy prospects right now. The next intake arrives before next season.", 15, UI.MUTED))
+		return
+
+	var header := UI.panel(UI.SURFACE2, 8, 10)
+	_content.add_child(header)
+	var hh := UI.hbox(10)
+	header.add_child(hh)
+	var col_name := UI.label("PROSPECT", 12, UI.MUTED, true)
+	col_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hh.add_child(col_name)
+	for col_text in ["POS", "AGE", "OVR", "POT", "WAGE", "VALUE", "", ""]:
+		var l := UI.label(col_text, 12, UI.MUTED, true)
+		match col_text:
+			"POS":
+				l.custom_minimum_size = Vector2(50, 0)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			"AGE":
+				l.custom_minimum_size = Vector2(40, 0)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			"OVR", "POT":
+				l.custom_minimum_size = Vector2(44, 0)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			"WAGE":
+				l.custom_minimum_size = Vector2(84, 0)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			"VALUE":
+				l.custom_minimum_size = Vector2(92, 0)
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			_:
+				l.custom_minimum_size = Vector2(88, 0)
+		hh.add_child(l)
+
+	for pid in _career.youth_ids.duplicate():
+		var p = _career.world.players.get(pid)
+		if p == null:
+			continue
+		var check: Dictionary = Youth.can_promote(_career.world, _career, pid)
+		var row_panel := UI.panel(UI.SURFACE, 8, 10)
+		_content.add_child(row_panel)
+		var h := UI.hbox(10)
+		row_panel.add_child(h)
+		var name_v := UI.vbox(1)
+		name_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(name_v)
+		name_v.add_child(UI.label(p.full_name(), 15, UI.TEXT, true))
+		if not check["ok"]:
+			var reason_lbl := UI.label(str(check["reason"]), 11, UI.MUTED)
+			reason_lbl.clip_text = true
+			name_v.add_child(reason_lbl)
+		else:
+			name_v.add_child(UI.label("Ready for promotion", 11, UI.GREEN_LIGHT))
+		var pos_lbl := UI.label(p.position, 14, UI.GOLD, true)
+		pos_lbl.custom_minimum_size = Vector2(50, 0)
+		pos_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(pos_lbl)
+		var age_lbl := UI.label(str(p.age), 14, UI.MUTED)
+		age_lbl.custom_minimum_size = Vector2(40, 0)
+		age_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(age_lbl)
+		var ovr_lbl := UI.label(str(p.overall), 16, _ovr_color(p.overall), true)
+		ovr_lbl.custom_minimum_size = Vector2(44, 0)
+		ovr_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(ovr_lbl)
+		var pot_lbl := UI.label(str(p.potential), 15, UI.TEXT, true)
+		pot_lbl.custom_minimum_size = Vector2(44, 0)
+		pot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(pot_lbl)
+		var wage_lbl := UI.label(UI.money(p.wage), 13, UI.MUTED)
+		wage_lbl.custom_minimum_size = Vector2(84, 0)
+		wage_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(wage_lbl)
+		var val_lbl := UI.label(UI.money(p.value), 13, UI.MUTED)
+		val_lbl.custom_minimum_size = Vector2(92, 0)
+		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h.add_child(val_lbl)
+		var promote_btn := UI.small_button("PROMOTE", Callable(self, "_on_promote_youth").bind(pid))
+		promote_btn.custom_minimum_size = Vector2(88, 36)
+		promote_btn.disabled = not check["ok"]
+		h.add_child(promote_btn)
+		var release_btn := UI.small_button("RELEASE", Callable(self, "_on_release_youth").bind(pid))
+		release_btn.custom_minimum_size = Vector2(88, 36)
+		h.add_child(release_btn)

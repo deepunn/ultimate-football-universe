@@ -236,3 +236,24 @@ The positional match had per-tick simulation and presentation, but no player-lev
 
 - Match results carry `player_ratings`, `motm`, `player_stats` and `end_lineups`, persisted in `last_match` (timeline stripped).
 - The user's in-match control is currently pre-set/assistant-driven; interactive in-match substitutions during the 2D presentation remain future work.
+
+## ADR-015: Transfer windows, negotiation, scouting and academy prospects
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+Transfers were instant purchases at asking price available at any time; there was no scouting, and only AI clubs had academy intake.
+
+### Decision
+
+- `Transfers` gains `window_open(month)` (January, July, August), `wage_demand`, `evaluate_bid` (accepted / counter / rejected with reasons) and `submit_bid` (completes the move on acceptance). The quick BUY path stays for one-click deals at asking price; the UI blocks both BUY and BID outside windows.
+- `Scouting` stores assignments and reports on the career (`scout_assignments`, `scout_reports`, `scout_quality`) rather than in the world; reports are deterministic from world/career/player state and bracket true overall/potential with a confidence band.
+- `Youth` stores prospects as world players referenced by `career.youth_ids`. Prospects keep `club_id = ""` until promoted so that club squads (`club.player_ids`) stay authoritative and the compact real-world save format, which rebuilds squads from `club_id`, round-trips them without leaking into the senior squad. Promotion assigns `club_id` and a shirt number after squad-size and wage-budget checks.
+- `Career` hooks scouting advancement and weekly academy development into the post-match week, adds a forced intake after season rollover, and persists all new state in `to_dict`/`from_dict` with defaults for old saves.
+
+### Consequences
+
+- New real-world squad players created at runtime (academy graduates after promotion) are stored in the `extra` array of the compact save; unpromoted prospects also appear there until released, with `club_id` empty.
+- Existing saves load with empty scouting/academy state; the first intake is created on a new career, not retroactively on old saves.

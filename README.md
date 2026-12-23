@@ -27,7 +27,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 |---|---|
 | ![Match live](docs/screenshots/07_match_live.png) | ![Match end](docs/screenshots/08_match_end.png) |
 
-## What works today (v0.6.0)
+## What works today (v0.7.0)
 
 - **Real football world database:** 39 countries, 53 leagues, 920 clubs and 23,753 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
@@ -45,6 +45,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **Finances:** weekly club income (sponsors, broadcast, matchday) and expenses (wages, stadium), a club ledger, personal salary and living costs with transaction history.
 - **Main menu and settings:** continue/load/new career, settings and credits screen with match presentation choice, save management (list/delete) and full attribution.
 - **Match depth:** player match ratings computed from simulated actions (goals, assists, passes, tackles, saves, cards, minutes, result), a man of the match, a post-match ratings panel, substitutions (half-time and in-match) and in-match AI management: the opponent changes formation and mentality at half time when chasing or protecting a result and makes substitutions; your assistant can do the same (toggle in Tactics) with second-half fatigue carried over.
+- **Transfers, scouting & youth:** transfer windows (January, July, August), negotiated bids with fee/wage offers and counter-offers, a scouting department (send a scout for two match weeks; reports give ability and potential ranges with confidence based on scout quality) and a youth academy (seasonal intake, weekly development, promote or release prospects).
 - **Saves:** 8 slots in `user://saves`, gzip-compressed binary format with SHA-256 checksum, automatic backup and fallback on corruption; the real-world career is stored compactly (~1 MB) and the shipped database is re-read on load; legacy JSON saves still load. Autosave after every match.
 
 Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): skeletal animation and motion matching, full master-prompt scale (158 countries etc.), training, finances screens, media/social, youth academy screens, in-game phone, editor, audio, settings.
@@ -52,10 +53,10 @@ Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): skel
 ## Run and test locally (no editor needed)
 
 ```bash
-# Core logic tests (145 checks)
+# Core logic tests (181 checks)
 godot --headless --path godot --script res://tests/run_tests.gd
 
-# UI flow smoke test (66 checks, headless)
+# UI flow smoke test (79 checks, headless)
 godot --headless --path godot --script res://tests/test_ui.gd
 
 # Rendered screenshots (needs Xvfb + OpenGL3; works under PRoot)

@@ -1,5 +1,8 @@
 extends SceneTree
 
+const Transfers = preload("res://scripts/core/transfers.gd")
+const Scouting = preload("res://scripts/core/scouting.gd")
+
 var _app
 
 func _init() -> void:
@@ -42,6 +45,28 @@ func _run() -> void:
 	await _shot("09_tactics")
 	_app.current_screen._show_tab("transfers")
 	await _shot("10_transfers")
+	var cs = _app.current_screen
+	var bid_pid := ""
+	var scout_pid := ""
+	for pid in _app.career.world.players.keys():
+		var p = _app.career.world.players[pid]
+		if p.club_id == _app.career.club_id:
+			continue
+		if bid_pid == "" and p.overall >= 65 and Transfers.can_buy(_app.career.world, _app.career.current_club(), p)["ok"]:
+			bid_pid = pid
+		if scout_pid == "" and pid != bid_pid and Scouting.can_scout(_app.career.world, _app.career, pid)["ok"]:
+			scout_pid = pid
+		if bid_pid != "" and scout_pid != "":
+			break
+	if scout_pid != "":
+		cs._on_scout_player(scout_pid)
+		await _frames(2)
+	if bid_pid != "":
+		cs._on_start_bid(bid_pid)
+	await _shot("17_transfer_bid")
+	cs._on_cancel_bid()
+	cs._show_tab("youth")
+	await _shot("18_youth")
 	_app.current_screen._show_tab("training")
 	await _shot("11_training")
 	_app.current_screen._show_tab("finances")

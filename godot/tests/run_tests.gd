@@ -15,6 +15,9 @@ const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const Training = preload("res://scripts/core/training.gd")
 const InMatchAI = preload("res://scripts/sim/in_match_ai.gd")
 const ClubData = preload("res://scripts/data/club.gd")
+const PlayerData = preload("res://scripts/data/player.gd")
+const Scouting = preload("res://scripts/core/scouting.gd")
+const Youth = preload("res://scripts/core/youth.gd")
 
 var _passed := 0
 var _failed := 0
@@ -40,6 +43,7 @@ func _init() -> void:
 	_test_season_rollover()
 	_test_tactics()
 	_test_transfers()
+	_test_windows_scouting_youth()
 	_test_ai_manager()
 	_test_positional_match()
 	_test_match_depth()
@@ -537,6 +541,8 @@ func _test_real_world() -> void:
 	var lid: String = w.clubs[club_id].league_id
 	_check(loaded.world.leagues[lid].fixtures.size() == w.leagues[lid].fixtures.size(), "fixtures regenerated identically")
 	_check(loaded.current_club().budget == career.current_club().budget, "club state roundtrips")
+	_check(loaded.youth_ids.size() == 5 and loaded.youth_ids.size() == career.youth_ids.size() and loaded.world.players.has(loaded.youth_ids[0]), "real save roundtrips the youth academy prospects")
+	_check(not loaded.current_club().player_ids.has(loaded.youth_ids[0]), "youth prospects do not leak into the senior squad after loading a real save")
 	SaveSystem.delete_slot(5)
 
 
@@ -729,3 +735,146 @@ func _test_match_depth() -> void:
 	var home4 = w4.clubs[l.club_ids[0]]
 	var r4 = PositionalMatch.simulate(w4, home4, w4.clubs[l.club_ids[1]], Rng.new(2468), {"home": {"ai": false, "formation2": "3-5-2", "tactics2": {"mentality": 5}}})
 	_check(not r4.is_empty() and r4.has("timeline"), "explicit half-time formation and tactics overrides run cleanly")
+
+
+func _test_windows_scouting_youth() -> void:
+	print("[transfer windows, negotiation, scouting, youth academy]")
+	_check(Transfers.window_open(1) and Transfers.window_open(7) and Transfers.window_open(8), "transfer window open in January, July and August")
+	_check(not Transfers.window_open(3) and not Transfers.window_open(10) and not Transfers.window_open(12), "transfer window closed in March, October and December")
+	var w = WorldGenerator.generate(97531, ["TR"])
+	var l = w.leagues["TR_L1"]
+	var user = w.clubs[l.club_ids[0]]
+	var target = null
+	var seller = null
+	for cid in w.clubs.keys():
+		if cid == user.id:
+			continue
+		var c = w.clubs[cid]
+		if c.player_ids.size() <= Transfers.MIN_SQUAD:
+			continue
+		for pid in c.player_ids:
+			var p = w.players[pid]
+			if int(p.overall) < 55:
+				continue
+			if Transfers.asking_price(w, p) <= user.budget and Transfers.wage_bill(w, user) + Transfers.wage_demand(p, user) <= user.wage_budget:
+				target = p
+				seller = c
+				break
+		if target != null:
+			break
+	_check(target != null, "an affordable negotiation target exists")
+	if target != null:
+		var asking: int = Transfers.asking_price(w, target)
+		var demand: int = Transfers.wage_demand(target, user)
+		_check(demand > int(target.wage), "wage demand is above the player's current wage")
+		var low: Dictionary = Transfers.evaluate_bid(w, user, target, int(asking * 0.5), demand)
+		_check(low["status"] == "rejected", "lowball bid is rejected")
+		var counter_bid: int = int(ceil(float(asking) * 0.90 / 1000.0)) * 1000
+		var counter: Dictionary = Transfers.evaluate_bid(w, user, target, counter_bid, demand)
+		_check(counter["status"] == "counter" and int(counter["counter_fee"]) > counter_bid and int(counter["counter_fee"]) <= asking, "a bid just below the asking price gets a counter offer")
+		var low_wage: Dictionary = Transfers.evaluate_bid(w, user, target, asking, demand - 100)
+		_check(low_wage["status"] == "rejected", "wage offer below the player's demand is rejected")
+		var seller_budget: int = seller.budget
+		var user_budget: int = user.budget
+		var size_before: int = user.player_ids.size()
+		var accepted: Dictionary = Transfers.submit_bid(w, user, target.id, int(counter["counter_fee"]), demand)
+		_check(accepted["status"] == "accepted" and accepted["ok"], "bid at the counter value is accepted")
+		_check(target.club_id == user.id and user.player_ids.has(target.id) and not seller.player_ids.has(target.id), "negotiated transfer moves the player")
+		_check(user.budget == user_budget - int(counter["counter_fee"]) and seller.budget == seller_budget + int(counter["counter_fee"]), "negotiated fee moves between the two budgets")
+		_check(int(target.wage) == demand and user.player_ids.size() == size_before + 1, "accepted offer sets the wage and grows the squad")
+
+	var w2 = WorldGenerator.generate(86420, ["TR"])
+	var club2 = w2.clubs[w2.leagues["TR_L1"].club_ids[0]]
+	var career = Career.create_with_world("Scout Tester", club2.id, w2)
+	_check(career.youth_ids.size() == Youth.INTAKE_SIZE, "new career starts with a youth intake (%d)" % career.youth_ids.size())
+	_check(career.scout_quality >= 35 and career.scout_quality <= 90, "scout quality is initialised")
+	var own_id: String = club2.player_ids[0]
+	_check(not Scouting.can_scout(w2, career, own_id)["ok"], "cannot scout a player at your own club")
+	var watch = null
+	for cid in w2.clubs.keys():
+		if cid == club2.id:
+			continue
+		var c = w2.clubs[cid]
+		if c.player_ids.size() <= Transfers.MIN_SQUAD:
+			continue
+		for pid in c.player_ids:
+			var p = w2.players[pid]
+			if Transfers.wage_bill(w2, club2) + Transfers.wage_demand(p, club2) <= club2.wage_budget:
+				watch = p
+				break
+		if watch != null:
+			break
+	_check(watch != null, "a scouting target exists")
+	if watch != null:
+		var budget_before: int = club2.budget
+		var started: Dictionary = Scouting.start(w2, career, watch.id)
+		_check(started["ok"] and club2.budget == budget_before - Scouting.COST, "assigning a scout deducts the scouting fee")
+		_check(not Scouting.can_scout(w2, career, watch.id)["ok"], "cannot assign a second scout to the same player")
+		Scouting.advance(w2, career)
+		_check(not career.scout_reports.has(watch.id) and int(Scouting.assignment_for(career, watch.id).get("rounds_left", 0)) == 1, "scout report takes two match weeks")
+		var lines: Array = Scouting.advance(w2, career)
+		var report: Dictionary = Scouting.report_for(career, watch.id)
+		_check(not report.is_empty() and lines.size() == 1 and Scouting.assignment_for(career, watch.id).is_empty(), "scout report arrives after two match weeks")
+		_check(int(report["overall_lo"]) <= int(watch.overall) and int(watch.overall) <= int(report["overall_hi"]), "overall estimate range contains the real overall")
+		_check(int(report["potential_lo"]) <= int(watch.potential) and int(watch.potential) <= int(report["potential_hi"]), "potential estimate range contains the real potential")
+		_check(str(report["text"]).contains(watch.last_name) and str(report["confidence"]) in ["Low", "Medium", "High"], "report names the player and states a confidence level")
+
+	# Youth academy: promote, release, weekly development.
+	var yid: String = career.youth_ids[0]
+	var yp = w2.players[yid]
+	_check(yp.club_id == "" and not club2.player_ids.has(yid), "prospect is not in the senior squad before promotion")
+	var squad_before: int = club2.player_ids.size()
+	var pro: Dictionary = Youth.promote(w2, career, yid)
+	_check(pro["ok"] and club2.player_ids.has(yid) and not career.youth_ids.has(yid) and yp.club_id == club2.id, "prospect is promoted into the senior squad")
+	_check(int(yp.squad_number) > 0 and club2.player_ids.size() == squad_before + 1, "promoted prospect receives a squad number")
+	var yid2: String = career.youth_ids[0]
+	var rel: Dictionary = Youth.release(w2, career, yid2)
+	_check(rel["ok"] and not career.youth_ids.has(yid2) and not w2.players.has(yid2), "academy prospect can be released")
+	var attr_sum_before := 0
+	for pid in career.youth_ids:
+		var q = w2.players[pid]
+		for k in PlayerData.ATTR_KEYS:
+			attr_sum_before += int(q.attr(k))
+	var rng2 = Rng.new(11)
+	for i in range(25):
+		Youth.weekly(w2, career, rng2)
+	var attr_sum_after := 0
+	for pid in career.youth_ids:
+		var q = w2.players[pid]
+		for k in PlayerData.ATTR_KEYS:
+			attr_sum_after += int(q.attr(k))
+	_check(attr_sum_after > attr_sum_before, "academy prospects develop through weekly training (%d -> %d attribute points)" % [attr_sum_before, attr_sum_after])
+
+	# Weekly career hook advances scouting and academy training.
+	var w3 = WorldGenerator.generate(86420, ["TR"])
+	var career3 = Career.create_with_world("Scout Tester", club2.id, w3)
+	var watch3 = null
+	for cid in w3.clubs.keys():
+		if cid == club2.id:
+			continue
+		for pid in w3.clubs[cid].player_ids:
+			if w3.clubs[cid].player_ids.size() > Transfers.MIN_SQUAD:
+				watch3 = w3.players[pid]
+				break
+		if watch3 != null:
+			break
+	var st3: Dictionary = Scouting.start(w3, career3, watch3.id) if watch3 != null else {"ok": false}
+	_check(st3["ok"], "scout assignment starts in a career")
+	career3.play_next_match(false)
+	_check(not career3.scout_reports.has(watch3.id) and int(Scouting.assignment_for(career3, watch3.id).get("rounds_left", 0)) == 1, "playing a match advances the scouting assignment")
+	career3.play_next_match(false)
+	_check(career3.scout_reports.has(watch3.id), "second match week produces the scouting report in career news")
+	var has_news := false
+	for item in career3.news:
+		if str(item["text"]).contains("Scout report:"):
+			has_news = true
+	_check(has_news, "completed scouting report is added to club news")
+
+	# Save roundtrip of scouting and academy state.
+	SaveSystem.delete_slot(6)
+	SaveSystem.save_slot(6, career.to_dict(), {"manager": "Scout Tester"})
+	var loaded = Career.from_dict(SaveSystem.load_slot(6))
+	_check(loaded.youth_ids.size() == career.youth_ids.size() and loaded.world.players.has(loaded.youth_ids[0]), "academy prospects persist in the save")
+	_check(loaded.scout_reports.has(watch.id) and loaded.scout_quality == career.scout_quality, "scout reports and quality persist in the save")
+	_check(loaded.current_club().player_ids.has(yid) and loaded.world.players[yid].club_id == club2.id, "promoted youth player persists in the saved squad")
+	SaveSystem.delete_slot(6)

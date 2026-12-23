@@ -1,15 +1,15 @@
 # NEXT ACTIONS
 
-1. **User:** install the latest APK on the tablet and confirm the 3D match runs on the Mali GPU.
-2. Skeletal animation for player models (bone-driven limbs, motion matching) on top of the simulation timeline.
-3. Training and weekly player development tied to attributes and form.
-4. Transfer windows + negotiation for the user, scouting, free agents, loans.
-5. Finances screen (income, wages, budget, board expectations).
-6. Expanded world: more leagues from the pipeline, promotion/relegation, cup competitions.
-7. Media/news variety, pre-match previews, player conversations.
-8. Audio pass (SFX + crowd ambience), settings screen.
-9. Optimize the positional match (target < 0.5 s) and world round simulation.
+1. **User:** install the latest APK on the tablet and confirm the app launches; authorize a release when v0.7.0 should be published.
+2. Set-piece routines (corners, free kicks, penalties) and interactive in-match user substitutions from the match screen.
+3. Richer 2D match presentation: weather, replays/highlights, player animation polish, commentary variety.
+4. Loans and free agents; board expectations, media/press conferences, player conversations.
+5. Expanded world: promotion/relegation, cup competitions, more leagues from the pipeline.
+6. Editor/mod manager, audio pass (SFX + crowd ambience), accessibility settings.
+7. Optimize positional match (target < 0.5 s) and world round simulation.
+8. Missing QA/worklog docs: VISUAL_QA_REPORT.md, MOBILE_UI_QA_REPORT.md, AUTONOMOUS_WORKLOG.md, RESUME_INSTRUCTIONS.md.
 
 ## Blocked
 
 - On-device APK verification needs the user (shared storage not mounted in PRoot; `pm install` forbidden).
+- Publishing a GitHub release requires explicit user authorization.

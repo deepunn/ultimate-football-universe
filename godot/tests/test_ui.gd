@@ -5,6 +5,7 @@ extends SceneTree
 
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
+const Scouting = preload("res://scripts/core/scouting.gd")
 
 var _passed := 0
 var _failed := 0
@@ -157,6 +158,86 @@ func _run() -> void:
 	await _frames(2)
 	_check(not app.career.current_club().player_ids.has(buy_id), "player sold via player profile handler")
 	_check(app.career.current_club().player_ids.size() == squad_before, "squad size restored after sale")
+	cs = app.current_screen
+
+	# Transfer negotiation, windows and scouting through the UI handlers.
+	cs._show_tab("transfers")
+	await _frames(2)
+	_check(cs._content.get_child_count() > 3, "transfer market renders after selling")
+	var neg_id := ""
+	var neg_fee := 0
+	var neg_wage := 0
+	for pid in app.career.world.players.keys():
+		var p = app.career.world.players[pid]
+		if p.club_id == app.career.club_id:
+			continue
+		var seller_c = app.career.world.clubs.get(p.club_id)
+		if seller_c != null and seller_c.player_ids.size() <= Transfers.MIN_SQUAD:
+			continue
+		var ask: int = Transfers.asking_price(app.career.world, p)
+		var wd: int = Transfers.wage_demand(p, app.career.current_club())
+		if Transfers.evaluate_bid(app.career.world, app.career.current_club(), p, ask, wd)["status"] == "accepted":
+			neg_id = pid
+			neg_fee = ask
+			neg_wage = wd
+			break
+	_check(neg_id != "", "a negotiation target exists in the UI")
+	if neg_id != "":
+		cs._on_start_bid(neg_id)
+		await _frames(2)
+		_check(cs._bid_player_id == neg_id and cs._bid_fee == neg_fee and cs._bid_wage == neg_wage, "BID opens the negotiation panel with asking price and wage demand")
+		cs._on_submit_bid()
+		await _frames(2)
+		_check(app.career.current_club().player_ids.has(neg_id) and cs._bid_player_id == "", "submitting an accepted bid signs the player")
+	var s_before: int = app.career.current_club().player_ids.size()
+	app.career.date_month = 10
+	cs._show_tab("transfers")
+	await _frames(2)
+	var closed_target := ""
+	for pid in app.career.world.players.keys():
+		var p = app.career.world.players[pid]
+		if p.club_id != app.career.club_id:
+			closed_target = pid
+			break
+	cs._on_buy_player(closed_target)
+	await _frames(2)
+	_check(app.career.current_club().player_ids.size() == s_before and cs._transfer_notice.contains("closed"), "transfers are blocked when the window is closed")
+	cs._on_start_bid(closed_target)
+	await _frames(2)
+	_check(cs._bid_player_id == "" and cs._transfer_notice.contains("closed"), "negotiation is blocked outside the transfer window")
+	app.career.date_month = 8
+	cs._show_tab("transfers")
+	await _frames(2)
+	var scout_id := ""
+	for pid in app.career.world.players.keys():
+		if pid == neg_id or pid == closed_target:
+			continue
+		if Scouting.can_scout(app.career.world, app.career, pid)["ok"]:
+			scout_id = pid
+			break
+	_check(scout_id != "", "a scouting target exists in the UI")
+	var budget_b4: int = app.career.current_club().budget
+	if scout_id != "":
+		cs._on_scout_player(scout_id)
+		await _frames(2)
+		_check(not Scouting.assignment_for(app.career, scout_id).is_empty() and app.career.current_club().budget == budget_b4 - Scouting.COST, "scout can be assigned from the transfer tab")
+		_check(cs._content.get_child_count() > 3, "transfer tab re-renders with the scouting section")
+
+	# Youth academy tab: promote and release through handlers.
+	cs._show_tab("youth")
+	await _frames(2)
+	_check(cs._content.get_child_count() > 3, "youth academy tab renders")
+	_check(app.career.youth_ids.size() > 0, "career has youth prospects")
+	var youth_pid: String = app.career.youth_ids[0]
+	var squad_pre: int = app.career.current_club().player_ids.size()
+	cs._on_promote_youth(youth_pid)
+	await _frames(2)
+	_check(app.career.current_club().player_ids.has(youth_pid) and not app.career.youth_ids.has(youth_pid) and app.career.current_club().player_ids.size() == squad_pre + 1, "prospect promoted via the youth tab")
+	var rel_pid: String = app.career.youth_ids[0]
+	var ycount: int = app.career.youth_ids.size()
+	cs._on_release_youth(rel_pid)
+	await _frames(2)
+	_check(app.career.youth_ids.size() == ycount - 1 and not app.career.world.players.has(rel_pid), "prospect released via the youth tab")
 	cs = app.current_screen
 
 	# Training and finances tabs.

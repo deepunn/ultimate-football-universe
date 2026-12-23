@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 6 - Match depth (ratings, MOTM, substitutions, in-match AI management) on top of the 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 7 - Transfer windows, bid negotiation, scouting and youth academy on top of the match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-22
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.6.0 (versionCode 6, unreleased)
+- **Version:** 0.7.0 (versionCode 7, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -27,7 +27,7 @@
 - [x] Club and personal finances with a weekly ledger and history
 - [x] Settings/credits screen and expanded main menu
 - [x] Player match ratings, man of the match, ratings panel, substitutions and in-match AI management (formations/tactics/subs at half time and during the half)
-- [x] Automated tests: 145 core checks + 66 UI flow checks, all headless (run in CI before export)
+- [x] Transfer windows, negotiated bids (counter offers, wage demands), scouting reports and a youth academy with promote/release and weekly development\n- [x] Automated tests: 181 core checks + 79 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves

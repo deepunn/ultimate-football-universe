@@ -2,9 +2,17 @@
 
 ## Current phase
 
-Phase 6 - match depth on top of the 2D broadcast presentation, smartphone, training and finances (v0.6.0, unreleased on main).
+Phase 7 - transfer windows, negotiation, scouting and youth academy on top of match depth, 2D broadcast presentation, smartphone, training and finances (v0.7.0, unreleased on main).
 
-## Completed in the latest iteration (v0.6.0 work)
+## Completed in the latest iteration (v0.7.0 work)
+
+- Transfer windows for the user (January, July, August); transfers blocked with a clear banner outside windows.
+- Negotiated transfers: BID opens a panel with fee and wage sliders; seller can accept, counter or reject; lowball and under-demand wage offers rejected; signing updates budgets, squad, wage and shirt number.
+- Scouting: assign up to 3 scouts for two match weeks (EUR 25K each); deterministic reports with estimated overall/potential ranges and confidence driven by scout quality; shown on transfer rows, in the scouting panel and in club news.
+- Youth academy tab and model: 5-prospect seasonal intake, weekly attribute development, promote (squad limit + wage budget checks, squad number) and release; persisted in saves, including the compact real-world save format (prospects stay out of senior squads).
+- 181 core checks + 79 UI checks pass; transfer negotiation and youth academy screenshots visually verified.
+
+## Completed in the previous iteration (v0.6.0 work)
 
 - Player match ratings from simulated actions, man of the match and a post-match ratings panel.
 - Substitutions at half time and during the half, with fatigue carry-over for second-half starters and credited minutes.
@@ -37,8 +45,8 @@ Phase 6 - match depth on top of the 2D broadcast presentation, smartphone, train
 
 ## Latest tests
 
-- `run_tests.gd`: 145 passed, 0 failed.
-- `test_ui.gd`: 66 passed, 0 failed.
+- `run_tests.gd`: 181 passed, 0 failed.
+- `test_ui.gd`: 79 passed, 0 failed.
 
 ## Known bugs
 

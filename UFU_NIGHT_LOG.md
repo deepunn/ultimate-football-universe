@@ -31,3 +31,11 @@
 - Bugs found and fixed: appearances and fitness drain were applied in both half simulations (double counted) - moved to a single post-merge step; ratings panel opened hidden because a new Control defaults to visible; first-half substitutions were not reflected in the half-time lineup (added end-of-half lineups); MOTM could come from a losing side by a wide margin (now prefers the winner within 0.2).
 - Tests: core 127 -> 145, UI 60 -> 66; visual QA of the ratings panel and full-time screen.
 - Checkpoint: commit on main, version bumped to 0.6.0 (unreleased).
+
+## Iteration 5 - transfer windows, negotiation, scouting, youth academy (v0.7.0 work)
+
+- Files: `scripts/core/transfers.gd` (window months, wage demand, evaluate_bid, submit_bid), `scripts/core/scouting.gd` (new), `scripts/core/youth.gd` (new), `scripts/core/career.gd` (backroom state, weekly scouting/youth hooks, seasonal intake, save fields), `scripts/ui/career_screen.gd` (window banner, BID negotiation panel, scout buttons + scouting panel, Youth Academy tab), tests, `tests/_shot.gd`, docs.
+- Design notes: youth prospects live in `world.players` with empty `club_id` until promoted, so the compact real-world save format (which rebuilds squads from `club_id`) does not leak them into `player_ids` on load; `Youth.promote` sets `club_id` and the squad number.
+- Scouting reports are deterministic per career/round/player hash and always bracket the true overall and potential; confidence derives from `career.scout_quality`.
+- Tests: core 145 -> 181, UI 66 -> 79. Visual QA of transfer negotiation panel, scouting notice and youth academy.
+- Checkpoint: commit on main, version bumped to 0.7.0 (unreleased). CI release workflow only runs on tags; no release without authorization.

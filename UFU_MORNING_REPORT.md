@@ -44,3 +44,9 @@
 - Substitutions (half-time and in-match) with minutes and fatigue; AI managers respond to the score at half time; assistant auto-subs toggle in Tactics.
 - Bug fix: appearances/fitness drain were applied twice per match.
 - Tests now 145 core + 66 UI. APK for current main is built by CI; no release tagged for 0.6.0 yet.
+
+## Update - transfer windows, negotiation, scouting, youth academy (v0.7.0 work)
+
+- Transfer windows (Jan/Jul/Aug) gate user transfers; BID negotiation with fee/wage sliders and counter offers; scouting assignments produce two-week reports with ability/potential ranges; Youth Academy tab with seasonal intake, weekly development, promote and release.
+- Tests now 181 core + 79 UI. Screenshots 17 (negotiation) and 18 (youth academy) added.
+- No release tagged for 0.7.0; CI will build an APK on push/tag, publishing requires your go-ahead.

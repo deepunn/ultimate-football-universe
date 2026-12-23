@@ -9,6 +9,8 @@ const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const Training = preload("res://scripts/core/training.gd")
+const Scouting = preload("res://scripts/core/scouting.gd")
+const Youth = preload("res://scripts/core/youth.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -35,6 +37,10 @@ var personal_history: Array = []
 var followers := 0
 var social_posts: Array = []
 var auto_subs := true
+var scout_reports := {}
+var scout_assignments := []
+var scout_quality := 50
+var youth_ids := []
 
 
 static func create(p_manager_name: String, p_club_id: String, seed_value: int):
@@ -49,6 +55,7 @@ static func create(p_manager_name: String, p_club_id: String, seed_value: int):
 	c.date_year = c.world.season
 	c.date_month = 8
 	c.date_day = 1
+	c._init_backroom()
 	c._add_news("Welcome to %s, %s. The board expects a competitive season." % [c.current_club().name, c.manager_name])
 	return c
 
@@ -62,8 +69,21 @@ static func create_with_world(p_manager_name: String, p_club_id: String, p_world
 	c.date_year = c.world.season
 	c.date_month = 8
 	c.date_day = 1
+	c._init_backroom()
 	c._add_news("Welcome to %s, %s. The board expects a competitive season." % [c.current_club().name, c.manager_name])
 	return c
+
+
+func _init_backroom() -> void:
+	scout_quality = clampi(35 + int(current_club().reputation) / 2, 35, 90)
+	ensure_youth_intake(false)
+
+
+func ensure_youth_intake(force: bool) -> void:
+	var rng = Rng.new(world.seed_value * 89 + world.season * 2011 + hash(club_id) % 100003)
+	var ids: Array = Youth.ensure_intake(world, self, rng, force)
+	if not ids.is_empty():
+		_add_news("Youth intake: %d new prospects joined the academy." % ids.size())
 
 
 func current_club():
@@ -186,6 +206,7 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 	_add_news(_match_report(user_res))
 	_add_news("Round %d complete. %s are %s." % [round_idx + 1, current_club().name, _ordinal(user_position())])
 	_weekly_training()
+	_weekly_scouting_youth()
 	_weekly_finances()
 	_advance_days(7)
 	return user_res
@@ -198,6 +219,14 @@ func _weekly_training() -> void:
 		_add_news("Training (%s): %d attribute improvements this week." % [Training.label_of(training_focus), last_training["improved"].size()])
 	if not last_training["injuries"].is_empty():
 		_add_news("Training injuries: %d player(s) unavailable." % last_training["injuries"].size())
+
+
+func _weekly_scouting_youth() -> void:
+	for line in Scouting.advance(world, self):
+		_add_news(str(line))
+	var rng = Rng.new(world.seed_value * 83 + world.season * 1877 + current_league().round_index * 43 + 9)
+	for line in Youth.weekly(world, self, rng):
+		_add_news(str(line))
 
 
 func _weekly_finances() -> void:
@@ -314,6 +343,7 @@ func start_next_season() -> void:
 	_add_news("Season %s begins. %s finished %s last season." % [season_label(), current_club().name, _ordinal(user_pos)])
 	_add_news("Champion of the previous season: %s." % champion)
 	run_preseason()
+	ensure_youth_intake(true)
 
 
 func _advance_days(n: int) -> void:
@@ -359,7 +389,9 @@ func to_dict() -> Dictionary:
 		"training_focus": training_focus, "last_training": last_training.duplicate(true),
 		"finance_history": finance_history.duplicate(true), "personal_history": personal_history.duplicate(true),
 		"followers": followers, "social_posts": social_posts.duplicate(true),
-		"auto_subs": auto_subs,
+		"auto_subs": auto_subs, "scout_reports": scout_reports.duplicate(true),
+		"scout_assignments": scout_assignments.duplicate(true), "scout_quality": scout_quality,
+		"youth_ids": youth_ids.duplicate(),
 	}
 
 
@@ -388,4 +420,8 @@ static func from_dict(d: Dictionary):
 	c.followers = int(d.get("followers", 0))
 	c.social_posts = d.get("social_posts", []).duplicate(true)
 	c.auto_subs = bool(d.get("auto_subs", true))
+	c.scout_reports = d.get("scout_reports", {}).duplicate(true)
+	c.scout_assignments = d.get("scout_assignments", []).duplicate(true)
+	c.scout_quality = int(d.get("scout_quality", 55))
+	c.youth_ids = d.get("youth_ids", []).duplicate()
 	return c
