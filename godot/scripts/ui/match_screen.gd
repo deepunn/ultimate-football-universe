@@ -29,6 +29,9 @@ var _comp_name := ""
 var _home_club
 var _away_club
 var _minute_at_switch := 0.0
+var _ratings_btn: Button
+var _ratings_panel: Control
+var _live_lbl: Label
 
 
 func build(app, result: Dictionary) -> Control:
@@ -168,9 +171,9 @@ func _build_overlay() -> void:
 	_minute_lbl = UI.label("0'", 22, Color.WHITE, true)
 	_minute_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clock_v.add_child(_minute_lbl)
-	var live := UI.label("LIVE", 10, accent, true)
-	live.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clock_v.add_child(live)
+	_live_lbl = UI.label("LIVE", 10, accent, true)
+	_live_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock_v.add_child(_live_lbl)
 
 	# ---------- view controls ----------
 	var ctrl := MarginContainer.new()
@@ -217,6 +220,10 @@ func _build_overlay() -> void:
 	_event_lbl = UI.label("Kick-off", 17, UI.TEXT, true)
 	_event_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ticker_h.add_child(_event_lbl)
+	_ratings_btn = UI.small_button("RATINGS", Callable(self, "_on_toggle_ratings"))
+	_ratings_btn.custom_minimum_size = Vector2(110, 38)
+	_ratings_btn.visible = false
+	ticker_h.add_child(_ratings_btn)
 	_skip_btn = UI.small_button("SKIP", Callable(self, "_on_skip"))
 	_skip_btn.custom_minimum_size = Vector2(90, 38)
 	ticker_h.add_child(_skip_btn)
@@ -311,15 +318,158 @@ func _on_skip() -> void:
 func _on_finished() -> void:
 	_skip_btn.visible = false
 	_continue_btn.visible = true
+	_goal_banner_time = 0.0
+	_goal_banner.modulate.a = 0.0
+	if _live_lbl != null:
+		_live_lbl.text = "FT"
+		_live_lbl.add_theme_color_override("font_color", UI.MUTED)
+	var has_ratings: bool = not _result.get("player_ratings", []).is_empty()
+	_ratings_btn.visible = has_ratings
 	var st: Dictionary = _result.get("stats", {})
 	if not st.is_empty():
 		_stats_lbl.visible = true
 		var hs: Dictionary = st["home"]
 		var as_: Dictionary = st["away"]
-		_stats_lbl.text = "Possession %d%% - %d%%   ·   Shots %d - %d   ·   On target %d - %d   ·   xG %.2f - %.2f   ·   Corners %d - %d   ·   Fouls %d - %d" % [
+		var stats_text := "Possession %d%% - %d%%   ·   Shots %d - %d   ·   On target %d - %d   ·   xG %.2f - %.2f   ·   Corners %d - %d   ·   Fouls %d - %d" % [
 			int(hs["possession"]), int(as_["possession"]), int(hs["shots"]), int(as_["shots"]),
 			int(hs["on_target"]), int(as_["on_target"]), float(hs["xg"]), float(as_["xg"]),
 			int(hs["corners"]), int(as_["corners"]), int(hs.get("fouls", 0)), int(as_.get("fouls", 0))]
+		if has_ratings:
+			var motm_id := str(_result.get("motm", ""))
+			var motm_name := ""
+			var motm_rating := 0.0
+			for pr in _result["player_ratings"]:
+				if str(pr["id"]) == motm_id:
+					motm_name = str(pr["name"])
+					motm_rating = float(pr["rating"])
+					break
+			if motm_name != "":
+				stats_text += "   ·   MOTM: %s (%.1f)" % [motm_name, motm_rating]
+		_stats_lbl.text = stats_text
+
+
+func _on_toggle_ratings() -> void:
+	if _ratings_panel == null:
+		_build_ratings_panel()
+	_ratings_panel.visible = not _ratings_panel.visible
+
+
+func _rating_color(rating: float) -> Color:
+	if rating >= 7.5:
+		return UI.GREEN_LIGHT
+	if rating >= 6.5:
+		return UI.GOLD
+	if rating < 5.5:
+		return UI.RED
+	return UI.SURFACE3
+
+
+func _build_ratings_panel() -> void:
+	_ratings_panel = Control.new()
+	_ratings_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ratings_panel.visible = false
+	add_child(_ratings_panel)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.02, 0.03, 0.04, 0.80)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ratings_panel.add_child(backdrop)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 56)
+	margin.add_theme_constant_override("margin_right", 56)
+	margin.add_theme_constant_override("margin_top", 36)
+	margin.add_theme_constant_override("margin_bottom", 36)
+	_ratings_panel.add_child(margin)
+	var card := UI.panel(Color(0.06, 0.08, 0.10, 0.98), 14, 20, UI.OUTLINE)
+	margin.add_child(card)
+	var root := UI.vbox(10)
+	card.add_child(root)
+
+	var head := UI.hbox(14)
+	root.add_child(head)
+	head.add_child(UI.label("PLAYER RATINGS", 26, UI.GOLD, true))
+	head.add_child(UI.spacer())
+	head.add_child(UI.small_button("CLOSE", Callable(self, "_on_toggle_ratings")))
+	root.add_child(UI.wrapped_label("Ratings come from the simulated match: goals, assists, passes, tackles, saves, cards, minutes played and the result.", 13, UI.MUTED))
+
+	var cols := UI.hbox(28)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(cols)
+	for team_key in ["home", "away"]:
+		var club = _home_club if team_key == "home" else _away_club
+		var col := UI.vbox(4)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cols.add_child(col)
+		var team_name := str(_result.get("home_name" if team_key == "home" else "away_name", team_key.capitalize()))
+		var avg_rating: float = float(_result.get("ratings", {}).get(team_key, 0.0))
+		var thead := UI.hbox(8)
+		col.add_child(thead)
+		thead.add_child(UI.label(team_name, 18, UI.TEXT, true))
+		thead.add_child(UI.spacer())
+		thead.add_child(UI.label("avg %.2f" % avg_rating, 14, UI.MUTED, true))
+		var hrow := UI.hbox(8)
+		col.add_child(hrow)
+		hrow.add_child(UI.label("#", 11, UI.MUTED, true))
+		var pl_head := UI.label("PLAYER", 11, UI.MUTED, true)
+		pl_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hrow.add_child(pl_head)
+		hrow.add_child(UI.label("MIN", 11, UI.MUTED, true))
+		hrow.add_child(UI.label("G/A", 11, UI.MUTED, true))
+		hrow.add_child(UI.label("RTG", 11, UI.MUTED, true))
+		col.add_child(UI.divider())
+		var motm_id := str(_result.get("motm", ""))
+		for pr in _result.get("player_ratings", []):
+			if str(pr["team"]) != team_key:
+				continue
+			var row := UI.hbox(8)
+			col.add_child(row)
+			var num_lbl := UI.label(str(int(pr.get("number", 0))), 13, UI.MUTED)
+			num_lbl.custom_minimum_size = Vector2(24, 0)
+			row.add_child(num_lbl)
+			var name_lbl := UI.label(str(pr.get("short_name", pr.get("name", "?"))), 15, UI.TEXT, true)
+			name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name_lbl.clip_text = true
+			row.add_child(name_lbl)
+			if str(pr["id"]) == motm_id:
+				var tag := UI.label("MOTM", 10, UI.GOLD, true)
+				row.add_child(tag)
+			row.add_child(UI.label(str(pr.get("position", "")), 11, UI.MUTED))
+			var min_lbl := UI.label(str(int(pr.get("minutes", 0))), 13, UI.MUTED)
+			min_lbl.custom_minimum_size = Vector2(26, 0)
+			min_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			row.add_child(min_lbl)
+			var ga_text := ""
+			if int(pr.get("goals", 0)) > 0:
+				ga_text += "%dG" % int(pr["goals"])
+			if int(pr.get("assists", 0)) > 0:
+				ga_text += (" " if ga_text != "" else "") + "%dA" % int(pr["assists"])
+			var ga_lbl := UI.label(ga_text if ga_text != "" else "-", 12, UI.GOLD if ga_text != "" else UI.MUTED)
+			ga_lbl.custom_minimum_size = Vector2(44, 0)
+			ga_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			row.add_child(ga_lbl)
+			var rating: float = float(pr.get("rating", 0.0))
+			var chip := PanelContainer.new()
+			var csb := StyleBoxFlat.new()
+			csb.bg_color = _rating_color(rating)
+			csb.set_corner_radius_all(4)
+			csb.content_margin_left = 6
+			csb.content_margin_right = 6
+			csb.content_margin_top = 1
+			csb.content_margin_bottom = 1
+			chip.add_theme_stylebox_override("panel", csb)
+			chip.custom_minimum_size = Vector2(42, 0)
+			row.add_child(chip)
+			var rl := UI.label("%.1f" % rating, 13, Color.WHITE, true)
+			rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			chip.add_child(rl)
+		# Substitutions for this team.
+		var sub_lines: Array = []
+		for ev in _result.get("events", []):
+			if str(ev.get("type", "")) == "sub" and str(ev.get("team", "")) == team_key:
+				sub_lines.append("%d' %s" % [int(ev.get("minute", 0)), str(ev.get("text", ""))])
+		if not sub_lines.is_empty():
+			col.add_child(UI.divider())
+			col.add_child(UI.wrapped_label("Substitutions: " + "  ·  ".join(sub_lines), 12, UI.MUTED))
 
 
 func _on_continue() -> void:

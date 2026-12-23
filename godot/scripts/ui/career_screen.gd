@@ -498,6 +498,11 @@ func _on_formation_selected(formation: String) -> void:
 	_show_tab("tactics")
 
 
+func _on_toggle_auto_subs() -> void:
+	_career.auto_subs = not _career.auto_subs
+	_show_tab("tactics")
+
+
 func _update_tactics_summary(lbl: Label, tac: Dictionary) -> void:
 	var pv: Dictionary = MatchEngine.tactics_preview(tac)
 	lbl.text = "Attack ×%.2f   ·   Defense ×%.2f   ·   Chance volume ×%.2f" % [float(pv["attack"]), float(pv["defense"]), float(pv["chances"])]
@@ -595,6 +600,13 @@ func _build_tactics() -> void:
 	_update_tactics_summary(summary_lbl, club.tactics)
 	tv.add_child(summary_lbl)
 	tv.add_child(UI.wrapped_label("Mentality shifts players between attack and defense. Pressing adds aggression in both phases. Tempo and width increase the number of chances (for both teams). Passing risk trades pass accuracy for penetration.", 13, UI.MUTED))
+	tv.add_child(UI.divider())
+	var subs_row := UI.hbox(12)
+	tv.add_child(subs_row)
+	subs_row.add_child(UI.label("Assistant auto-subs & in-match changes", 15, UI.TEXT, true))
+	subs_row.add_child(UI.spacer())
+	subs_row.add_child(UI.small_button("ON" if _career.auto_subs else "OFF", Callable(self, "_on_toggle_auto_subs")))
+	tv.add_child(UI.wrapped_label("When ON, your assistant plans substitutions for tired players and changes formation and mentality at half time when your team is chasing or protecting a result. When OFF, no changes are made for your team. Every team is limited to five substitutions; half-time changes switch to a more attacking or more conservative shape depending on the score.", 13, UI.MUTED))
 
 
 # ---------------------------------------------------------------- Transfers

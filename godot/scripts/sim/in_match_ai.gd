@@ -1,0 +1,269 @@
+extends RefCounted
+## In-match AI management: pre-match fatigue plans, half-time substitutions,
+## second-half substitutions and tactical / formation changes for AI managers.
+## The user's assistant manager uses the same logic when "Assistant auto-subs"
+## is enabled in the career (given["ai"] = false disables AI management for a
+## side and applies only the explicit instructions).
+##
+## Every decision here is deterministic (no RNG) so a match replays identically
+## from the same world state and seed.
+
+const ClubData = preload("res://scripts/data/club.gd")
+
+const ROLE_GROUP := {
+	"GK": "GK", "DL": "DEF", "DC": "DEF", "DR": "DEF",
+	"DM": "MID", "MC": "MID", "ML": "MID", "MR": "MID",
+	"AMC": "ATT", "AML": "ATT", "AMR": "ATT", "ST": "ATT",
+}
+const MAX_SUBS := 5
+
+
+static func pre_match(world, club, side: String, given: Dictionary) -> Dictionary:
+	## Returns the starting XI, any first-half substitutions and the assistant's
+	## pre-planned second-half fatigue substitutions.
+	var lineup: Array = club.best_xi(world.players).duplicate()
+	var subs1: Array = []
+	for s in given.get("subs", []):
+		if int(s.get("minute", 60)) < 45:
+			subs1.append(s)
+	var ai_managed: bool = bool(given.get("ai", true))
+	var planned: Array = []
+	if ai_managed:
+		var bench: Array = _available_bench(world, club, lineup)
+		var slots: Array = club.slot_list()
+		var candidates: Array = []
+		for i in range(1, mini(lineup.size(), 11)):
+			var p = world.players.get(lineup[i])
+			if p == null:
+				continue
+			if int(p.fitness) < 70:
+				candidates.append([int(p.fitness), i, str(p.id)])
+		candidates.sort_custom(func(a, b):
+			if int(a[0]) != int(b[0]):
+				return int(a[0]) < int(b[0])
+			return int(a[1]) < int(b[1]))
+		for entry in candidates:
+			if planned.size() >= 2:
+				break
+			var idx: int = int(entry[1])
+			var p = world.players.get(str(entry[2]))
+			if p == null:
+				continue
+			var slot: String = str(slots[idx]) if idx < slots.size() else str(p.position)
+			var rep = _best_for_slots(bench, [slot, str(p.position)], [])
+			if rep == null:
+				continue
+			if int(rep.overall) + 8 < int(p.overall):
+				continue
+			var already_in := false
+			for pl in planned:
+				if str(pl["in"]) == str(rep.id):
+					already_in = true
+			if already_in:
+				continue
+			planned.append({"minute": 56 + idx % 9, "out": str(p.id), "in": str(rep.id)})
+	return {"lineup": lineup, "subs": subs1, "planned": planned}
+
+
+static func halftime(world, club, side: String, goals_for: int, goals_against: int, lineup: Array, given: Dictionary, subs_used: int, planned: Array = []) -> Dictionary:
+	## Plans the second half for one side: lineup changes (half-time subs),
+	## formation and tactics, in-half substitutions and second-half stamina.
+	var ai_managed: bool = bool(given.get("ai", true))
+	var lineup2: Array = lineup.duplicate()
+	var ht_subs: Array = []
+	var subs2: Array = []
+	var used_out := {}
+	var used_in := {}
+	var used_count: int = subs_used
+	var formation: String = str(given.get("formation2", club.formation))
+	if not ClubData.FORMATION_SLOTS.has(formation):
+		formation = club.formation
+	var tactics: Dictionary = club.tactics.duplicate()
+	if given.has("tactics2") and typeof(given["tactics2"]) == TYPE_DICTIONARY:
+		for k in given["tactics2"].keys():
+			tactics[k] = clampi(int(given["tactics2"][k]), 1, 5)
+	var diff: int = goals_for - goals_against
+	var slots: Array = ClubData.FORMATION_SLOTS.get(formation, club.slot_list())
+
+	# --- explicit user instructions first
+	for s in given.get("ht_subs", []):
+		if used_count >= MAX_SUBS:
+			break
+		var out_id: String = str(s.get("out", ""))
+		var in_id: String = str(s.get("in", ""))
+		var idx: int = lineup2.find(out_id)
+		if idx < 0 or not world.players.has(in_id) or used_out.has(out_id) or used_in.has(in_id):
+			continue
+		if lineup2.has(in_id):
+			continue
+		var np = world.players[in_id]
+		if int(np.injury_days) > 0:
+			continue
+		if idx == 0 and str(np.position) != "GK":
+			continue
+		lineup2[idx] = in_id
+		used_out[out_id] = true
+		used_in[in_id] = true
+		ht_subs.append({"out": out_id, "in": in_id})
+		used_count += 1
+	for s in given.get("subs", []):
+		var minute: int = int(s.get("minute", 65))
+		if minute < 45:
+			continue
+		if used_count + subs2.size() >= MAX_SUBS:
+			break
+		var o_id: String = str(s.get("out", ""))
+		var i_id: String = str(s.get("in", ""))
+		if o_id == "" or i_id == "" or not lineup2.has(o_id) or lineup2.has(i_id):
+			continue
+		if not world.players.has(i_id) or int(world.players[i_id].injury_days) > 0:
+			continue
+		subs2.append({"minute": minute, "out": o_id, "in": i_id})
+		used_out[o_id] = true
+		used_in[i_id] = true
+
+	# --- AI management
+	if ai_managed:
+		# Tired starters from the pre-match plan come off for fresh legs.
+		for s in planned:
+			if used_count + subs2.size() >= MAX_SUBS:
+				break
+			var out_id2: String = str(s["out"])
+			var in_id2: String = str(s["in"])
+			var idx2: int = lineup2.find(out_id2)
+			if idx2 <= 0 or used_out.has(out_id2) or used_in.has(in_id2) or lineup2.has(in_id2):
+				continue
+			if not world.players.has(in_id2) or int(world.players[in_id2].injury_days) > 0:
+				continue
+			subs2.append({"minute": int(s["minute"]), "out": out_id2, "in": in_id2})
+			used_out[out_id2] = true
+			used_in[in_id2] = true
+		if diff <= -1:
+			# Chasing the game: more attacking mentality and tempo.
+			tactics["mentality"] = clampi(int(tactics.get("mentality", 3)) + (2 if diff <= -2 else 1), 1, 5)
+			tactics["tempo"] = clampi(int(tactics.get("tempo", 3)) + 1, 1, 5)
+			if formation == "4-3-3" or formation == "4-2-3-1":
+				formation = "4-4-2"
+			elif formation == "4-4-2":
+				formation = "3-5-2"
+			slots = ClubData.FORMATION_SLOTS.get(formation, club.slot_list())
+			# Bring on an attacker for the weakest defender/midfielder.
+			var best_att = _best_for_slots(_available_bench(world, club, lineup2), ["ST", "AMC", "AML", "AMR"], used_in.keys())
+			if best_att != null and used_count + subs2.size() < MAX_SUBS:
+				var weak_idx: int = _weakest_index(world, lineup2, slots, ["DEF", "MID"], used_out)
+				if weak_idx > 0:
+					var weak = world.players[lineup2[weak_idx]]
+					if int(best_att.overall) + 5 >= int(weak.overall):
+						if ht_subs.size() == 0 and used_count < MAX_SUBS:
+							var out_id3: String = str(lineup2[weak_idx])
+							lineup2[weak_idx] = best_att.id
+							used_out[out_id3] = true
+							used_in[best_att.id] = true
+							ht_subs.append({"out": out_id3, "in": str(best_att.id)})
+							used_count += 1
+						else:
+							var o_id3: String = str(lineup2[weak_idx])
+							subs2.append({"minute": 62, "out": o_id3, "in": str(best_att.id)})
+							used_out[o_id3] = true
+							used_in[best_att.id] = true
+		elif diff >= 1:
+			# Protecting a lead: slightly more conservative and fresh legs late.
+			tactics["mentality"] = clampi(int(tactics.get("mentality", 3)) - (2 if diff >= 2 else 1), 1, 5)
+			tactics["tempo"] = clampi(int(tactics.get("tempo", 3)) - 1, 1, 5)
+			if used_count + subs2.size() < MAX_SUBS:
+				var best_def = _best_for_slots(_available_bench(world, club, lineup2), ["DC", "DL", "DR", "DM", "MC"], used_in.keys())
+				var weak_att: int = _weakest_index(world, lineup2, slots, ["ATT"], used_out)
+				if best_def != null and weak_att > 0:
+					var weak2 = world.players[lineup2[weak_att]]
+					if int(best_def.overall) + 8 >= int(weak2.overall):
+						var o_id4: String = str(lineup2[weak_att])
+						subs2.append({"minute": 72, "out": o_id4, "in": str(best_def.id)})
+						used_out[o_id4] = true
+						used_in[best_def.id] = true
+		else:
+			# Level: freshen up the weakest outfielder if the bench is at least as good.
+			if used_count + subs2.size() < MAX_SUBS:
+				var best_mid = _best_for_slots(_available_bench(world, club, lineup2), ["MC", "DM", "ML", "MR", "AMC", "ST"], used_in.keys())
+				var weak_mid: int = _weakest_index(world, lineup2, slots, ["DEF", "MID", "ATT"], used_out)
+				if best_mid != null and weak_mid > 0:
+					var weak3 = world.players[lineup2[weak_mid]]
+					if int(best_mid.overall) >= int(weak3.overall):
+						var o_id5: String = str(lineup2[weak_mid])
+						subs2.append({"minute": 64, "out": o_id5, "in": str(best_mid.id)})
+						used_out[o_id5] = true
+						used_in[best_mid.id] = true
+
+	# Freshness for the second half: players who already played 45 minutes
+	# start tired (by role); substitutes start fresh. Goalkeepers are exempt
+	# from the AI outfield substitution logic, so they keep a high rating base.
+	var stamina := {}
+	for pid in lineup2:
+		if lineup.has(pid):
+			var pos := "MID"
+			if world.players.has(pid):
+				pos = str(world.players[pid].position)
+			var factor := 0.80
+			if pos == "GK":
+				factor = 0.90
+			elif ROLE_GROUP.get(pos, "MID") == "DEF":
+				factor = 0.84
+			elif ROLE_GROUP.get(pos, "MID") == "ATT":
+				factor = 0.77
+			stamina[pid] = factor
+		else:
+			stamina[pid] = 1.0
+	# Any in-half substitute still needs an entry so the engine does not fall
+	# back to the first-half condition formula.
+	for s in subs2:
+		if not stamina.has(str(s["in"])):
+			stamina[str(s["in"])] = 1.0
+	return {"lineup": lineup2, "formation": formation, "tactics": tactics, "ht_subs": ht_subs, "subs": subs2, "stamina": stamina}
+
+
+static func _available_bench(world, club, on_pitch: Array) -> Array:
+	var out: Array = []
+	for pid in club.player_ids:
+		if on_pitch.has(pid) or not world.players.has(pid):
+			continue
+		var p = world.players[pid]
+		if int(p.injury_days) > 0:
+			continue
+		out.append(p)
+	out.sort_custom(func(a, b):
+		if int(a.overall) != int(b.overall):
+			return int(a.overall) > int(b.overall)
+		return str(a.id) < str(b.id))
+	return out
+
+
+static func _best_for_slots(bench: Array, slots: Array, exclude: Array):
+	var best = null
+	var best_score := -1.0
+	for p in bench:
+		if exclude.has(p.id):
+			continue
+		for slot in slots:
+			var sc: float = float(p.overall) * float(p.fit_for(slot))
+			if sc > best_score:
+				best_score = sc
+				best = p
+	return best
+
+
+static func _weakest_index(world, lineup: Array, slots: Array, groups: Array, used_out: Dictionary) -> int:
+	var weak := -1
+	var weak_score := 1e9
+	for i in range(1, mini(lineup.size(), 11)):
+		var pid: String = str(lineup[i])
+		if used_out.has(pid) or not world.players.has(pid):
+			continue
+		var p = world.players[pid]
+		var slot: String = str(slots[i]) if i < slots.size() else str(p.position)
+		var grp: String = str(ROLE_GROUP.get(slot, "MID"))
+		if not groups.has(grp):
+			continue
+		var score: float = float(p.overall) * float(p.fit_for(slot))
+		if score < weak_score:
+			weak_score = score
+			weak = i
+	return weak

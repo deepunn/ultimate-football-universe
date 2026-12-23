@@ -87,6 +87,14 @@ func _run() -> void:
 	_check(ms._continue_btn.visible, "continue button visible after match")
 	_check(ms._score_lbl.text == "%d - %d" % [int(app.career.last_match["home_goals"]), int(app.career.last_match["away_goals"])], "scoreboard matches final score")
 	_check(ms._stats_lbl.text.contains("Possession"), "match stats populated")
+	_check(ms._stats_lbl.text.contains("MOTM"), "man of the match shown after the match")
+	_check(ms._ratings_btn.visible, "ratings button visible after the match")
+	ms._on_toggle_ratings()
+	await _frames(2)
+	_check(ms._ratings_panel != null and ms._ratings_panel.visible, "player ratings panel opens")
+	ms._on_toggle_ratings()
+	await _frames(1)
+	_check(not ms._ratings_panel.visible, "player ratings panel closes")
 	_check(ms._view_mode == "2d", "2D broadcast view is the default")
 	ms._on_camera()
 	_check(ms._match.camera_mode() == "full", "camera mode cycles")
@@ -109,6 +117,13 @@ func _run() -> void:
 	cs._on_formation_selected("4-4-2")
 	await _frames(2)
 	_check(app.career.current_club().formation == "4-4-2", "formation change applied to club")
+	var auto_was: bool = app.career.auto_subs
+	cs._on_toggle_auto_subs()
+	await _frames(2)
+	_check(app.career.auto_subs != auto_was, "assistant auto-subs toggle changes the setting")
+	cs._on_toggle_auto_subs()
+	await _frames(2)
+	_check(app.career.auto_subs == auto_was, "assistant auto-subs toggle toggles back")
 	var slider_found := false
 	for node in cs._content.find_children("*", "HSlider", true, false):
 		slider_found = true

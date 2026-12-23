@@ -13,6 +13,7 @@ const Transfers = preload("res://scripts/core/transfers.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
 const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const Training = preload("res://scripts/core/training.gd")
+const InMatchAI = preload("res://scripts/sim/in_match_ai.gd")
 const ClubData = preload("res://scripts/data/club.gd")
 
 var _passed := 0
@@ -41,6 +42,7 @@ func _init() -> void:
 	_test_transfers()
 	_test_ai_manager()
 	_test_positional_match()
+	_test_match_depth()
 	_test_training_and_finances()
 	_test_bye_week()
 	_test_real_world()
@@ -627,8 +629,103 @@ func _test_training_and_finances() -> void:
 	_check(career.finance_history.size() == 1, "weekly finances recorded")
 	_check(club.budget != budget0, "club budget changed after the week")
 	_check(int(career.personal["bank"]) != bank0, "personal bank changed after the week")
+	career.auto_subs = false
 	SaveSystem.delete_slot(4)
 	SaveSystem.save_slot(4, career.to_dict(), {})
 	var loaded = Career.from_dict(SaveSystem.load_slot(4))
 	_check(loaded.training_focus == career.training_focus and loaded.finance_history.size() == career.finance_history.size(), "training/finance state persists in the save")
+	_check(loaded.auto_subs == false, "assistant auto-subs setting persists in the save")
 	SaveSystem.delete_slot(4)
+
+
+func _test_match_depth() -> void:
+	print("[match depth: ratings, MOTM, substitutions, in-match AI]")
+	var w = WorldGenerator.generate(1357, ["TR"])
+	var l = w.leagues["TR_L1"]
+	var home = w.clubs[l.club_ids[0]]
+	var away = w.clubs[l.club_ids[1]]
+	var home_xi: Array = home.best_xi(w.players)
+	var apps_before := {}
+	for pid in home_xi:
+		apps_before[pid] = int(w.players[pid].season_stats.get("apps", 0))
+	var r = PositionalMatch.simulate(w, home, away, Rng.new(2468))
+	var prs: Array = r.get("player_ratings", [])
+	_check(prs.size() >= 22, "player ratings exist for everyone who played (%d)" % prs.size())
+	var all_ok := true
+	var top_rating := -1.0
+	for pr in prs:
+		var rt: float = float(pr["rating"])
+		if rt < 3.0 or rt > 10.0:
+			all_ok = false
+		if rt > top_rating:
+			top_rating = rt
+	_check(all_ok, "every rating is within 3.0..10.0")
+	var motm_id := str(r.get("motm", ""))
+	var motm_rating := -1.0
+	for pr in prs:
+		if str(pr["id"]) == motm_id:
+			motm_rating = float(pr["rating"])
+	_check(motm_id != "" and motm_rating >= top_rating - 0.2, "man of the match is the top rated player or within 0.2 on the winning side")
+	var apps_ok := true
+	for pid in home_xi:
+		if int(w.players[pid].season_stats.get("apps", 0)) - int(apps_before[pid]) != 1:
+			apps_ok = false
+	_check(apps_ok, "each starter is credited with exactly one appearance per match")
+	var sub_events := 0
+	for ev in r["events"]:
+		if str(ev["type"]) == "sub" and str(ev.get("out", "")) != "" and str(ev.get("player", "")) != "":
+			sub_events += 1
+	_check(sub_events >= 1, "AI managers make substitutions during the match (%d)" % sub_events)
+	# Determinism with AI management and ratings.
+	var w2 = WorldGenerator.generate(1357, ["TR"])
+	var r2 = PositionalMatch.simulate(w2, w2.clubs[l.club_ids[0]], w2.clubs[l.club_ids[1]], Rng.new(2468))
+	_check(int(r["home_goals"]) == int(r2["home_goals"]) and int(r["away_goals"]) == int(r2["away_goals"]) and str(r["motm"]) == str(r2["motm"]) and r["player_ratings"].size() == r2["player_ratings"].size(), "ratings and AI management are deterministic")
+	# Explicit plan: half-time substitution, in-match substitution, AI off.
+	var w3 = WorldGenerator.generate(1357, ["TR"])
+	var home3 = w3.clubs[l.club_ids[0]]
+	var away3 = w3.clubs[l.club_ids[1]]
+	var xi3: Array = home3.best_xi(w3.players)
+	var bench3: Array = []
+	for pid in home3.player_ids:
+		if not xi3.has(pid) and int(w3.players[pid].injury_days) == 0:
+			bench3.append(w3.players[pid])
+	bench3.sort_custom(func(a, b): return int(a.overall) > int(b.overall))
+	var b_ht = bench3[0]
+	var b_62 = bench3[1]
+	var out_ht: String = xi3[6]
+	var out_62: String = xi3[8]
+	var r3 = PositionalMatch.simulate(w3, home3, away3, Rng.new(2468), {"home": {"ai": false, "ht_subs": [{"out": out_ht, "in": b_ht.id}], "subs": [{"minute": 62, "out": out_62, "in": b_62.id}]}})
+	var found_ht := false
+	var found_62 := false
+	for ev in r3["events"]:
+		if str(ev["type"]) == "sub" and str(ev["team"]) == "home":
+			if str(ev["out"]) == out_ht and str(ev["player"]) == b_ht.id:
+				found_ht = true
+			if str(ev["out"]) == out_62 and str(ev["player"]) == b_62.id:
+				found_62 = true
+	_check(found_ht, "half-time substitution is applied and reported")
+	_check(found_62, "in-match substitution is applied and reported")
+	var sub_minutes_ok := false
+	var sub_in_ratings := false
+	for pr in r3["player_ratings"]:
+		if str(pr["id"]) == b_ht.id and int(pr["minutes"]) == 45:
+			sub_minutes_ok = true
+		if str(pr["id"]) == b_62.id and int(pr["minutes"]) == 28:
+			sub_in_ratings = true
+	_check(sub_minutes_ok, "half-time substitute is credited with 45 minutes")
+	_check(sub_in_ratings, "62nd-minute substitute is credited with 28 minutes and a rating")
+	_check(int(w3.players[out_ht].season_stats.get("apps", 0)) == 1 and int(w3.players[b_ht.id].season_stats.get("apps", 0)) == 1, "player taken off and half-time substitute each get one appearance")
+	_check(int(w3.players[b_62.id].season_stats.get("apps", 0)) == 1, "62nd-minute substitute is credited with an appearance")
+	# In-match AI tactical response.
+	var tac_lose: Dictionary = InMatchAI.halftime(w, home, "home", 0, 2, home_xi, {}, 0, [])
+	_check(int(tac_lose["tactics"]["mentality"]) > int(home.tactics["mentality"]) and str(tac_lose["formation"]) != str(home.formation), "AI chases a losing half-time score with a more attacking mentality and formation")
+	var tac_win: Dictionary = InMatchAI.halftime(w, home, "home", 2, 0, home_xi, {}, 0, [])
+	_check(int(tac_win["tactics"]["mentality"]) < int(home.tactics["mentality"]), "AI protects a lead at half time with a more conservative mentality")
+	var tac_manual: Dictionary = InMatchAI.halftime(w, home, "home", 0, 2, home_xi, {"ai": false}, 0, [])
+	_check(int(tac_manual["tactics"]["mentality"]) == int(home.tactics["mentality"]) and str(tac_manual["formation"]) == str(home.formation), "assistant makes no changes when auto-subs are off")
+	_check(float(tac_win["stamina"].get(home_xi[5], 1.0)) < 0.9, "second-half starters carry fatigue")
+	# User formation/tactics override at half time.
+	var w4 = WorldGenerator.generate(1357, ["TR"])
+	var home4 = w4.clubs[l.club_ids[0]]
+	var r4 = PositionalMatch.simulate(w4, home4, w4.clubs[l.club_ids[1]], Rng.new(2468), {"home": {"ai": false, "formation2": "3-5-2", "tactics2": {"mentality": 5}}})
+	_check(not r4.is_empty() and r4.has("timeline"), "explicit half-time formation and tactics overrides run cleanly")

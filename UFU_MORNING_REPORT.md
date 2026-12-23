@@ -37,3 +37,10 @@
 2. Implement skeletal player animation on top of the simulation timeline.
 3. Add set pieces, substitutions and AI in-match management.
 4. Continue with transfer negotiation and scouting.
+
+## Update - match depth (v0.6.0 work)
+
+- Ratings and MOTM from real simulated actions, ratings panel after the match.
+- Substitutions (half-time and in-match) with minutes and fatigue; AI managers respond to the score at half time; assistant auto-subs toggle in Tactics.
+- Bug fix: appearances/fitness drain were applied twice per match.
+- Tests now 145 core + 66 UI. APK for current main is built by CI; no release tagged for 0.6.0 yet.

@@ -215,3 +215,24 @@ The 3D stadium view is expensive on mobile GPUs and harder to read on a phone in
 
 - The career now has real weekly consequences beyond match results.
 - All new state round-trips through the save system (tested).
+
+## ADR-014: Match depth - ratings, substitutions and in-match AI
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The positional match had per-tick simulation and presentation, but no player-level output beyond appearances/goals, no substitutions, and no tactical response during the match. Appearances were also being applied in both half instances.
+
+### Decision
+
+- Each half instance records per-player actions (passes, shots, tackles, saves, conceded) and minutes, finalized when a player is substituted or the half ends. `merge_halves` combines them across halves and applies events (goals, assists, cards) to compute 3.0-10.0 ratings and a MOTM; `apply_match_stats` applies appearances/goals/fitness/morale once per match.
+- `simulate(world, home, away, rng, plans_in)` runs a pre-match AI plan, half 1, a half-time AI plan (score-dependent formation/mentality and substitutions) and half 2 with swapped roles, carrying second-half fatigue and freshness for substitutes.
+- `InMatchAI` is deterministic and also drives the user's assistant manager when `career.auto_subs` is on; explicit user instructions (`ht_subs`, `subs`, `formation2`, `tactics2`, `ai:false`) are supported by the simulation API.
+- Substitutions are events (`type: "sub"`, `out`, `player`), so the 2D view updates shirt numbers and the ticker, and the ratings panel lists them.
+
+### Consequences
+
+- Match results carry `player_ratings`, `motm`, `player_stats` and `end_lineups`, persisted in `last_match` (timeline stripped).
+- The user's in-match control is currently pre-set/assistant-driven; interactive in-match substitutions during the 2D presentation remain future work.

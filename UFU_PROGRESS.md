@@ -2,7 +2,15 @@
 
 ## Current phase
 
-Phase 5 - 2D broadcast presentation, smartphone, training, finances and settings on top of the positional match engine (v0.5.0).
+Phase 6 - match depth on top of the 2D broadcast presentation, smartphone, training and finances (v0.6.0, unreleased on main).
+
+## Completed in the latest iteration (v0.6.0 work)
+
+- Player match ratings from simulated actions, man of the match and a post-match ratings panel.
+- Substitutions at half time and during the half, with fatigue carry-over for second-half starters and credited minutes.
+- In-match AI management: losing/drawing/winning half-time responses (formation and mentality changes plus substitutions), assistant auto-subs toggle in Tactics.
+- Fixed a bug where appearances and fitness drain were applied once per half (twice per match).
+- 145 core checks + 66 UI checks pass; new ratings panel screenshot visually verified.
 
 ## Completed this session
 
@@ -22,15 +30,15 @@ Phase 5 - 2D broadcast presentation, smartphone, training, finances and settings
 ## Remaining backlog (priority order)
 
 1. Skeletal animation and richer player sprites in the 2D/3D match.
-2. Set-piece routines, substitutions and AI manager in-match changes.
+2. Set-piece routines and interactive in-match management (user subs during the match).
 3. Transfer windows and negotiation for the user, scouting, youth academy screens.
 4. Media/press conferences, player conversations, boardroom meetings.
 5. Database editor, mod manager, audio, accessibility.
 
 ## Latest tests
 
-- `run_tests.gd`: 127 passed, 0 failed.
-- `test_ui.gd`: 60 passed, 0 failed.
+- `run_tests.gd`: 145 passed, 0 failed.
+- `test_ui.gd`: 66 passed, 0 failed.
 
 ## Known bugs
 

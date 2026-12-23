@@ -89,8 +89,10 @@ func setup(world, result: Dictionary) -> void:
 		_tl_frames = _tl_players.size() / 44
 		_tl_ball_frames = _tl_ball.size() / 3
 	var lineups: Dictionary = result.get("lineups", {})
-	_home_lineup = lineups.get("home", [])
-	_away_lineup = lineups.get("away", [])
+	var hlu: Array = lineups.get("home", [])
+	var alu: Array = lineups.get("away", [])
+	_home_lineup = hlu.duplicate()
+	_away_lineup = alu.duplicate()
 	var home = world.clubs.get(result.get("home_id", ""))
 	var away = world.clubs.get(result.get("away_id", ""))
 	if home != null:
@@ -206,6 +208,14 @@ func _apply_event(ev: Dictionary) -> void:
 			last_event_text = "%d'  RED CARD  %s" % [last_event_minute, pname]
 		"offside":
 			last_event_text = "%d'  Offside" % last_event_minute
+		"sub":
+			last_event_text = "%d'  %s" % [last_event_minute, str(ev.get("text", "Substitution"))]
+			var out_id := str(ev.get("out", ""))
+			var in_id := str(ev.get("player", ""))
+			var line: Array = _home_lineup if team == "home" else _away_lineup
+			var li := line.find(out_id)
+			if li >= 0 and in_id != "":
+				line[li] = in_id
 		"half":
 			last_event_text = "Half time"
 		_:

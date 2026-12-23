@@ -23,3 +23,11 @@
 - Bugs found and fixed: unsupported emoji glyphs in the phone icons; player attr key for natural fitness.
 - Tests: 127 core + 60 UI.
 - Checkpoint: pending v0.5.0.
+
+## Iteration 4 - match depth (v0.6.0 work)
+
+- Files: `scripts/sim/positional_match.gd`, `scripts/sim/in_match_ai.gd` (new), `scripts/core/career.gd`, `scripts/ui/match_screen.gd`, `scripts/ui/match_2d.gd`, `scripts/ui/career_screen.gd`, tests.
+- Added per-player action tracking merged across both halves, match ratings (3.0-10.0), MOTM (winner-preferred within 0.2), a ratings panel with chips and substitutions on the match screen, half-time and in-match substitutions with minutes tracking, second-half fatigue, and AI half-time tactics/formation responses plus assistant auto-subs toggle.
+- Bugs found and fixed: appearances and fitness drain were applied in both half simulations (double counted) - moved to a single post-merge step; ratings panel opened hidden because a new Control defaults to visible; first-half substitutions were not reflected in the half-time lineup (added end-of-half lineups); MOTM could come from a losing side by a wide margin (now prefers the winner within 0.2).
+- Tests: core 127 -> 145, UI 60 -> 66; visual QA of the ratings panel and full-time screen.
+- Checkpoint: commit on main, version bumped to 0.6.0 (unreleased).

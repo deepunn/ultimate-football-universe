@@ -10,6 +10,7 @@ extends RefCounted
 
 const Rng = preload("res://scripts/core/rng.gd")
 const PlayerData = preload("res://scripts/data/player.gd")
+const ClubData = preload("res://scripts/data/club.gd")
 
 const DT := 1.0                # match seconds per tick
 const TICKS := 5400            # 90 minutes
@@ -75,55 +76,120 @@ var _away_tac := {}
 var _tick_now := 0
 var _protection_side := -1
 var _protection_until := -1
+var _half_start := 0
+var _player_stats := {}
+var _sub_log: Array = []
 
 
-static func simulate(world, home, away, rng) -> Dictionary:
+static func simulate(world, home, away, rng, plans_in: Dictionary = {}) -> Dictionary:
 	## Two independently simulated halves with the teams' roles swapped at the
 	## break (like changing ends). This keeps every emergent effect symmetric:
 	## neither club can benefit from a persistent numerical bias of one side.
+	## plans_in optionally carries per-side instructions ("home"/"away"):
+	##   {"ai": bool, "ht_subs": [{out, in}], "subs": [{minute, out, in}],
+	##    "formation2": "...", "tactics2": {...}}
+	## "ai" defaults to true, which lets the in-match AI manage substitutions
+	## and tactical changes for that side.
 	var S = load("res://scripts/sim/positional_match.gd")
+	var InMatchAI = load("res://scripts/sim/in_match_ai.gd")
+	var sides := {"home": home, "away": away}
+	var pre := {}
+	for key in ["home", "away"]:
+		pre[key] = InMatchAI.pre_match(world, sides[key], key, plans_in.get(key, {}))
+	# --- first half: arguments are (home, away)
+	var hp1 := {}
+	for key in ["home", "away"]:
+		var subs1: Array = pre[key]["subs"].duplicate(true)
+		for s in plans_in.get(key, {}).get("subs", []):
+			if int(s.get("minute", 60)) < 45:
+				subs1.append(s)
+		hp1[key] = {"lineup": pre[key]["lineup"], "subs": subs1}
 	var first = S.new()
-	var r1: Dictionary = first.run_half(world, home, away, rng, 0)
+	var r1: Dictionary = first.run_half(world, home, away, rng, 0, hp1)
+	var score_h := int(r1["home_goals"])
+	var score_a := int(r1["away_goals"])
+	# --- second half: arguments are (away, home), so match sides are swapped
+	var hp2 := {}
+	var ht_plans := {}
+	for key in ["home", "away"]:
+		var half_key := "away" if key == "home" else "home"
+		var gf: int = score_h if key == "home" else score_a
+		var ga: int = score_a if key == "home" else score_h
+		var used := 0
+		for sub in r1["subs"]:
+			if str(sub.get("team", "")) == key:
+				used += 1
+		var ht_lineup: Array = r1.get("end_lineups", r1["lineups"]).get(key, r1["lineups"][key])
+		var ht: Dictionary = InMatchAI.halftime(world, sides[key], key, gf, ga, ht_lineup, plans_in.get(key, {}), used, pre[key]["planned"])
+		hp2[half_key] = {
+			"lineup": ht["lineup"], "formation": ht["formation"],
+			"tactics": ht["tactics"], "stamina": ht["stamina"], "subs": ht["subs"],
+		}
+		ht_plans[key] = {"ht_subs": ht["ht_subs"]}
 	var second = S.new()
-	var r2: Dictionary = second.run_half(world, away, home, rng, 45)
-	return S.merge_halves(r1, r2, home, away)
+	var r2: Dictionary = second.run_half(world, away, home, rng, 45, hp2)
+	var res: Dictionary = S.merge_halves(r1, r2, home, away, ht_plans, world)
+	S.apply_match_stats(world, res, rng)
+	return res
 
 
-func run_half(world, home, away, rng, minute_offset: int) -> Dictionary:
+func run_half(world, home, away, rng, minute_offset: int, half_plan: Dictionary = {}) -> Dictionary:
 	_world = world
 	_rng = rng
 	_home_club = home
 	_away_club = away
 	_home_tac = home.tactics
 	_away_tac = away.tactics
-	_setup(home, away)
+	_half_start = minute_offset
+	_setup(home, away, half_plan)
+	var pending: Array = []
+	for key in ["home", "away"]:
+		for s in half_plan.get(key, {}).get("subs", []):
+			pending.append({"minute": int(s.get("minute", 60)), "side": 0 if key == "home" else 1, "out": str(s.get("out", "")), "in": str(s.get("in", ""))})
+	pending.sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
+	var sub_i := 0
 	for tick in range(HALF_TICKS):
 		_minute = minute_offset + int(float(tick) * DT / 60.0)
+		while sub_i < pending.size() and int(pending[sub_i]["minute"]) <= _minute:
+			_execute_sub(pending[sub_i])
+			sub_i += 1
 		_tick(tick)
 		_ball_frames.append(float(_ball["pos"].x))
 		_ball_frames.append(float(_ball["pos"].y))
 		_ball_frames.append(float(_ball["pos"].z))
 		if tick % RECORD_EVERY == 0:
 			_record()
+	_finalize_all(minute_offset + 45)
 	return _build_half_result(home, away)
 
 
-static func merge_halves(r1: Dictionary, r2: Dictionary, home, away) -> Dictionary:
+static func merge_halves(r1: Dictionary, r2: Dictionary, home, away, ht_plans: Dictionary = {}, world = null) -> Dictionary:
 	## r1 is home vs away, r2 is away vs home (second half). Scores, events,
-	## stats and the position timeline are stitched back together.
+	## stats, player ratings and the position timeline are stitched back together.
 	var hg: int = int(r1["home_goals"]) + int(r2["away_goals"])
 	var ag: int = int(r1["away_goals"]) + int(r2["home_goals"])
 	var events: Array = []
 	for ev in r1["events"]:
-		events.append(ev)
+		events.append(ev.duplicate(true))
 	for ev in r2["events"]:
 		var e: Dictionary = ev.duplicate(true)
 		e["team"] = "away" if str(e["team"]) == "home" else "home"
 		events.append(e)
-	events.sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
 	# Insert the half-time marker after the first-half events.
 	var halftime := {"minute": 45, "type": "half", "team": "home", "player": "", "assist": "", "x": 0.0, "z": 52.5, "text": "Half time  %d-%d" % [int(r1["home_goals"]), int(r1["away_goals"])]}
 	events.append(halftime)
+	# Half-time substitutions decided at the break.
+	for key in ["home", "away"]:
+		for sub in ht_plans.get(key, {}).get("ht_subs", []):
+			var out_id: String = str(sub.get("out", ""))
+			var in_id: String = str(sub.get("in", ""))
+			if out_id == "" or in_id == "":
+				continue
+			var on = world.players.get(out_id) if world != null else null
+			var inn = world.players.get(in_id) if world != null else null
+			var out_name: String = on.short_name() if on != null else out_id
+			var in_name: String = inn.short_name() if inn != null else in_id
+			events.append({"minute": 46, "type": "sub", "team": key, "player": in_id, "out": out_id, "assist": "", "x": 0.0, "z": 52.5, "text": "Sub: %s for %s" % [in_name, out_name]})
 	events.sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
 	var stats := {"home": _sum_stats(r1["stats"]["home"], r2["stats"]["away"]), "away": _sum_stats(r1["stats"]["away"], r2["stats"]["home"])}
 	stats["home"]["possession"] = int(round((float(r1["stats"]["home"]["possession"]) + float(r2["stats"]["away"]["possession"])) * 0.5))
@@ -151,13 +217,95 @@ static func merge_halves(r1: Dictionary, r2: Dictionary, home, away) -> Dictiona
 	var ball_all := PackedFloat32Array()
 	ball_all.append_array(r1["timeline"]["ball"])
 	ball_all.append_array(r2["timeline"]["ball"])
+	# Combine per-player actions and minutes across both halves.
+	var combined := {}
+	for which in [0, 1]:
+		var hr: Dictionary = r1 if which == 0 else r2
+		for pid in hr.get("player_stats", {}).keys():
+			var st: Dictionary = hr["player_stats"][pid]
+			var team: String = str(st.get("team", "home"))
+			if which == 1:
+				team = "away" if team == "home" else "home"
+			if not combined.has(pid):
+				combined[pid] = {"team": team, "minutes": 0, "assists": 0, "yellow": 0, "red": 0,
+					"acts": {"pass_try": 0, "pass_ok": 0, "shots": 0, "goals": 0, "tackles": 0, "saves": 0, "conceded": 0}}
+			var dst2: Dictionary = combined[pid]
+			dst2["minutes"] = int(dst2["minutes"]) + int(st.get("minutes", 0))
+			var acts: Dictionary = st.get("acts", {})
+			for ak in acts.keys():
+				if typeof(acts[ak]) == TYPE_INT or typeof(acts[ak]) == TYPE_FLOAT:
+					dst2["acts"][ak] = int(dst2["acts"].get(ak, 0)) + int(acts[ak])
+	if world != null:
+		for pid in combined.keys():
+			if world.players.has(pid):
+				var wp = world.players[pid]
+				combined[pid]["position"] = str(wp.position)
+				combined[pid]["overall"] = int(wp.overall)
+	# Assists and cards come from the event list.
+	for ev in events:
+		var t: String = str(ev.get("type", ""))
+		var pid2: String = str(ev.get("player", ""))
+		if t == "goal":
+			var aid: String = str(ev.get("assist", ""))
+			if aid != "" and combined.has(aid):
+				combined[aid]["assists"] = int(combined[aid].get("assists", 0)) + 1
+		elif t == "yellow" and combined.has(pid2):
+			combined[pid2]["yellow"] = int(combined[pid2].get("yellow", 0)) + 1
+		elif t == "red" and combined.has(pid2):
+			combined[pid2]["red"] = int(combined[pid2].get("red", 0)) + 1
+	# Match ratings and man of the match.
+	var player_ratings: Array = []
+	var tot := [0.0, 0.0]
+	var cnt := [0, 0]
+	for pid in combined.keys():
+		var st2: Dictionary = combined[pid]
+		var team2: String = str(st2["team"])
+		var tg: int = hg if team2 == "home" else ag
+		var og: int = ag if team2 == "home" else hg
+		var rating: float = rating_for(st2["acts"], int(st2["minutes"]), tg, og, str(st2.get("position", "")) == "GK", int(st2.get("yellow", 0)), int(st2.get("red", 0)), int(st2.get("assists", 0)))
+		st2["rating"] = rating
+		var p = world.players.get(pid) if world != null else null
+		player_ratings.append({
+			"id": pid, "name": p.full_name() if p != null else pid, "short_name": p.short_name() if p != null else pid,
+			"number": int(p.squad_number) if p != null else 0,
+			"position": str(st2.get("position", "")),
+			"team": team2, "rating": rating, "minutes": int(st2["minutes"]),
+			"goals": int(st2["acts"].get("goals", 0)), "assists": int(st2.get("assists", 0)),
+			"shots": int(st2["acts"].get("shots", 0)), "tackles": int(st2["acts"].get("tackles", 0)),
+			"saves": int(st2["acts"].get("saves", 0)), "passes": int(st2["acts"].get("pass_ok", 0)),
+			"yellow": int(st2.get("yellow", 0)), "red": int(st2.get("red", 0)),
+		})
+		var ti := 0 if team2 == "home" else 1
+		tot[ti] += rating
+		cnt[ti] += 1
+	player_ratings.sort_custom(func(a, b):
+		if float(a["rating"]) != float(b["rating"]):
+			return float(a["rating"]) > float(b["rating"])
+		var sa: int = int(a["goals"]) * 1000 + int(a["assists"]) * 100 + int(a["minutes"])
+		var sb: int = int(b["goals"]) * 1000 + int(b["assists"]) * 100 + int(b["minutes"])
+		if sa != sb:
+			return sa > sb
+		return str(a["id"]) < str(b["id"]))
+	var motm := ""
+	if player_ratings.size() > 0:
+		motm = str(player_ratings[0]["id"])
+		# Man of the match normally comes from the winning side: if the top
+		# rated player lost, prefer the best player on the winning team when
+		# they are within 0.2 of the top rating.
+		var winner := "home" if hg > ag else ("away" if ag > hg else "")
+		if winner != "" and str(player_ratings[0]["team"]) != winner:
+			for pr in player_ratings:
+				if str(pr["team"]) == winner and float(pr["rating"]) >= float(player_ratings[0]["rating"]) - 0.2:
+					motm = str(pr["id"])
+					break
 	return {
 		"home_id": home.id, "away_id": away.id,
 		"home_name": home.name, "away_name": away.name,
 		"home_goals": hg, "away_goals": ag,
 		"events": events, "stats": stats,
 		"lineups": {"home": r1["lineups"]["home"], "away": r1["lineups"]["away"]},
-		"ratings": r1["ratings"],
+		"ratings": {"home": snappedf(tot[0] / maxf(1.0, float(cnt[0])), 0.1), "away": snappedf(tot[1] / maxf(1.0, float(cnt[1])), 0.1)},
+		"player_ratings": player_ratings, "motm": motm, "player_stats": combined,
 		"engine": "positional",
 		"timeline": {"dt": DT, "record_every": RECORD_EVERY, "ticks": TICKS, "players": players_all, "ball": ball_all},
 	}
@@ -181,20 +329,36 @@ static func _sum_stats(a: Dictionary, b: Dictionary) -> Dictionary:
 
 # ------------------------------------------------------------------ setup
 
-func _setup(home, away) -> void:
-	_home_xi = home.best_xi(_world.players)
-	_away_xi = away.best_xi(_world.players)
-	var home_slots: Array = home.slot_list()
-	var away_slots: Array = away.slot_list()
+func _setup(home, away, half_plan: Dictionary = {}) -> void:
+	_home_xi = []
+	_away_xi = []
 	for side in [0, 1]:
-		var xi: Array = _home_xi if side == 0 else _away_xi
-		var slots: Array = home_slots if side == 0 else away_slots
+		var key := "home" if side == 0 else "away"
 		var club = home if side == 0 else away
+		var plan: Dictionary = half_plan.get(key, {})
+		var formation: String = str(plan.get("formation", ""))
+		var slots: Array = club.slot_list() if formation == "" else ClubData.FORMATION_SLOTS.get(formation, club.slot_list())
+		var xi: Array = plan.get("lineup", [])
+		if xi.size() < 11:
+			xi = club.best_xi(_world.players)
+		xi = xi.duplicate()
+		if side == 0:
+			_home_xi = xi
+		else:
+			_away_xi = xi
+		var tac_override: Dictionary = plan.get("tactics", {})
+		if not tac_override.is_empty():
+			if side == 0:
+				_home_tac = tac_override
+			else:
+				_away_tac = tac_override
+		var stamina_map: Dictionary = plan.get("stamina", {})
 		var used := {}
 		for i in range(xi.size()):
+			if not _world.players.has(xi[i]):
+				continue
 			var p = _world.players[xi[i]]
 			var slot: String = str(slots[i]) if i < slots.size() else p.position
-			var key := slot
 			var count: int = int(used.get(slot, 0)) + 1
 			used[slot] = count
 			var base: Vector2 = _base_for(slot, count)
@@ -205,18 +369,85 @@ func _setup(home, away) -> void:
 				role = "GK"
 			var cond: float = (float(p.fitness) / 100.0) * 0.5 + (float(p.morale) / 100.0) * 0.3 + (float(p.form) / 100.0) * 0.2
 			var pace: float = p.attr("pace")
+			var fresh: float = clampf(0.75 + cond * 0.25, 0.7, 1.0)
+			var stamina: float = clampf(float(stamina_map[p.id]), 0.5, 1.0) if stamina_map.has(p.id) else fresh
 			_players.append({
 				"id": p.id, "side": side, "p": p, "slot": slot, "role": role,
 				"base": base, "pos": base, "face": Vector2(0, 1.0 if side == 0 else -1.0),
-				"stamina": clampf(0.75 + cond * 0.25, 0.7, 1.0),
+				"stamina": stamina,
 				"max_speed": 5.4 + pace * 0.025,
 				"yellow": 0, "sent_off": false, "dist": 0.0,
+				"acts": _empty_acts(),
+				"on_minute": _half_start, "subbed_off": false, "from_bench": false,
 				"club": club,
 			})
 	_stats = {
 		"home": _empty_stats(), "away": _empty_stats(),
 	}
+	_player_stats = {}
+	_sub_log = []
 	_reset_kickoff(0)
+
+
+func _empty_acts() -> Dictionary:
+	return {"pass_try": 0, "pass_ok": 0, "shots": 0, "goals": 0, "tackles": 0, "saves": 0, "conceded": 0}
+
+
+func _finalize_player(pl: Dictionary, end_minute: int) -> void:
+	var pid: String = str(pl["id"])
+	var minutes: int = maxi(0, end_minute - int(pl.get("on_minute", 0)))
+	var team_key: String = "home" if int(pl["side"]) == 0 else "away"
+	if _player_stats.has(pid) and minutes <= int(_player_stats[pid]["minutes"]):
+		return
+	_player_stats[pid] = {"acts": pl["acts"].duplicate(), "minutes": minutes, "team": team_key}
+
+
+func _finalize_all(end_minute: int) -> void:
+	for i in range(22):
+		_finalize_player(_players[i], end_minute)
+
+
+func _execute_sub(s: Dictionary) -> void:
+	var side: int = int(s.get("side", 0))
+	var out_id: String = str(s.get("out", ""))
+	var in_id: String = str(s.get("in", ""))
+	var idx := -1
+	for i in range(22):
+		var pl0 = _players[i]
+		if int(pl0["side"]) == side and str(pl0["id"]) == out_id and not bool(pl0.get("subbed_off", false)):
+			idx = i
+			break
+	if idx < 0 or out_id == in_id or not _world.players.has(in_id):
+		return
+	var newcomer = _world.players[in_id]
+	if int(newcomer.injury_days) > 0:
+		return
+	for i in range(22):
+		if int(_players[i]["side"]) == side and str(_players[i]["id"]) == in_id:
+			return
+	var pl = _players[idx]
+	if bool(pl.get("sent_off", false)):
+		return
+	var out_p = _world.players.get(out_id)
+	var incoming_slot: String = str(pl["slot"])
+	# A goalkeeper may only be replaced by a goalkeeper.
+	if incoming_slot == "GK" and str(newcomer.position) != "GK":
+		return
+	_finalize_player(pl, _minute)
+	pl["id"] = in_id
+	pl["p"] = newcomer
+	pl["stamina"] = 1.0
+	pl["max_speed"] = 5.4 + float(newcomer.attr("pace")) * 0.025
+	pl["acts"] = _empty_acts()
+	pl["on_minute"] = _minute
+	pl["subbed_off"] = false
+	pl["from_bench"] = true
+	var old_name: String = out_p.short_name() if out_p != null else out_id
+	_add_event("sub", side, idx, "Sub: %s for %s" % [newcomer.short_name(), old_name])
+	var ev: Dictionary = _events[_events.size() - 1]
+	ev["out"] = out_id
+	ev["player"] = in_id
+	_sub_log.append({"minute": _minute, "team": "home" if side == 0 else "away", "in": in_id, "out": out_id})
 
 
 func _empty_stats() -> Dictionary:
@@ -454,6 +685,8 @@ func _try_pickup() -> bool:
 	if best == _last_pass_receiver and _tick_now - _last_pass_tick <= 8:
 		var key := "home" if int(_players[_last_kicker]["side"]) == 0 else "away"
 		_stats[key]["completed"] += 1
+		if _passer >= 0 and _passer < 22:
+			_players[_passer]["acts"]["pass_ok"] += 1
 	_owner = best
 	_last_kicker = best
 	if _shot_active:
@@ -625,6 +858,7 @@ func _pass(passer, opt: Dictionary) -> void:
 	_stats["home" if passer["side"] == 0 else "away"]["passes"] += 1
 	# Passing accuracy is tracked when the intended receiver gets it.
 	passer["last_pass_target"] = int(opt["idx"])
+	passer["acts"]["pass_try"] += 1
 
 
 func _try_tackles(tick: int) -> void:
@@ -649,6 +883,7 @@ func _try_tackles(tick: int) -> void:
 		var atk_skill: float = float(carrier["p"].attr("dribbling")) * 0.45 + float(carrier["p"].attr("ball_control")) * 0.35 + float(carrier["p"].attr("agility")) * 0.2
 		if _rng.chance(clampf(def_skill / (def_skill + atk_skill), 0.30, 0.78)):
 			# Defender wins the ball.
+			op["acts"]["tackles"] += 1
 			_owner = j
 			_last_kicker = j
 			_shot_active = false
@@ -704,11 +939,13 @@ func _penalty(victim, defending_side: int) -> void:
 			_home_goals += 1
 		else:
 			_away_goals += 1
+		taker["acts"]["goals"] += 1
 		_add_event("goal", atk_side, taker_idx, "%d-%d" % [_home_goals, _away_goals], spot.x, spot.y, taker["id"])
 		_pause = 2
 		_reset_kickoff(defending_side)
 	else:
 		if gk_idx >= 0:
+			_players[gk_idx]["acts"]["saves"] += 1
 			_add_event("save", defending_side, gk_idx, "%d'  Penalty saved!  %s" % [_minute, _players[gk_idx]["p"].short_name()], spot.x, spot.y)
 		_pause = 2
 		_owner = gk_idx if gk_idx >= 0 else _nearest_player(spot, defending_side)
@@ -760,6 +997,7 @@ func _shoot(pl) -> void:
 	_shot_active = true
 	_shot_saved = false
 	_shot_xg = _estimate_xg(pos, sign)
+	pl["acts"]["shots"] += 1
 	var st: Dictionary = _stats["home" if side == 0 else "away"]
 	st["shots"] += 1
 	st["xg"] += _shot_xg
@@ -835,6 +1073,7 @@ func _resolve_goal_line() -> void:
 			_shot_saved = true
 			if _rng.chance(save_p):
 				_stats["home" if 1 - attack_side == 0 else "away"]["saves"] += 1
+				gk["acts"]["saves"] += 1
 				_add_event("save", 1 - attack_side, gk_idx, "%d'  Save!  %s" % [_minute, gk["p"].short_name()], bp.x, bp.z)
 				_ball["vel"] = Vector3(_rng.range_f(-6, 6), 2.0, -bp.z * 0.12)
 				_ball["pos"].z = clampf(bp.z, -HALF_L + 0.3, HALF_L - 0.3)
@@ -845,6 +1084,11 @@ func _resolve_goal_line() -> void:
 	else:
 		_away_goals += 1
 	var scorer_idx: int = _shot_by if _shot_by >= 0 else _last_kicker
+	if scorer_idx >= 0:
+		_players[scorer_idx]["acts"]["goals"] += 1
+	var def_gk := _gk_index(1 - attack_side)
+	if def_gk >= 0:
+		_players[def_gk]["acts"]["conceded"] += 1
 	var scorer = _players[scorer_idx] if scorer_idx >= 0 else null
 	var assist := ""
 	if _passer >= 0 and _tick_now - _last_pass_tick <= 6 and _passer != scorer_idx:
@@ -987,8 +1231,6 @@ func _build_half_result(home, away) -> Dictionary:
 	for side_key in ["home", "away"]:
 		var s: Dictionary = _stats[side_key]
 		s["pass_accuracy"] = clampi(int(round(100.0 * float(s.get("completed", 0)) / maxf(1.0, float(s["passes"])))), 0, 100)
-	# Apply to player state (apps, goals, assists, fitness).
-	_apply_player_stats()
 	_events.sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
 	return {
 		"home_id": home.id, "away_id": away.id,
@@ -997,12 +1239,22 @@ func _build_half_result(home, away) -> Dictionary:
 		"events": _events, "stats": _stats,
 		"lineups": {"home": _home_xi, "away": _away_xi},
 		"ratings": {"home": _team_rating(0), "away": _team_rating(1)},
+		"player_stats": _player_stats.duplicate(true), "subs": _sub_log.duplicate(true),
+		"end_lineups": {"home": _side_ids(0), "away": _side_ids(1)},
 		"engine": "positional",
 		"timeline": {
 			"dt": DT, "record_every": RECORD_EVERY, "ticks": HALF_TICKS,
 			"players": _frames, "ball": _ball_frames,
 		},
 	}
+
+
+func _side_ids(side: int) -> Array:
+	var out: Array = []
+	for i in range(22):
+		if int(_players[i]["side"]) == side:
+			out.append(str(_players[i]["id"]))
+	return out
 
 
 func _team_rating(side: int) -> float:
@@ -1015,25 +1267,67 @@ func _team_rating(side: int) -> float:
 	return total / maxf(1.0, float(n))
 
 
-func _apply_player_stats() -> void:
-	var played := {}
-	for i in range(22):
-		var pl = _players[i]
-		var p = pl["p"]
-		played[p.id] = pl
+static func rating_for(acts: Dictionary, minutes: int, team_goals: int, opp_goals: int, is_gk: bool, yellow: int = 0, red: int = 0, assists: int = 0) -> float:
+	## Player match rating (3.0 - 10.0) from the actions recorded in the simulation.
+	var r := 6.0
+	var goals: int = int(acts.get("goals", 0))
+	var shots: int = int(acts.get("shots", 0))
+	var tackles: int = int(acts.get("tackles", 0))
+	var saves: int = int(acts.get("saves", 0))
+	var conceded: int = int(acts.get("conceded", 0))
+	var pass_try: int = int(acts.get("pass_try", 0))
+	var pass_ok: int = int(acts.get("pass_ok", 0))
+	r += float(goals) * 1.0 + float(assists) * 0.6 + minf(float(saves) * 0.3, 1.2) + minf(float(tackles) * 0.12, 0.8)
+	if pass_try >= 8:
+		r += clampf((float(pass_ok) / float(pass_try) - 0.7) * 1.6, -0.4, 0.6)
+	elif pass_ok > 0:
+		r += minf(float(pass_ok) * 0.04, 0.2)
+	if is_gk:
+		r -= float(conceded) * 0.25
+	else:
+		r += minf(float(shots) * 0.05, 0.2)
+	if team_goals > opp_goals:
+		r += 0.3
+	elif team_goals == opp_goals:
+		r += 0.1
+	else:
+		r -= 0.1
+	r -= float(yellow) * 0.15 + float(red) * 0.6
+	if minutes < 15:
+		r = 6.0 + (r - 6.0) * (0.4 + float(minutes) / 25.0)
+	return clampf(snappedf(r, 0.1), 3.0, 10.0)
+
+
+static func apply_match_stats(world, res: Dictionary, rng) -> void:
+	## Applies appearances, goals, assists, fitness drain and morale to the
+	## world once per match (substitutes included for the minutes they played).
+	var combined: Dictionary = res.get("player_stats", {})
+	for pid in combined.keys():
+		if not world.players.has(pid):
+			continue
+		var p = world.players[pid]
+		var minutes: int = int(combined[pid].get("minutes", 0))
+		if minutes <= 0:
+			continue
 		p.season_stats["apps"] = int(p.season_stats.get("apps", 0)) + 1
 		p.career_stats["apps"] = int(p.career_stats.get("apps", 0)) + 1
-		p.fitness = maxi(30, int(p.fitness) - _rng.range_i(8, 16))
-	for ev in _events:
-		if ev["type"] == "goal":
-			var pid: String = str(ev.get("player", ""))
-			if played.has(pid):
-				var sc = played[pid]["p"]
-				sc.season_stats["goals"] = int(sc.season_stats.get("goals", 0)) + 1
-				sc.career_stats["goals"] = int(sc.career_stats.get("goals", 0)) + 1
-				sc.morale = mini(100, int(sc.morale) + 2)
-			var aid: String = str(ev.get("assist", ""))
-			if aid != "" and played.has(aid):
-				var a = played[aid]["p"]
-				a.season_stats["assists"] = int(a.season_stats.get("assists", 0)) + 1
-				a.career_stats["assists"] = int(a.career_stats.get("assists", 0)) + 1
+		var drain: int = int(round(float(rng.range_i(8, 16)) * float(minutes) / 90.0))
+		p.fitness = maxi(30, int(p.fitness) - drain)
+	for ev in res.get("events", []):
+		if str(ev.get("type", "")) != "goal":
+			continue
+		var pid2: String = str(ev.get("player", ""))
+		if world.players.has(pid2):
+			var sc = world.players[pid2]
+			sc.season_stats["goals"] = int(sc.season_stats.get("goals", 0)) + 1
+			sc.career_stats["goals"] = int(sc.career_stats.get("goals", 0)) + 1
+			sc.morale = mini(100, int(sc.morale) + 2)
+		var aid: String = str(ev.get("assist", ""))
+		if aid != "" and world.players.has(aid):
+			var a = world.players[aid]
+			a.season_stats["assists"] = int(a.season_stats.get("assists", 0)) + 1
+			a.career_stats["assists"] = int(a.career_stats.get("assists", 0)) + 1
+	var motm_id: String = str(res.get("motm", ""))
+	if motm_id != "" and world.players.has(motm_id):
+		var mp = world.players[motm_id]
+		mp.morale = mini(100, int(mp.morale) + 3)

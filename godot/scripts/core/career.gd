@@ -34,6 +34,7 @@ var finance_history: Array = []
 var personal_history: Array = []
 var followers := 0
 var social_posts: Array = []
+var auto_subs := true
 
 
 static func create(p_manager_name: String, p_club_id: String, seed_value: int):
@@ -156,7 +157,10 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 	# simulation can pass detailed=false to use the fast statistical engine.
 	var user_res: Dictionary
 	if detailed:
-		user_res = PositionalMatch.simulate(world, home, away, rng)
+		var user_side := "home" if is_user_home else "away"
+		var plans := {}
+		plans[user_side] = {"ai": auto_subs}
+		user_res = PositionalMatch.simulate(world, home, away, rng, plans)
 	else:
 		user_res = MatchEngine.simulate(world, home, away, rng)
 	LeagueSim.simulate_round(world, league, rng, user_res)
@@ -269,6 +273,14 @@ func _match_report(res: Dictionary) -> String:
 				goals.append("%s %d'" % [p.short_name(), int(ev["minute"])])
 	if not goals.is_empty():
 		report += " Goals: " + ", ".join(goals)
+	var motm_id := str(res.get("motm", ""))
+	if motm_id != "" and world.players.has(motm_id):
+		var motm_rating := 0.0
+		for pr in res.get("player_ratings", []):
+			if str(pr["id"]) == motm_id:
+				motm_rating = float(pr["rating"])
+				break
+		report += " MOTM: %s (%.1f)." % [world.players[motm_id].short_name(), motm_rating]
 	return report
 
 
@@ -347,6 +359,7 @@ func to_dict() -> Dictionary:
 		"training_focus": training_focus, "last_training": last_training.duplicate(true),
 		"finance_history": finance_history.duplicate(true), "personal_history": personal_history.duplicate(true),
 		"followers": followers, "social_posts": social_posts.duplicate(true),
+		"auto_subs": auto_subs,
 	}
 
 
@@ -374,4 +387,5 @@ static func from_dict(d: Dictionary):
 	c.personal_history = d.get("personal_history", []).duplicate(true)
 	c.followers = int(d.get("followers", 0))
 	c.social_posts = d.get("social_posts", []).duplicate(true)
+	c.auto_subs = bool(d.get("auto_subs", true))
 	return c

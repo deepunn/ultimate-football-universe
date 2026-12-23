@@ -4,8 +4,8 @@
 
 | Test | Command | Result |
 |---|---|---|
-| Core tests (127 checks: RNG, world gen, real world, match engine, positional match, league sim, career, saves, season rollover, tactics, transfers, AI manager, training, finances, bye weeks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 127/127** (~24 s) |
-| UI smoke test (60 checks: boot, new career, dashboard, squad, player, tactics, transfers, training, finances, phone apps, social, table, 2D/3D match, camera, skip, autosave, load, next season) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 60/60** |
+| Core tests (145 checks: RNG, world gen, real world, match engine, positional match, match depth (ratings, MOTM, subs, in-match AI), league sim, career, saves, season rollover, tactics, transfers, AI manager, training, finances, bye weeks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 145/145** (~29 s) |
+| UI smoke test (66 checks: boot, new career, dashboard, squad, player, tactics (incl. auto-subs toggle), transfers, training, finances, phone apps, social, table, 2D/3D match, camera, ratings panel, MOTM, skip, autosave, load, next season) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 66/66** |
 | Project boot (main scene) | `godot --headless --path godot --quit-after 3` | PASS, no errors |
 | Local rendered visual check | `xvfb-run -a godot --path godot --rendering-driver opengl3 --script res://tests/_shot.gd` | PASS: menu, new career, dashboard, squad, player, table, tactics, transfers, live match, full time |
 | 3D match visual review | `_shot_match.gd` at four timeline points | PASS: stadium, crowd, pitch lines, player figures with shadows, nets, celebration camera |
