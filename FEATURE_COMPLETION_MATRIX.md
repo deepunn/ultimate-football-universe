@@ -41,7 +41,7 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Mobile layout | 4 | Responsive breakpoints (`responsive.gd`), collapsible career sidebar with NAV toggle, adaptive margins, stacked menu/settings columns, reduced squad columns on narrow widths; tested headlessly by forcing widths | Safe areas and real touch scrolling still need on-device verification |
 | Settings screen | 5 | Match presentation default, UI/text scale, reduced motion, colour mode (default/colour-blind/high-contrast), sound volume, save management, credits/attribution; persisted in user://settings.cfg; functional |
 | Main menu | 4 | Continue/new/load/settings; every entry has a working destination |
-| Staff & coaching | 0 | Not started; roadmap phase 3 |
+| Staff & coaching | 4 | Five specialist roles (coach, GK coach, fitness, scout, physio) with one real effect each wired into training, youth, fitness, scouting and recovery; deterministic pool, wages, contracts, Staff tab; tested core + UI | No staff personalities, negotiation depth or assistant influence on match decisions yet |
 | National teams | 0 | Not started; player nationality data exists; roadmap phase 4 |
 | Match analytics | 2 | Match stats, xG, ratings and MOTM exist; xA/PPDA/heatmaps/passing networks are roadmap phase 3 |
 | Player personalities & relationships | 2 | Personality traits, morale, talks and transfer requests; dressing-room relationships are roadmap phase 4 |

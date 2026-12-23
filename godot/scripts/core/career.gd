@@ -21,6 +21,7 @@ const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
 const InMatchAI = preload("res://scripts/sim/in_match_ai.gd")
+const Staff = preload("res://scripts/core/staff.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -50,6 +51,8 @@ var auto_subs := true
 var scout_reports := {}
 var scout_assignments := []
 var scout_quality := 50
+var staff := {}        # role -> {id, name, quality, wage, years}
+var staff_pool := []   # hireable candidates
 var youth_ids := []
 var press_round := -1
 var press_history: Array = []
@@ -107,6 +110,7 @@ static func create_with_world(p_manager_name: String, p_club_id: String, p_world
 
 func _init_backroom() -> void:
 	scout_quality = clampi(35 + int(current_club().reputation) / 2, 35, 90)
+	Staff.ensure_pool(self, Rng.new(world.seed_value * 97 + world.season * 131 + 3))
 	ensure_youth_intake(false)
 	FreeAgents.ensure_pool(world, self, Rng.new(world.seed_value * 43 + world.season * 101 + 11))
 	Cup.ensure_season(world, self)
@@ -437,7 +441,7 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 
 func _weekly_training() -> void:
 	var rng = Rng.new(world.seed_value * 71 + world.season * 1543 + current_league().round_index * 31 + 5)
-	last_training = Training.weekly(world, current_club(), training_focus, rng, Boardroom.training_multiplier(self))
+	last_training = Training.weekly(world, current_club(), training_focus, rng, Boardroom.training_multiplier(self) * Staff.training_multiplier(self))
 	if not last_training["improved"].is_empty():
 		_add_news("Training (%s): %d attribute improvements this week." % [Training.label_of(training_focus), last_training["improved"].size()])
 	if not last_training["injuries"].is_empty():
@@ -448,7 +452,7 @@ func _weekly_scouting_youth() -> void:
 	for line in Scouting.advance(world, self):
 		_add_news(str(line))
 	var rng = Rng.new(world.seed_value * 83 + world.season * 1877 + current_league().round_index * 43 + 9)
-	for line in Youth.weekly(world, self, rng, Boardroom.youth_multiplier(self)):
+	for line in Youth.weekly(world, self, rng, Boardroom.youth_multiplier(self) * Staff.youth_multiplier(self)):
 		_add_news(str(line))
 
 
@@ -456,6 +460,8 @@ func _weekly_squad_care() -> void:
 	for line in Talks.weekly(self):
 		_add_news(str(line))
 	for line in Boardroom.medical_weekly(world, self):
+		_add_news(str(line))
+	for line in Staff.medical_weekly(world, self):
 		_add_news(str(line))
 
 
@@ -469,7 +475,7 @@ func _weekly_finances() -> void:
 	var sponsor: int = rep * rep * 80
 	var broadcast: int = rep * rep * 60
 	var matchday: int = int(float(club.stadium_capacity) * 10.0 * Boardroom.matchday_multiplier(self))
-	var expenses: int = wages + int(club.stadium_capacity) * 2
+	var expenses: int = wages + Staff.weekly_wage(self) + int(club.stadium_capacity) * 2
 	var net: int = sponsor + broadcast + matchday - expenses
 	club.budget = maxi(0, int(club.budget) + net)
 	var salary := int(personal.get("salary", 0))
@@ -665,6 +671,9 @@ func start_next_season() -> void:
 	_add_news(str(review["text"]))
 	run_preseason()
 	ensure_youth_intake(true)
+	for line in Staff.season_rollover(self):
+		_add_news(str(line))
+	staff_pool = Staff.generate_pool(self, Rng.new(world.seed_value * 97 + world.season * 131 + 3))
 
 
 func _advance_days(n: int) -> void:
@@ -723,6 +732,7 @@ func to_dict() -> Dictionary:
 		"continental": continental.duplicate(true), "continental_history": continental_history.duplicate(true),
 		"database_overrides": database_overrides.duplicate(true), "database_originals": database_originals.duplicate(true),
 		"country_coeffs": country_coeffs.duplicate(true),
+		"staff": staff.duplicate(true), "staff_pool": staff_pool.duplicate(true),
 	}
 
 
@@ -776,6 +786,8 @@ static func from_dict(d: Dictionary):
 	c.database_overrides = DbEditor.normalize(d.get("database_overrides", {}))
 	c.database_originals = d.get("database_originals", {}).duplicate(true)
 	c.country_coeffs = d.get("country_coeffs", {}).duplicate(true)
+	c.staff = d.get("staff", {}).duplicate(true)
+	c.staff_pool = d.get("staff_pool", []).duplicate(true)
 	# Re-apply the editor/mod override layer on top of the shipped database.
 	DbEditor.apply(c.world, c.database_overrides)
 	# Drop loan entries that no longer match the loaded world (older saves,

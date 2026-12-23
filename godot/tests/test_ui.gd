@@ -478,6 +478,20 @@ func _run() -> void:
 		_check(cs._board_notice.contains("upgraded") and cs._content.get_child_count() > 5, "boardroom re-renders with the upgrade log")
 	cs = app.current_screen
 
+	# Staff tab: roles and candidates render; hire and dismiss through the tab.
+	cs._show_tab("staff")
+	await _frames(2)
+	_check(cs._content.get_child_count() > 5, "staff tab renders roles and candidates")
+	var hire_cand: Dictionary = app.career.staff_pool[0]
+	cs._on_hire_staff(str(hire_cand["id"]))
+	await _frames(2)
+	_check(app.career.staff.has(str(hire_cand["role"])), "hiring through the staff tab fills the role")
+	_check(cs._staff_notice.contains("Hired"), "staff notice shows the hire outcome")
+	cs._on_fire_staff(str(hire_cand["role"]))
+	await _frames(2)
+	_check(not app.career.staff.has(str(hire_cand["role"])), "dismissing through the staff tab clears the role")
+	cs = app.current_screen
+
 	# Player talk on the profile.
 	cs._show_tab("squad")
 	await _frames(2)

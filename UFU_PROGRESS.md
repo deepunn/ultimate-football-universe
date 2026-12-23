@@ -2,7 +2,16 @@
 
 ## Current phase
 
-Phase 60 - open-source research completed and the positional engine calibrated to real-football bands (all nine calibration lines in band), on top of the measured tactical engine effects (v0.60.0).
+Phase 80 - backroom staff system (five specialist roles with real effects, deterministic candidate pool, contracts, wages, Staff tab and save roundtrip) on top of the v0.60.0 research and engine calibration batch.
+
+## Completed in the latest iteration (v0.80.0 work)
+
+Staff and coaching:
+- `scripts/core/staff.gd`: five roles (first-team coach, goalkeeping coach, fitness coach, chief scout, club physio), one specialist per role, deterministic candidate pool capped by club reputation, weekly wages against the wage budget, three-season contracts.
+- Real effects wired into existing systems: training development, academy development, weekly fitness, scouting report quality and injury recovery - each measured by a test rather than a label.
+- Career integration: pool at career start and each season, wages in the weekly finance ledger, physio recovery each week, contract rollover, and save fields with empty defaults for older saves.
+- Staff tab in the career shell: every role with holder or vacancy + effect, the wage bill, candidates with HIRE and DISMISS on filled roles.
+- 12 new core checks and 4 new UI checks. 686 core checks + 171 UI checks pass.
 
 ## Completed in the latest iteration (v0.60.0 work)
 

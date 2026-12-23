@@ -674,3 +674,25 @@ The tactical measurement harness (ADR-033) showed the instructions moving, but t
 - Measured over 20 matches (seed 2026): all nine calibration lines now fall inside their bands - goals 3.00, shots 29.15, on-target 28.3%, save 64.9%, pass completion 76.3%, fouls 27.7, corners 11.6, offsides 3.6, penalties 0.25 - up from four lines in band (completion 45%, penalties 1.6, goals 4.6).
 - Tempo no longer lowers shot volume at the top end (measured 15 -> 18 shots, 268 -> 381 passes); width is an attacking instruction only (the side defends compact) and passing risk now prices the pass choice and its error.
 - The bands are a reference, not a promise: a 20-match sample carries noise and the suite asserts wide bounds so a real regression is caught without flaky failures.
+
+## ADR-035: Backroom staff as career-level specialists with real effects
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+Facilities existed (four upgrades with real effects) but the roadmap's staff and coaching system did not: there were no staff entities, contracts or influence. The open-source research (open-football's coaching plan, openfootmanager's staff system) confirmed that staff matter most when each role owns one concrete effect rather than being a flat bonus.
+
+### Decision
+
+- `scripts/core/staff.gd` owns five roles - coach, goalkeeping coach, fitness coach, chief scout, club physio - each with exactly one effect wired into an existing system: training development, academy development, weekly fitness, scouting quality and injury recovery.
+- One specialist per role. Candidates come from a deterministic pool generated from the world seed, the season and the club's reputation cap; hiring costs no fee but the weekly wage counts against the wage budget and is paid from the club budget in the weekly ledger. Contracts last three seasons and tick down at the season rollover; the pool regenerates each season.
+- State is career-level (`staff`, `staff_pool`) with empty defaults so older saves keep loading; the save roundtrip is tested.
+- The Staff tab shows each role (holder or vacancy with its effect), the wage bill and the candidates with HIRE, and DISMISS on a filled role.
+
+### Consequences
+
+- Every effect is a multiplier or small integer added to an existing calculation, so no simulation path is forked and the positional engine is untouched.
+- Role quality is bounded by club reputation, so a small club cannot hire elite staff.
+- Further staff depth (assistants influencing match decisions, staff personalities, negotiations) remains in NEXT_ACTIONS.md.

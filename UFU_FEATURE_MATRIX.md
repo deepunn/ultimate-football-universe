@@ -2,7 +2,7 @@
 
 This file maps the master development prompt's feature areas to what actually exists in the codebase, with evidence and honest gaps. Levels match `FEATURE_COMPLETION_MATRIX.md`: 0 Not started, 1 Designed, 2 Basic, 3 Functional, 4 Integrated, 5 Tested and polished, 6 Production-ready.
 
-Last updated: 2026-12-23 (v0.60.0 work, unreleased).
+Last updated: 2026-12-23 (v0.80.0 work, unreleased).
 
 | Master prompt area | Level | Implemented (evidence) | Gaps / next |
 |---|---|---|---|
@@ -25,7 +25,7 @@ Last updated: 2026-12-23 (v0.60.0 work, unreleased).
 | World simulation | 5 | All 53 leagues play each matchday, standings, AI managers (tactics, adaptation, transfers, free-agent signings, academy repair), weekly fitness/injury recovery for every club, season rollover with aging/development/contracts and contract expiry into the free-agent pool, promotion/relegation between divisions (career league follows the club), national knockout cup for the user's country with the user's ties played, continental competitions per confederation (UEFA / CONMEBOL / CONCACAF / AFC / CAF / OFC) with position + cup-winner qualification, coefficient-driven country slots, licensing, groups with head-to-head tiebreakers, two-legged knockouts, prizes and history | National cups for other countries are not simulated; no preliminary rounds yet |
 | Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format with a presence bitmap (id gaps safe), autosave after matches; new state persists with old-save defaults | No cloud sync (offline by design) |
 | Database editor / mods | 4 | Database Editor tab with an override layer (players/clubs/leagues/stadiums/kits), validation, revert and JSON import/export persisted with the career (`db_editor.gd`); mod manager with manifest validation, enable/disable, conflict detection, backup/restore, override + logo application at load (`mod_manager.gd`) | No in-app mod installer/browser, manual load order or editor image picker |
-| Staff & coaching | 0 | Not started | Roadmap: assistant/specialist/GK/fitness coaches, scouts, sporting director, physio; attributes, contracts, effects |
+| Staff & coaching | 4 | Five backroom roles with real effects (training, academy, fitness, scouting, recovery), deterministic pool, wages, contracts, Staff tab (`scripts/core/staff.gd`) | No assistant influence on match decisions, staff personalities or negotiations yet |
 | National teams | 0 | Not started (player.country exists in the data) | Roadmap: squads, call-ups, international competitions, rankings, history |
 | Match analytics | 2 | Match stats, xG, player ratings and MOTM from the real simulation | Roadmap: xA, PPDA, heatmaps, passing networks, opponent weaknesses, match reports |
 | Player personalities & relationships | 2 | Personality traits affect talks; morale and transfer requests exist | Roadmap: dressing-room hierarchy, relationships, confidence/pressure with career effects |

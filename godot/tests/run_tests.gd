@@ -8,6 +8,7 @@ const WorldGenerator = preload("res://scripts/data/world_generator.gd")
 const LeagueSim = preload("res://scripts/sim/league_sim.gd")
 const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const Career = preload("res://scripts/core/career.gd")
+const Staff = preload("res://scripts/core/staff.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const Loans = preload("res://scripts/core/loans.gd")
@@ -67,6 +68,7 @@ func _init() -> void:
 		["mod_manager", _test_mod_manager],
 		["media_and_board", _test_media_and_board],
 		["boardroom_and_talks", _test_boardroom_and_talks],
+		["staff", _test_staff],
 		["ai_manager", _test_ai_manager],
 		["positional_match", _test_positional_match],
 		["engine_quality", _test_engine_quality],
@@ -2514,6 +2516,64 @@ func _test_boardroom_and_talks() -> void:
 		tc.player_relations[unhappy_pid] = 10
 		var lines: Array = Talks.weekly(tc)
 		_check(tc.transfer_requests.has(unhappy_pid) and not lines.is_empty(), "very unhappy player requests a transfer in the weekly update")
+
+
+func _test_staff() -> void:
+	print("[staff and coaching]")
+	var w = WorldGenerator.generate(6161, ["TR"])
+	var cid: String = w.leagues["TR_L1"].club_ids[0]
+	var career = Career.create_with_world("Staff Tester", cid, w)
+	_check(not career.staff_pool.is_empty(), "a candidate pool is generated at career start")
+	# The pool is deterministic for the same world.
+	var w2 = WorldGenerator.generate(6161, ["TR"])
+	var career2 = Career.create_with_world("Staff Tester", cid, w2)
+	var same: bool = career.staff_pool.size() == career2.staff_pool.size()
+	for i in range(mini(career.staff_pool.size(), career2.staff_pool.size())):
+		if str(career.staff_pool[i]["name"]) != str(career2.staff_pool[i]["name"]) or str(career.staff_pool[i]["role"]) != str(career2.staff_pool[i]["role"]):
+			same = false
+	_check(same, "the candidate pool is deterministic for the same world")
+	var coach := {}
+	for cand in career.staff_pool:
+		if str(cand["role"]) == "coach":
+			coach = cand
+			break
+	_check(not coach.is_empty(), "the pool offers a coach")
+	var pool_before: int = career.staff_pool.size()
+	var wage_before: int = Staff.weekly_wage(career)
+	var res: Dictionary = Staff.hire(career, str(coach["id"]))
+	_check(bool(res["ok"]) and career.staff.has("coach"), "a coach can be hired into the coach role")
+	_check(career.staff_pool.size() == pool_before - 1, "a hired candidate leaves the pool")
+	_check(Staff.weekly_wage(career) == wage_before + int(coach["wage"]), "the staff wage bill includes the new contract")
+	_check(Staff.training_multiplier(career) > 1.0, "a coach speeds up training development")
+	var coach2 := {}
+	for cand in career.staff_pool:
+		if str(cand["role"]) == "coach":
+			coach2 = cand
+			break
+	if not coach2.is_empty():
+		_check(not bool(Staff.hire(career, str(coach2["id"]))["ok"]), "only one specialist per role")
+	var phys := {}
+	for cand in career.staff_pool:
+		if str(cand["role"]) == "physio":
+			phys = cand
+			break
+	if not phys.is_empty():
+		Staff.hire(career, str(phys["id"]))
+	var injured = w.players[career.current_club().player_ids[0]]
+	injured.injury_days = 20
+	var days_before: int = int(injured.injury_days)
+	Staff.medical_weekly(w, career)
+	_check(int(injured.injury_days) < days_before, "the physio shortens injury recovery (%d -> %d)" % [days_before, int(injured.injury_days)])
+	# Save roundtrip and old-save defaults.
+	var d: Dictionary = career.to_dict()
+	var loaded = Career.from_dict(d)
+	_check(loaded.staff.has("coach") and str(loaded.staff["coach"]["name"]) == str(career.staff["coach"]["name"]), "staff survive a save roundtrip")
+	d.erase("staff")
+	d.erase("staff_pool")
+	var legacy = Career.from_dict(d)
+	_check(legacy.staff.is_empty() and legacy.staff_pool.is_empty(), "older saves load with empty staff state")
+	var fired: Dictionary = Staff.fire(career, "coach")
+	_check(bool(fired["ok"]) and not career.staff.has("coach"), "a staff member can be dismissed")
 
 
 func _test_half_time_management() -> void:

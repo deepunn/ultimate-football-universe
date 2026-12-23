@@ -17,6 +17,7 @@ const Cup = preload("res://scripts/core/cup.gd")
 const Continental = preload("res://scripts/core/continental.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
 const ModManager = preload("res://scripts/core/mod_manager.gd")
+const Staff = preload("res://scripts/core/staff.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
 
 var _app
@@ -40,6 +41,7 @@ var _press_picks := []
 var _press_picks_round := -2
 var _media_notice := ""
 var _board_notice := ""
+var _staff_notice := ""
 var _player_notice := ""
 var _player_notice_pid := ""
 var _current_player_id := ""
@@ -127,6 +129,7 @@ func _ready() -> void:
 	_add_nav(nav, "training", "Training")
 	_add_nav(nav, "finances", "Finances")
 	_add_nav(nav, "boardroom", "Boardroom")
+	_add_nav(nav, "staff", "Staff")
 	_add_nav(nav, "table", "League Table")
 	_add_nav(nav, "media", "Media & Press")
 	_add_nav(nav, "editor", "Database Editor")
@@ -226,6 +229,8 @@ func _show_tab(key: String) -> void:
 		_player_notice_pid = ""
 		if key != "boardroom" and _tab == "boardroom":
 			_board_notice = ""
+		if key != "staff" and _tab == "staff":
+			_staff_notice = ""
 	_tab = key
 	_refresh_nav()
 	for c in _content.get_children():
@@ -245,6 +250,8 @@ func _show_tab(key: String) -> void:
 			_build_finances()
 		"boardroom":
 			_build_board()
+		"staff":
+			_build_staff()
 		"table":
 			_build_table()
 		"media":
@@ -1600,6 +1607,65 @@ func _on_player_talk(kind: String) -> void:
 	_player_notice_pid = pid
 	_show_player(pid)
 
+
+# ---------------------------------------------------------------- Staff
+
+func _on_hire_staff(candidate_id: String) -> void:
+	var res: Dictionary = Staff.hire(_career, candidate_id)
+	_staff_notice = ("Hired %s." % str(res.get("name", ""))) if bool(res.get("ok", false)) else ("Cannot hire: %s" % str(res.get("reason", "")))
+	_show_tab("staff")
+
+
+func _on_fire_staff(role: String) -> void:
+	var res: Dictionary = Staff.fire(_career, role)
+	_staff_notice = ("%s dismissed." % str(res.get("name", ""))) if bool(res.get("ok", false)) else str(res.get("reason", ""))
+	_show_tab("staff")
+
+
+func _build_staff() -> void:
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label("STAFF", 26, UI.GOLD, true))
+	head.add_child(UI.label("Weekly wages %s  ·  %s" % [UI.money(Staff.weekly_wage(_career)), _career.date_string()], 14, UI.MUTED))
+	_content.add_child(UI.wrapped_label("Specialists improve the systems they own: coaching speeds development, fitness restores condition, the scout sharpens reports and the physio shortens injuries. Wages are paid every week from the club budget.", 13, UI.MUTED))
+	if _staff_notice != "":
+		var np := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
+		_content.add_child(np)
+		np.add_child(UI.wrapped_label(_staff_notice, 15, UI.GOLD))
+	_content.add_child(UI.label("YOUR STAFF", 16, UI.TEXT, true))
+	for role in Staff.ROLES:
+		var row := UI.panel(UI.SURFACE, 8, 10)
+		_content.add_child(row)
+		var h := UI.hbox(10)
+		row.add_child(h)
+		var v := UI.vbox(1)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(v)
+		v.add_child(UI.label(str(Staff.ROLE_LABELS[role]), 15, UI.TEXT, true))
+		if _career.staff.has(role):
+			var m: Dictionary = _career.staff[role]
+			v.add_child(UI.label("%s  ·  quality %d  ·  %s/wk  ·  %d yr" % [str(m["name"]), int(m["quality"]), UI.money(int(m["wage"])), int(m["years"])], 13, UI.MUTED))
+			h.add_child(UI.button("DISMISS", Callable(self, "_on_fire_staff").bind(role), false, 40))
+		else:
+			v.add_child(UI.label("Vacant - " + str(Staff.ROLE_EFFECT[role]), 13, UI.MUTED))
+	_content.add_child(UI.label("CANDIDATES", 16, UI.TEXT, true))
+	if _career.staff_pool.is_empty():
+		_content.add_child(UI.label("No candidates available right now.", 14, UI.MUTED))
+	for cand in _career.staff_pool:
+		var role2: String = str(cand["role"])
+		var row2 := UI.panel(UI.SURFACE, 8, 10)
+		_content.add_child(row2)
+		var h2 := UI.hbox(10)
+		row2.add_child(h2)
+		var v2 := UI.vbox(1)
+		v2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h2.add_child(v2)
+		v2.add_child(UI.label("%s  ·  %s" % [str(cand["name"]), str(Staff.ROLE_LABELS[role2])], 15, UI.TEXT, true))
+		v2.add_child(UI.label("Quality %d  ·  %s/wk  ·  %d seasons" % [int(cand["quality"]), UI.money(int(cand["wage"])), int(cand["years"])], 13, UI.MUTED))
+		var can: bool = not _career.staff.has(role2)
+		var b := UI.button("HIRE", Callable(self, "_on_hire_staff").bind(str(cand["id"])), can, 40)
+		b.disabled = not can
+		h2.add_child(b)
 
 # ---------------------------------------------------------------- Boardroom
 

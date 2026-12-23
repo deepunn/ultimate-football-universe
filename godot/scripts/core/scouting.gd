@@ -1,4 +1,5 @@
 extends RefCounted
+const Staff = preload("res://scripts/core/staff.gd")
 ## Scouting: send scouts to watch transfer targets. After two match weeks a
 ## report arrives with estimated ability ranges; accuracy depends on scout
 ## quality and the player's age (younger players have more uncertain potential).
@@ -76,7 +77,7 @@ static func _make_report(world, career, player_id: String) -> Dictionary:
 	if p == null:
 		return {}
 	var rng = Rng.new(world.seed_value * 97 + hash(player_id) * 31 + world.season * 17 + career.current_league().round_index * 7)
-	var q: int = clampi(int(career.scout_quality), 20, 95)
+	var q: int = clampi(int(career.scout_quality) + Staff.scouting_bonus(career), 20, 95)
 	var spread: int = maxi(1, int(round(6.0 - float(q) * 0.045)))
 	var o_lo: int = clampi(int(p.overall) - rng.range_i(0, spread), 1, 99)
 	var o_hi: int = clampi(int(p.overall) + rng.range_i(0, spread), o_lo, 99)
