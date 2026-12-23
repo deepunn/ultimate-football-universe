@@ -1,5 +1,23 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.26.0 work (continental competitions)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (544 checks: adds continental field/qualification order, cup-winner entry, group integrity, knockout seeding, full-season winner, determinism, played continental week, prize tracking, save/load + old-save seeding, rollover archive; long-career archiving/roundtrip checks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 544/544** (~140 s) |
+| UI smoke test (154 checks: adds the continental panel on the table tab; final-round continental interference removed) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 154/154** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
+## 2026-12-23 - v0.25.0 work (long-career integration test)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (513 checks: two full seasons with cups, free agents, loans and save/load roundtrips after each season) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 513/513** (~139 s) |
+| UI smoke test (153 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 153/153** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.24.0 work (match engine deepening 2)
 
 | Test | Command | Result |

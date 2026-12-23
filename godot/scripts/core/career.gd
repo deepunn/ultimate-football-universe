@@ -12,6 +12,7 @@ const Transfers = preload("res://scripts/core/transfers.gd")
 const Loans = preload("res://scripts/core/loans.gd")
 const FreeAgents = preload("res://scripts/core/free_agents.gd")
 const Cup = preload("res://scripts/core/cup.gd")
+const Continental = preload("res://scripts/core/continental.gd")
 const Training = preload("res://scripts/core/training.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
@@ -62,6 +63,8 @@ var loans := {}
 var free_agent_ids := []
 var cup := {}
 var cup_history := []
+var continental := {}
+var continental_history := []
 var _pending_match := {}
 
 
@@ -101,6 +104,7 @@ func _init_backroom() -> void:
 	ensure_youth_intake(false)
 	FreeAgents.ensure_pool(world, self, Rng.new(world.seed_value * 43 + world.season * 101 + 11))
 	Cup.ensure_season(world, self)
+	Continental.ensure_season(world, self)
 
 
 func ensure_youth_intake(force: bool) -> void:
@@ -193,6 +197,22 @@ func _prepare_fixture() -> Dictionary:
 				"rng": crng, "is_user_home": is_home, "weather": cweather}
 		# The user is out: resolve the round quietly, then continue the league.
 		for line in Cup.resolve_round(world, self, Rng.new(world.seed_value * 71 + world.season * 131 + int(cup.get("round_index", 0)))):
+			_add_news(str(line))
+	# A continental matchday can be due before the next league fixture.
+	if Continental.round_due(self):
+		var cfx: Dictionary = Continental.user_fixture(self)
+		if not cfx.is_empty():
+			var chome = world.clubs[cfx["home"]]
+			var caway = world.clubs[cfx["away"]]
+			var is_home: bool = str(cfx["home"]) == club_id
+			var md: int = int(continental.get("matchday", 0))
+			var crng = Rng.new(world.seed_value * 31 + world.season * 1009 + md * 7919 + 29)
+			AiManager.prepare_club(world, caway if is_home else chome, current_club(), not is_home)
+			var cweather: Dictionary = Weather.for_match(world, chome, date_day, date_month, date_year)
+			return {"kind": "continental", "fx": {"home": cfx["home"], "away": cfx["away"], "comp": str(cfx["comp"])},
+				"home": chome, "away": caway, "round_idx": md, "rng": crng, "is_user_home": is_home, "weather": cweather}
+		# The user is out (or not qualified): resolve the matchday quietly.
+		for line in Continental.resolve_matchday(world, self, Rng.new(world.seed_value * 79 + world.season * 137 + int(continental.get("matchday", 0)) * 7919)):
 			_add_news(str(line))
 	var league = current_league()
 	var fx: Dictionary = league.next_fixture_for(club_id)
@@ -335,6 +355,20 @@ func _complete_matchday(user_res: Dictionary, round_idx: int, rng, kind: String 
 		_record_result(user_res)
 		_add_news(_cup_match_report(user_res))
 		for line in Cup.resolve_round(world, self, rng, user_res):
+			_add_news(str(line))
+		_weekly_training()
+		_weekly_scouting_youth()
+		_weekly_squad_care()
+		_weekly_finances()
+		_advance_days(7)
+		return
+	if kind == "continental":
+		# Continental weeks do not move the league either.
+		last_match = user_res
+		_record_result(user_res)
+		_add_news(_continental_match_report(user_res))
+		var crng = Rng.new(world.seed_value * 83 + world.season * 149 + int(continental.get("matchday", 0)) * 7919 + 31)
+		for line in Continental.resolve_matchday(world, self, crng, user_res):
 			_add_news(str(line))
 		_weekly_training()
 		_weekly_scouting_youth()
@@ -488,13 +522,27 @@ func _cup_match_report(res: Dictionary) -> String:
 	return "Cup round %d: %s %d-%d %s (%s)" % [int(cup.get("round_index", 0)) + 1, res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
 
 
+func _continental_match_report(res: Dictionary) -> String:
+	var is_home: bool = str(res["home_id"]) == club_id
+	var ours: int = int(res["home_goals"]) if is_home else int(res["away_goals"])
+	var theirs: int = int(res["away_goals"]) if is_home else int(res["home_goals"])
+	var outcome := "win" if ours > theirs else ("loss" if ours < theirs else "draw")
+	var key := str(continental.get("user_comp", ""))
+	return "Continental (%s): %s %d-%d %s (%s)" % [Continental.NAMES.get(key, "Europe"), res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
+
+
 func next_match() -> Dictionary:
 	## The next match the user will play: a cup tie when a cup round is due and
-	## they are still in it, otherwise the league fixture. {kind, home, away, round}.
+	## they are still in it, a continental match when a matchday is due, otherwise
+	## the league fixture. {kind, home, away, round}.
 	if Cup.round_due(self):
 		var tie: Dictionary = Cup.user_tie(self)
 		if not tie.is_empty():
 			return {"kind": "cup", "home": world.clubs[tie["home"]], "away": world.clubs[tie["away"]], "round": int(cup.get("round_index", 0))}
+	if Continental.round_due(self):
+		var cfx: Dictionary = Continental.user_fixture(self)
+		if not cfx.is_empty():
+			return {"kind": "continental", "home": world.clubs[cfx["home"]], "away": world.clubs[cfx["away"]], "round": int(continental.get("matchday", 0))}
 	var fx: Dictionary = next_fixture()
 	if not fx.is_empty():
 		fx["kind"] = "league"
@@ -502,8 +550,12 @@ func next_match() -> Dictionary:
 
 
 func current_competition_name() -> String:
-	if not _pending_match.is_empty() and str(_pending_match.get("kind", "league")) == "cup":
+	var kind := str(_pending_match.get("kind", "league")) if not _pending_match.is_empty() else ""
+	if kind == "cup":
 		return str(cup.get("name", "Cup"))
+	if kind == "continental":
+		var key := str(continental.get("user_comp", ""))
+		return str(Continental.NAMES.get(key, "Continental"))
 	return current_league().name
 
 
@@ -556,6 +608,9 @@ func _ordinal(n: int) -> String:
 
 
 func start_next_season() -> void:
+	# Final standings of every league feed continental qualification, so
+	# snapshot them before the rollover resets the tables.
+	var continental_standings: Dictionary = Continental.standings_snapshot(world)
 	var final_table := league_table()
 	var champion := ""
 	var user_pos := 0
@@ -593,6 +648,8 @@ func start_next_season() -> void:
 		_add_news("%d player(s) left their clubs at contract expiry and are now free agents." % released.size())
 	FreeAgents.ensure_pool(world, self, market_rng)
 	for line in Cup.rollover(world, self):
+		_add_news(str(line))
+	for line in Continental.rollover(world, self, continental_standings):
 		_add_news(str(line))
 	if league_id != previous_league_id:
 		if int(current_league().tier) < previous_tier:
@@ -659,6 +716,7 @@ func to_dict() -> Dictionary:
 		"player_promises": player_promises.duplicate(true), "transfer_requests": transfer_requests.duplicate(true),
 		"loans": loans.duplicate(true), "free_agent_ids": free_agent_ids.duplicate(),
 		"cup": cup.duplicate(true), "cup_history": cup_history.duplicate(true),
+		"continental": continental.duplicate(true), "continental_history": continental_history.duplicate(true),
 	}
 
 
@@ -707,6 +765,8 @@ static func from_dict(d: Dictionary):
 	c.free_agent_ids = d.get("free_agent_ids", []).duplicate()
 	c.cup = d.get("cup", {}).duplicate(true)
 	c.cup_history = d.get("cup_history", []).duplicate(true)
+	c.continental = d.get("continental", {}).duplicate(true)
+	c.continental_history = d.get("continental_history", []).duplicate(true)
 	# Drop loan entries that no longer match the loaded world (older saves,
 	# or a loan that was already returned before saving).
 	var stale: Array = []
@@ -726,4 +786,5 @@ static func from_dict(d: Dictionary):
 		FreeAgents.ensure_pool(c.world, c, Rng.new(c.world.seed_value * 43 + c.world.season * 101 + 11))
 	# Older saves have no cup: seed one for the current season.
 	Cup.ensure_season(c.world, c)
+	Continental.ensure_season(c.world, c)
 	return c

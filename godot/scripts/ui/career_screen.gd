@@ -14,6 +14,7 @@ const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
 const Cup = preload("res://scripts/core/cup.gd")
+const Continental = preload("res://scripts/core/continental.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
 
 var _app
@@ -194,6 +195,8 @@ func _refresh_nav() -> void:
 			var away = fx["away"]
 			if str(fx.get("kind", "league")) == "cup":
 				_status_lbl.text = "Next: %s vs %s  (Cup)" % [home.short_name, away.short_name]
+			elif str(fx.get("kind", "league")) == "continental":
+				_status_lbl.text = "Next: %s vs %s  (Continental)" % [home.short_name, away.short_name]
 			else:
 				_status_lbl.text = "Next: %s vs %s  (Round %d)" % [home.short_name, away.short_name, int(fx["round"]) + 1]
 		_continue_btn.text = "PLAY NEXT MATCH"
@@ -289,6 +292,9 @@ func _build_dashboard() -> void:
 			var away = fx["away"]
 			if str(fx.get("kind", "league")) == "cup":
 				hero_v.add_child(UI.label("CUP  ·  ROUND %d  ·  %s" % [int(fx.get("round", 0)) + 1, str(_career.cup.get("name", "National Cup"))], 13, UI.MUTED, true))
+			elif str(fx.get("kind", "league")) == "continental":
+				var uck := str(_career.continental.get("user_comp", ""))
+				hero_v.add_child(UI.label("CONTINENTAL  ·  MATCHDAY %d  ·  %s" % [int(fx.get("round", 0)) + 1, str(Continental.NAMES.get(uck, "Continental"))], 13, UI.MUTED, true))
 			else:
 				hero_v.add_child(UI.label("ROUND %d  ·  %s" % [int(fx["round"]) + 1, _career.current_league().name], 13, UI.MUTED, true))
 			var matchup := UI.hbox(18)
@@ -1415,6 +1421,41 @@ func _build_table() -> void:
 		if not _career.cup_history.is_empty():
 			var last: Dictionary = _career.cup_history[_career.cup_history.size() - 1]
 			cv.add_child(UI.label("Last season's cup: %s (%d)" % [str(last.get("winner", "-")), int(last.get("season", 0))], 13, UI.MUTED))
+
+	# ---------------- Continental competitions
+	var cont: Dictionary = _career.continental
+	if not cont.is_empty():
+		var ep := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+		_content.add_child(ep)
+		var ev := UI.vbox(6)
+		ep.add_child(ev)
+		var eh := UI.hbox(12)
+		ev.add_child(eh)
+		eh.add_child(UI.label("CONTINENTAL", 12, UI.MUTED, true))
+		var uck := str(cont.get("user_comp", ""))
+		eh.add_child(UI.label(str(Continental.NAMES.get(uck, "European competitions")), 17, UI.GOLD, true))
+		eh.add_child(UI.spacer())
+		eh.add_child(UI.label(Continental.user_status(_career), 14, UI.TEXT, true))
+		var ucomp: Dictionary = cont.get("comps", {}).get(uck, {})
+		ev.add_child(UI.label("Matchday %d of %d  ·  Prize earned %s" % [
+			int(cont.get("matchday", 0)), Continental.total_matchdays(cont), UI.money(int(ucomp.get("prize_earned", 0)))], 13, UI.MUTED))
+		var gi: int = Continental.user_group_index(_career)
+		if gi >= 0:
+			var gtable: Array = Continental.group_table(_career, uck, gi)
+			for row in gtable:
+				var gcl = _career.world.clubs.get(str(row["club_id"]))
+				var is_user: bool = str(row["club_id"]) == _career.club_id
+				ev.add_child(UI.label("%d. %s  P%d  GD %+d  %d pts" % [int(row["pos"]), gcl.short_name if gcl != null else str(row["club_id"]),
+					int(row["played"]), int(row["gf"]) - int(row["ga"]), int(row["pts"])], 14, UI.GOLD if is_user else UI.TEXT, is_user))
+		if not _career.continental_history.is_empty():
+			var lastc: Dictionary = _career.continental_history[_career.continental_history.size() - 1]
+			var parts: Array = []
+			for key in Continental.KEYS:
+				var entry: Dictionary = lastc.get(key, {})
+				if str(entry.get("winner", "")) != "":
+					parts.append("%s: %s" % [Continental.SHORT[key], str(entry["winner"])])
+			if not parts.is_empty():
+				ev.add_child(UI.label("Last season (%d) - %s" % [int(lastc.get("season", 0)), ", ".join(parts)], 13, UI.MUTED))
 
 
 # ---------------------------------------------------------------- Training

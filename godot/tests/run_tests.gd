@@ -29,6 +29,7 @@ const TeamTalk = preload("res://scripts/core/team_talk.gd")
 const Commentary = preload("res://scripts/core/commentary.gd")
 const AudioSynth = preload("res://scripts/core/audio_synth.gd")
 const Cup = preload("res://scripts/core/cup.gd")
+const Continental = preload("res://scripts/core/continental.gd")
 
 var _passed := 0
 var _failed := 0
@@ -46,35 +47,43 @@ func _check(cond: bool, label: String) -> void:
 func _init() -> void:
 	var t0 := Time.get_ticks_msec()
 	print("== UFU core tests ==")
-	_test_rng()
-	_test_world()
-	_test_match_engine()
-	_test_league_sim()
-	_test_career_and_save()
-	_test_season_rollover()
-	_test_promotion_relegation()
-	_test_tactics()
-	_test_transfers()
-	_test_windows_scouting_youth()
-	_test_loans_and_free_agents()
-	_test_cup()
-	_test_media_and_board()
-	_test_boardroom_and_talks()
-	_test_ai_manager()
-	_test_positional_match()
-	_test_engine_quality()
-	_test_match_quality()
-	_test_set_piece_variety()
-	_test_weather()
-	_test_commentary()
-	_test_audio_synth()
-	_test_app_settings()
-	_test_match_depth()
-	_test_half_time_management()
-	_test_training_and_finances()
-	_test_bye_week()
-	_test_long_career()
-	_test_real_world()
+	var tests := [
+		["rng", _test_rng],
+		["world", _test_world],
+		["match_engine", _test_match_engine],
+		["league_sim", _test_league_sim],
+		["career_and_save", _test_career_and_save],
+		["season_rollover", _test_season_rollover],
+		["promotion_relegation", _test_promotion_relegation],
+		["tactics", _test_tactics],
+		["transfers", _test_transfers],
+		["windows_scouting_youth", _test_windows_scouting_youth],
+		["loans_and_free_agents", _test_loans_and_free_agents],
+		["cup", _test_cup],
+		["continental", _test_continental],
+		["media_and_board", _test_media_and_board],
+		["boardroom_and_talks", _test_boardroom_and_talks],
+		["ai_manager", _test_ai_manager],
+		["positional_match", _test_positional_match],
+		["engine_quality", _test_engine_quality],
+		["match_quality", _test_match_quality],
+		["set_piece_variety", _test_set_piece_variety],
+		["weather", _test_weather],
+		["commentary", _test_commentary],
+		["audio_synth", _test_audio_synth],
+		["app_settings", _test_app_settings],
+		["match_depth", _test_match_depth],
+		["half_time_management", _test_half_time_management],
+		["training_and_finances", _test_training_and_finances],
+		["bye_week", _test_bye_week],
+		["long_career", _test_long_career],
+		["real_world", _test_real_world],
+	]
+	# Optional single-suite runs while developing: UFU_TEST_FILTER=continental.
+	var filter := OS.get_environment("UFU_TEST_FILTER")
+	for entry in tests:
+		if filter == "" or str(entry[0]).contains(filter):
+			(entry[1] as Callable).call()
 	print("== RESULT: %d passed, %d failed (%d ms) ==" % [_passed, _failed, Time.get_ticks_msec() - t0])
 	quit(1 if _failed > 0 else 0)
 
@@ -742,6 +751,165 @@ func _test_cup() -> void:
 	_check(int(c7.cup.get("season", 0)) == w7.season and int(c7.cup.get("round_index", -1)) == 0, "the new cup belongs to the new season")
 
 
+func _test_continental() -> void:
+	print("[continental competitions]")
+	var w = WorldGenerator.generate(4242, ["TR"])
+	var club_id: String = w.leagues["TR_L1"].club_ids[0]
+	var career = Career.create_with_world("Europe Tester", club_id, w)
+	var cont: Dictionary = career.continental
+	_check(not cont.is_empty() and int(cont["season"]) == w.season, "continental competitions are created for the season")
+	var size: int = int(cont["size"])
+	_check(size == Continental.comp_size(w) and size == 8 and cont["comps"].size() == 3, "three competitions of %d clubs each" % size)
+	var all_teams := {}
+	var dup := false
+	for key in Continental.KEYS:
+		var comp: Dictionary = cont["comps"][key]
+		_check(comp["teams"].size() == size and comp["groups"].size() == size / 4, "%s has %d clubs in groups of four" % [comp["name"], size])
+		for tid in comp["teams"]:
+			if all_teams.has(tid):
+				dup = true
+			all_teams[tid] = true
+	_check(not dup and all_teams.size() == size * 3, "no club enters two competitions")
+	# Every top-division champion is in one of the competitions.
+	var champs_in := 0
+	var top_count := 0
+	for lid in w.league_order:
+		var lg = w.leagues[lid]
+		if int(lg.tier) != 1:
+			continue
+		top_count += 1
+		if all_teams.has(str(lg.standings()[0])):
+			champs_in += 1
+	_check(champs_in == top_count, "every top-division champion enters a continental competition (%d/%d)" % [champs_in, top_count])
+	# Qualification follows league positions: for any league, clubs enter the
+	# pool in table order (champion first).
+	var pool_order := {}
+	var idx := 0
+	for key in Continental.KEYS:
+		for tid in cont["comps"][key]["teams"]:
+			if not pool_order.has(tid):
+				pool_order[tid] = idx
+				idx += 1
+	var order_ok := true
+	for lid in w.league_order:
+		var lg = w.leagues[lid]
+		if int(lg.tier) != 1:
+			continue
+		var prev := -1
+		for cid in lg.standings():
+			if not pool_order.has(cid):
+				continue
+			if int(pool_order[cid]) < prev:
+				order_ok = false
+			prev = int(pool_order[cid])
+	_check(order_ok, "league position order is respected in continental qualification")
+	# The national cup winner enters the Europa League.
+	var w2 = WorldGenerator.generate(4242, ["TR"])
+	var c2 = Career.create_with_world("Cup Winner", w2.leagues["TR_L1"].club_ids[0], w2)
+	var cup_winner: String = w2.leagues["TR_L2"].club_ids[5]
+	c2.cup_history = [{"season": w2.season, "winner": w2.clubs[cup_winner].name, "winner_id": cup_winner}]
+	Continental.start_season(w2, c2, Continental.standings_snapshot(w2))
+	_check(c2.continental["comps"]["EL"]["teams"].has(cup_winner), "the national cup winner enters the Europa League")
+	# Group stage integrity: every group club plays each opponent twice.
+	var w3 = WorldGenerator.generate(4242, ["TR"])
+	var c3 = Career.create_with_world("Group Tester", w3.leagues["TR_L1"].club_ids[1], w3)
+	for i in range(Continental.GROUP_ROUNDS):
+		Continental.resolve_matchday(w3, c3, Rng.new(900 + i))
+	var groups_ok := true
+	for key in Continental.KEYS:
+		var comp: Dictionary = c3.continental["comps"][key]
+		for gi in range(comp["groups"].size()):
+			var table: Array = Continental.group_table(c3, key, gi)
+			if table.size() != 4:
+				groups_ok = false
+			for row in table:
+				if int(row["played"]) != 6:
+					groups_ok = false
+	_check(groups_ok, "after the group stage every club has played 6 matches")
+	_check(int(c3.continental["matchday"]) == Continental.GROUP_ROUNDS, "six group matchdays advance the matchday counter")
+	var ko_ready := true
+	for key in Continental.KEYS:
+		var comp: Dictionary = c3.continental["comps"][key]
+		if comp["ko"].is_empty() or comp["ko"][0].size() != comp["groups"].size() * 2 / 2:
+			ko_ready = false
+	_check(ko_ready, "group results seed the knockout bracket")
+	# A full AI-resolved season produces one real winner per competition.
+	Continental.finish(w3, c3, Rng.new(77))
+	var winners_ok := true
+	for key in Continental.KEYS:
+		var comp: Dictionary = c3.continental["comps"][key]
+		if str(comp["winner"]) == "" or not comp["teams"].has(str(comp["winner"])):
+			winners_ok = false
+	_check(winners_ok, "a full continental season produces exactly one real winner per competition")
+	_check(int(c3.continental["matchday"]) >= Continental.total_matchdays(c3.continental), "all matchdays are resolved")
+	# Determinism: the same seed draws the same competition.
+	var w4 = WorldGenerator.generate(4242, ["TR"])
+	var c4 = Career.create_with_world("Europe Tester", w4.leagues["TR_L1"].club_ids[0], w4)
+	var same := true
+	for key in Continental.KEYS:
+		if c4.continental["comps"][key]["teams"] != career.continental["comps"][key]["teams"]:
+			same = false
+	_check(same, "continental draws are deterministic for a seed")
+	# Playing a continental week does not advance the league.
+	var w5 = WorldGenerator.generate(4242, ["TR"])
+	var c5 = Career.create_with_world("Continental Week", w5.leagues["TR_L1"].club_ids[2], w5)
+	var played := false
+	var guard := 0
+	if str(c5.continental.get("user_comp", "")) == "":
+		# Force the user's club into a competition for the week test.
+		c5.continental["comps"]["CL"]["teams"].append(str(c5.club_id))
+		c5.continental["comps"]["CL"]["groups"][0][3] = str(c5.club_id)
+		c5.continental["user_comp"] = "CL"
+		var gfx: Array = LeagueSim.build_fixtures(c5.continental["comps"]["CL"]["groups"][0], Rng.new(5))
+		c5.continental["comps"]["CL"]["group_fixtures"][0] = gfx
+	while guard < 6 and not played:
+		guard += 1
+		if Continental.user_fixture(c5).is_empty():
+			Continental.resolve_matchday(w5, c5, Rng.new(40 + guard))
+			continue
+		c5.current_league().round_index = int(c5.continental["next_round_at"])
+		while Cup.round_due(c5):
+			Cup.resolve_round(w5, c5, Rng.new(3))
+		var round_before: int = c5.current_league().round_index
+		var md_before: int = int(c5.continental["matchday"])
+		var prize_before: int = int(c5.continental["comps"][str(c5.continental["user_comp"])]["prize_earned"])
+		var res: Dictionary = c5.play_next_match(false)
+		_check(not res.is_empty(), "the continental match is played")
+		_check(c5.current_league().round_index == round_before, "a continental week does not advance the league")
+		_check(int(c5.continental["matchday"]) == md_before + 1, "the continental matchday advances after the match")
+		_check(int(c5.continental["comps"][str(c5.continental["user_comp"])]["prize_earned"]) >= prize_before, "continental prize money is tracked")
+		played = true
+	_check(played, "a continental week was played")
+	# Persistence and old-save defaults.
+	SaveSystem.delete_slot(5)
+	SaveSystem.save_slot(5, c3.to_dict(), {"manager": "Group Tester"})
+	var loaded = Career.from_dict(SaveSystem.load_slot(5))
+	_check(int(loaded.continental.get("matchday", -1)) == int(c3.continental["matchday"]), "continental state persists in the save")
+	_check(loaded.continental_history.size() == c3.continental_history.size(), "continental history persists in the save")
+	SaveSystem.delete_slot(5)
+	var old_d: Dictionary = c3.to_dict()
+	old_d.erase("continental")
+	old_d.erase("continental_history")
+	var old_loaded = Career.from_dict(old_d)
+	_check(not old_loaded.continental.is_empty() and old_loaded.continental_history.is_empty(), "older saves get seeded continental competitions and empty history")
+	# Season rollover archives the winners and starts a new season.
+	var w6 = WorldGenerator.generate(4242, ["TR"])
+	var c6 = Career.create_with_world("Rollover", w6.leagues["TR_L1"].club_ids[3], w6)
+	Continental.finish(w6, c6, Rng.new(11))
+	c6.current_league().round_index = c6.current_league().fixtures.size()
+	c6.start_next_season()
+	_check(c6.continental_history.size() == 1, "season rollover archives the continental winners")
+	var archived: Dictionary = c6.continental_history[0]
+	var archived_ok := true
+	for key in Continental.KEYS:
+		if str(archived.get(key, {}).get("winner_id", "")) == "":
+			archived_ok = false
+	_check(archived_ok, "all three winners are archived with their ids")
+	_check(int(c6.continental.get("season", 0)) == w6.season and int(c6.continental.get("matchday", -1)) == 0, "the new continental season starts fresh")
+	# The UI status line works for every state.
+	_check(Continental.user_status(c6) != "", "continental status text is available")
+
+
 func _test_ai_manager() -> void:
 	print("[ai manager]")
 	var w = WorldGenerator.generate(4321, ["TR"])
@@ -919,6 +1087,7 @@ func _test_long_career() -> void:
 				seen[pid] = true
 		_check(world_ok, "season %d leaves a consistent world (no duplicate or ghost players, no negative budgets)" % (season_i + 1))
 		_check(career.cup_history.size() == season_i + 1, "season %d archives the cup" % (season_i + 1))
+		_check(career.continental_history.size() == season_i + 1, "season %d archives the continental winners" % (season_i + 1))
 		_check(career.free_agent_ids.size() <= FreeAgents.MAX_POOL, "season %d keeps the free-agent pool bounded" % (season_i + 1))
 		_check(career.loans.is_empty(), "season %d starts without active loans" % (season_i + 1))
 		_check(w.clubs.has(club_id) and w.clubs[club_id].player_ids.size() >= Transfers.MIN_SQUAD, "season %d keeps the user's squad valid" % (season_i + 1))
@@ -927,6 +1096,7 @@ func _test_long_career() -> void:
 		var loaded = Career.from_dict(SaveSystem.load_slot(5))
 		_check(loaded.manager_name == "Long Haul" and loaded.world.season == w.season, "season %d save roundtrips" % (season_i + 1))
 		_check(loaded.cup.get("ties", []).size() == career.cup.get("ties", []).size() and loaded.free_agent_ids.size() == career.free_agent_ids.size(), "season %d cup and free-agent state roundtrip" % (season_i + 1))
+		_check(int(loaded.continental.get("matchday", -1)) == int(career.continental.get("matchday", -2)), "season %d continental state roundtrips" % (season_i + 1))
 		SaveSystem.delete_slot(5)
 
 

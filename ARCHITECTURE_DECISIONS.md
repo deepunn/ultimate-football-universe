@@ -489,3 +489,28 @@ The compact real-world save packs one column entry per player and rebuilt the wo
 
 - Id gaps from releases, academy promotions and generated players roundtrip correctly; the cost is ~3 KB raw (under 1 KB gzipped) per real save.
 - The save version stays 2 because the change is additive and backward compatible.
+
+## ADR-027: Continental competitions as career-level state with an adaptive field
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The world had domestic leagues and one national cup, but no European-style club competitions. The master prompt asks for Champions League / Europa League / Conference League with qualification from league positions and cup winners, groups and knockouts interleaved with the calendar, prize money and history. The world database has no confederation field, and the fictional and real worlds differ wildly in size (6 vs 39 top divisions), so a fixed 32-club format would either overflow or starve the small world.
+
+### Decision
+
+- `scripts/core/continental.gd` owns three competitions (Champions League, Europa League, Conference League) as **career-level state** (`career.continental`, `career.continental_history`), exactly like the national cup: the compact world save format is untouched and older saves get a seeded competition on load.
+- Field size adapts to the world: 8 clubs per competition for up to 4 top divisions, 16 for up to 12, 32 otherwise. Each competition is split into groups of four (double round-robin, 6 matchdays) followed by a knockout bracket seeded from the group tables (winners vs the next group's runners-up).
+- Qualification is a deterministic pool: top-division champions first (leagues ordered by average club reputation), then every remaining top-division place in table order rank by rank, then lower divisions only if more clubs are needed. The pool is split CL / EL / CL3 and the national cup winner is pushed into the EL. At the first season of a career (no final tables yet) club reputation stands in for the table; at rollovers the final standings are snapshotted before the world resets.
+- Matchdays are scheduled every `step` league rounds starting at round 5 (odd rounds, so cup weeks at multiples of 4 never collide); a continental week does not advance the league, like a cup week. The step shrinks to 1 for short leagues so the full bracket fits the calendar.
+- The user's match in a continental week is played through the normal match flow (positional engine with half time, or the statistical engine in the fast path); all other ties use the statistical engine with deterministic RNGs. Drawn knockout ties are decided by a shootout.
+- Prize money: a participation prize, group win/draw bonuses, per-knockout-round prizes and a champion bonus, paid into club budgets (the user's competition tracks the user's own earnings).
+
+### Consequences
+
+- Saves stay compatible in both directions; a mid-season old save gets a competition seeded from the current tables (an approximation, documented).
+- Every top-division champion enters a competition, and position order within a league is respected - tested.
+- When the user's league is very short and the bracket outruns it, remaining matchdays are resolved at the season rollover (the user may miss a final); this is the same fallback the cup already uses and is documented as a limit.
+- Only the user's country has a simulated national cup, so only its winner can qualify through a cup; other countries' cup winners are represented by league positions only.

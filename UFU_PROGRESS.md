@@ -2,9 +2,17 @@
 
 ## Current phase
 
-Phase 25 - long-career integration test (two full seasons with cups, free agents, loans and save/load active), on top of match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.25.0, unreleased on main).
+Phase 26 - continental club competitions (Champions League / Europa League / Conference League), on top of the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.26.0, unreleased on main).
 
-## Completed in the latest iteration (v0.25.0 work)
+## Completed in the latest iteration (v0.26.0 work)
+
+- Continental club competitions (`scripts/core/continental.gd`): Champions League, Europa League and Conference League run every other league round. The field adapts to the world (8/16/32 clubs per competition), each competition is a 6-matchday group stage (groups of four, double round-robin) followed by a knockout bracket seeded from the group tables, with penalties for drawn ties.
+- Qualification: top-division champions first (leagues by average club reputation), then every remaining top-division place in table order, then lower divisions only if the pool is short; the national cup winner enters the Europa League. Final standings are snapshotted at the rollover before the tables reset; the first season uses club reputation.
+- Integration: continental weeks do not advance the league, dashboard/nav show the next continental fixture, the match screen shows the competition name, and the Table tab has a continental panel (status, group table, prize earned, last winners). Prize money flows into club budgets and the season archive keeps the three winners.
+- Saves: `continental` and `continental_history` are career-level fields with old-save defaults (a competition is seeded on load), so the compact world format is untouched.
+- 544 core checks + 154 UI checks pass.
+
+## Completed in the v0.25.0 iteration
 
 - Long-career integration test: two complete seasons in a fictional world (league rounds plus cup weeks, with rollovers in between) verifying that the world stays consistent (no duplicate or ghost players, no negative club budgets), the national cup is archived each season, the free-agent pool stays bounded, loans are cleared at rollover, the user's squad stays valid, and the career save roundtrips after each season.
 - 513 core checks + 153 UI checks pass.
@@ -147,16 +155,15 @@ Engine quality pass, priority fixes 1-5 from the user's improvement plan:
 ## Remaining backlog (priority order)
 
 1. Quality pass on the existing systems and engines (match engine, AI, transfers, finances, training, injuries, set pieces, weather, half-time flow, world simulation), then visual improvements (2D/3D match, menu, phone, press presentation).
-2. Continental competitions (group/knockout) with entry from league positions; national cups for the other countries.
-3. Dynamic events; media questions reacting to form and transfers.
-4. Database editor / mod manager.
-5. Live in-play substitutions/instructions.
-6. Skeletal animation and richer player sprites in the 2D/3D match.
+2. National cups for the other countries; dynamic events; media questions reacting to form and transfers.
+3. Database editor / mod manager.
+4. Live in-play substitutions/instructions.
+5. Skeletal animation and richer player sprites in the 2D/3D match.
 
 ## Latest tests
 
-- `run_tests.gd`: 457 passed, 0 failed (~83 s).
-- `test_ui.gd`: 153 passed, 0 failed.
+- `run_tests.gd`: 544 passed, 0 failed (~140 s).
+- `test_ui.gd`: 154 passed, 0 failed.
 
 ## Known bugs
 
