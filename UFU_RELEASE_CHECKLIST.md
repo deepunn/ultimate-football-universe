@@ -1,6 +1,6 @@
 # UFU RELEASE CHECKLIST
 
-Policy: no small/public releases. Publish one big release only when the major systems are complete, tested, the APK is built by CI and verified on a physical device. Publishing a GitHub Release/tag requires explicit user authorization.
+Policy: no small/public releases. Publish one big release when the major systems are complete, tested and the APK is built by CI. The user waived the physical-device verification gate on 2026-12-23 (device verification is still recommended). Publishing a GitHub Release/tag requires explicit user authorization.
 
 Current state: main at v0.13.0 work (unreleased); last published release v0.5.0. Version is 0.14.0 / versionCode 14.
 
@@ -27,7 +27,7 @@ Current state: main at v0.13.0 work (unreleased); last published release v0.5.0.
 
 ## Device verification (requires the user)
 
-- [ ] Install the APK on the Android tablet (allow unknown apps)
+- [ ] (Waived by the user 2026-12-23) Install the APK on the Android tablet (allow unknown apps)
 - [ ] Launch, create a new career with the real database, play a match in 2D and 3D
 - [ ] Check boardroom, player talk, interactive half time, transfers, youth, media, phone, save/load, next season
 - [ ] Capture landscape and portrait screenshots; record device model, Android version and any issues in `MOBILE_UI_QA_REPORT.md` / `KNOWN_ISSUES.md`
