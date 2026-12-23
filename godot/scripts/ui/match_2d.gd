@@ -37,6 +37,7 @@ var _replay_active := false
 var _replay_until := 0.0
 var _replay_return_minute := 0.0
 var _replay_return_speed := 0.0
+var _replay_pending := 0.0
 var _home_goals := 0
 var _away_goals := 0
 
@@ -187,6 +188,10 @@ func _process(delta: float) -> void:
 	while _event_index < _events.size() and float(_events[_event_index]["minute"]) <= _minute:
 		_apply_event(_events[_event_index])
 		_event_index += 1
+	if _replay_pending > 0.0:
+		_replay_pending = maxf(0.0, _replay_pending - delta)
+		if _replay_pending == 0.0 and has_replay():
+			replay_last_goal()
 	if _celebrate > 0.0:
 		_celebrate = maxf(0.0, _celebrate - delta)
 	if _goal_flash > 0.0:
@@ -225,6 +230,7 @@ func _apply_event(ev: Dictionary) -> void:
 				_away_goals += 1
 			last_event_text = "GOAL!  %s  %d-%d  (%d')" % [pname, _home_goals, _away_goals, last_event_minute]
 			_last_goal_minute = float(last_event_minute)
+			_replay_pending = 0.0 if reduced_motion else 3.0
 			_celebrate = 2.8
 			_goal_flash = 0.0 if reduced_motion else 2.2
 			_scorer_name = pname
@@ -239,6 +245,14 @@ func _apply_event(ev: Dictionary) -> void:
 			last_event_text = "%d'  RED CARD  %s" % [last_event_minute, pname]
 		"offside":
 			last_event_text = "%d'  Offside" % last_event_minute
+		"corner":
+			last_event_text = "%d'  Corner  %s" % [last_event_minute, pname]
+		"freekick":
+			last_event_text = "%d'  Free kick  %s" % [last_event_minute, pname]
+		"penalty":
+			last_event_text = "%d'  PENALTY!  %s" % [last_event_minute, pname]
+		"injury":
+			last_event_text = "%d'  Injury  %s" % [last_event_minute, pname]
 		"sub":
 			last_event_text = "%d'  %s" % [last_event_minute, str(ev.get("text", "Substitution"))]
 			var out_id := str(ev.get("out", ""))
@@ -530,6 +544,7 @@ func pause_at(minute: float) -> void:
 
 
 func _cancel_replay() -> void:
+	_replay_pending = 0.0
 	if _replay_active:
 		_replay_active = false
 		_speed = _replay_return_speed
@@ -544,6 +559,7 @@ func replay_last_goal() -> bool:
 	## returns to the live minute. Purely presentational: the result does not change.
 	if _last_goal_minute < 0.0 or _finished or _replay_active:
 		return false
+	_replay_pending = 0.0
 	_replay_active = true
 	_replay_return_minute = _minute
 	_replay_return_speed = _speed

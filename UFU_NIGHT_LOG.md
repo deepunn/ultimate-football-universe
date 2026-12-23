@@ -97,3 +97,4 @@
 - REPLAY button (enabled after a goal) rewinds to the last goal, plays it at 45% speed and restores the live minute; goal ticker text now includes the score.
 - Fixed: a replay interrupted by skip/half-time left the slow replay speed active for the second half; `_cancel_replay` restores it.
 - Tests: 372 core / 121 UI.
+- Follow-up: goals now queue an automatic slow-motion replay after the celebration, and corner/free-kick/penalty/injury events get their own ticker lines.
