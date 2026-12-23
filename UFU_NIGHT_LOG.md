@@ -39,3 +39,11 @@
 - Scouting reports are deterministic per career/round/player hash and always bracket the true overall and potential; confidence derives from `career.scout_quality`.
 - Tests: core 145 -> 181, UI 66 -> 79. Visual QA of transfer negotiation panel, scouting notice and youth academy.
 - Checkpoint: commit on main, version bumped to 0.7.0 (unreleased). CI release workflow only runs on tags; no release without authorization.
+
+## Iteration 6 - media, press conferences, board expectations (v0.8.0 work)
+
+- Files: `scripts/core/media.gd` (new), `scripts/core/career.gd` (press state, season reset, board review, save fields), `scripts/ui/career_screen.gd` (Media & Press tab, dashboard prompt, board target sub-line, sidebar compaction for 9 nav items), tests, screenshots, docs.
+- Media conference generation is deterministic from world seed, season, round and club id; option effects are explicit dictionaries applied on submit; board expectation sorts league clubs by reputation.
+- UI fixes from visual QA: wrapped long notices instead of clipped single-line labels; short "Press held" toast so the top bar does not overflow at 1280 px; left-aligned answer buttons; dashboard media summary shortened to fit.
+- Tests: core 181 -> 205, UI 79 -> 85. Screenshots 19/20 and updated dashboard.
+- Checkpoint: commit on main, version bumped to 0.8.0 (unreleased).

@@ -24,8 +24,8 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Substitutions & in-match AI | 5 | Half-time and in-match subs, fatigue carry-over, AI formation/mentality response, assistant auto-subs toggle |
 | Match visualization 2D | 5 | Broadcast top-down view drawn from the simulation timeline: full markings, player figures with kits/numbers/run cycles, possession ring, ball height/shadow, 5 camera modes; visually verified |
 | Match visualization 3D | 5 | Stadium bowl + crowd + floodlights + ad boards + nets + player figures with limbs + ball shadow + broadcast camera + celebrations; driven by the real simulation timeline; animation is procedural, not skeletal |
-| Career / manager life | 3 | Calendar, news, record/reputation, personal bank and salary, social posts with consequences, followers |
-| Media & social | 0 | Not started (only generated club news text) |
+| Career / manager life | 4 | Calendar, news, record/reputation, personal bank and salary, social posts with consequences, followers, press conferences, board expectations and end-of-season review |
+| Media & social | 4 | Pre-match press conferences (3 questions x 3 answers, deterministic, real effects on morale/fans/board/reputation), press history, phone news feed, social posts; no pundit/commentary layer yet |
 | Transfers & scouting | 5 | User market with transfer windows (Jan/Jul/Aug), negotiated bids with fee + wage sliders and counter offers, scouting assignments and reports (ability/potential ranges with confidence), budget/wage/squad rules, persistence; tested + screenshot verified |
 | Youth development | 5 | User youth academy tab: seasonal intake, weekly attribute development, promote to senior squad (wage/squad checks), release; persists in both fictional and compact real saves; tested + screenshot verified |
 | Economy | 4 | Weekly income/expenses applied, club ledger, personal salary/living costs, finances screen; tested |

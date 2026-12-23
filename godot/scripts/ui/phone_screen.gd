@@ -428,7 +428,7 @@ func _build_settings() -> void:
 		else:
 			row.add_child(UI.label("Slot %d  ·  empty" % int(slot["slot"]), 12, UI.MUTED))
 	_body.add_child(UI.divider())
-	_body.add_child(UI.label("Ultimate Football World · v0.7 · Godot 4.8", 12, UI.MUTED))
+	_body.add_child(UI.label("Ultimate Football World · v0.8 · Godot 4.8", 12, UI.MUTED))
 	_body.add_child(UI.wrapped_label("Data attribution: club and squad data derived from Wikipedia (CC BY-SA 4.0). No API keys or secrets are shipped with the game.", 12, UI.MUTED))
 
 

@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 7 - Transfer windows, bid negotiation, scouting and youth academy on top of the match depth, 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 8 - Media, press conferences and board expectations on top of transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-22
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.7.0 (versionCode 7, unreleased)
+- **Version:** 0.8.0 (versionCode 8, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -27,7 +27,7 @@
 - [x] Club and personal finances with a weekly ledger and history
 - [x] Settings/credits screen and expanded main menu
 - [x] Player match ratings, man of the match, ratings panel, substitutions and in-match AI management (formations/tactics/subs at half time and during the half)
-- [x] Transfer windows, negotiated bids (counter offers, wage demands), scouting reports and a youth academy with promote/release and weekly development\n- [x] Automated tests: 181 core checks + 79 UI flow checks, all headless (run in CI before export)
+- [x] Transfer windows, negotiated bids (counter offers, wage demands), scouting reports and a youth academy with promote/release and weekly development\n- [x] Pre-match press conferences with real effects on morale/fans/board/reputation, board season expectations with on-track status and an end-of-season objective review\n- [x] Automated tests: 205 core checks + 85 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves

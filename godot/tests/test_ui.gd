@@ -6,6 +6,7 @@ extends SceneTree
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
+const Media = preload("res://scripts/core/media.gd")
 
 var _passed := 0
 var _failed := 0
@@ -238,6 +239,27 @@ func _run() -> void:
 	cs._on_release_youth(rel_pid)
 	await _frames(2)
 	_check(app.career.youth_ids.size() == ycount - 1 and not app.career.world.players.has(rel_pid), "prospect released via the youth tab")
+	cs = app.current_screen
+
+	# Media tab: hold a press conference and check the dashboard prompt.
+	cs._show_tab("media")
+	await _frames(2)
+	_check(cs._content.get_child_count() > 4, "media tab renders the board expectation and press conference")
+	_check(app.career.press_history.is_empty(), "no press conference held yet")
+	cs._on_press_pick(0, 0)
+	await _frames(1)
+	cs._on_press_pick(1, 0)
+	await _frames(1)
+	cs._on_press_pick(2, 0)
+	await _frames(1)
+	cs._on_press_submit()
+	await _frames(2)
+	_check(app.career.press_history.size() == 1 and cs._media_notice.contains("Press conference before"), "press conference submitted through the media tab")
+	_check(not Media.can_hold(app.career)["ok"], "press conference unavailable until the next round")
+	_check(cs._content.get_child_count() > 3, "media tab shows press history after the conference")
+	cs._show_tab("dashboard")
+	await _frames(2)
+	_check(cs._content.get_child_count() > 0, "dashboard renders with the media prompt")
 	cs = app.current_screen
 
 	# Training and finances tabs.

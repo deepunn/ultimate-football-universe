@@ -2,6 +2,7 @@ extends SceneTree
 
 const Transfers = preload("res://scripts/core/transfers.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
+const SaveSystem = preload("res://scripts/core/save_system.gd")
 
 var _app
 
@@ -20,6 +21,7 @@ func _shot(name: String) -> void:
 	print("SHOT ", path, " ", img.get_width(), "x", img.get_height())
 
 func _run() -> void:
+	SaveSystem.delete_slot(1)
 	var scene: PackedScene = load("res://scenes/main.tscn")
 	_app = scene.instantiate()
 	root.add_child(_app)
@@ -35,6 +37,13 @@ func _run() -> void:
 	await _shot("02_new_career")
 	_app.start_new_career("Alex Morgan", _app.current_screen._selected_club_id)
 	await _shot("03_dashboard")
+	_app.current_screen._show_tab("media")
+	await _shot("19_media")
+	_app.current_screen._on_press_pick(0, 0)
+	_app.current_screen._on_press_pick(1, 0)
+	_app.current_screen._on_press_pick(2, 0)
+	_app.current_screen._on_press_submit()
+	await _shot("20_media_done")
 	_app.current_screen._show_tab("squad")
 	await _shot("04_squad")
 	_app.current_screen._show_player(_app.career.current_club().player_ids[0])
@@ -86,4 +95,6 @@ func _run() -> void:
 	_app.current_screen._on_toggle_ratings()
 	_app.current_screen._on_continue()
 	await _frames(4)
+	# The match-end autosave writes slot 1; remove it so test runs start clean.
+	SaveSystem.delete_slot(1)
 	quit()

@@ -1,0 +1,40 @@
+# Visual QA Report
+
+Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run` at 1280x800 (OpenGL3), drives the UI programmatically, and saves PNGs to `/tmp/shots/`; each screenshot is inspected manually. Latest run: v0.8.0 work.
+
+| Shot | Screen | Verified |
+|---|---|---|
+| 01 | Main menu | Title, primary actions, load slots, version label readable |
+| 02 | New career | Country/league/club picker, start disabled/enabled states |
+| 03 | Dashboard | Next fixture, PLAY MATCH, media prompt, board target sub-line, stat cards, news |
+| 04 | Squad | Header actions, every player row, sorted columns |
+| 05 | Player profile | Attribute groups, condition bars, season/career stats |
+| 06 | League table | All rows, user highlight |
+| 07 | Match live (2D) | Pitch markings, 22 figures with kits/numbers, ball, scoreboard, ticker, controls |
+| 08 | Match end | Full-time score, stats line with possession/shots/xG/MOTM, CONTINUE button |
+| 09 | Tactics | Formation buttons, projected XI, sliders, auto-subs toggle text |
+| 10 | Transfers | Window banner, filters, player rows with report/status, BUY/BID/SCOUT buttons |
+| 11 | Training | Focus options and weekly report |
+| 12 | Finances | Club ledger, personal finances |
+| 13-14 | Phone / Social | App grid, social feed and posting |
+| 15 | Settings | Presentation default, save slots, credits |
+| 16 | Match ratings | Both teams, minutes, G/A, colour-coded rating chips, MOTM tag, substitutions, close button |
+| 17 | Transfer negotiation | Negotiation card (fee + wage sliders, asking price, demand, budget, wage room), scouting notice, scouting section |
+| 18 | Youth academy | Prospect table with OVR/POT/wage/value, promote/release buttons, scout quality |
+| 19 | Media & Press | Board expectation card, three questions with three options, effect hints, submit button |
+| 20 | Media & Press (held) | Confirmation notice, history entry with answers and effects |
+
+## Findings fixed during QA
+
+- **Ratings panel opened visible** on first build because new `Control` nodes default to visible: set `visible = false` on creation.
+- **Half-time lineup** did not reflect first-half substitutions; `end_lineups` added to the half result.
+- **MOTM from losing side**: now prefers the best player on the winning team when within 0.2 of the top rating.
+- **Long notices** (press summary, transfer/scout messages) overflowed horizontally and could push the top bar: switched to wrapped labels; toast shortened to "Press held".
+- **Answer buttons** were centre-aligned with the radio mark floating mid-button: left-aligned.
+- **Dashboard media line** was clipped: shortened to include only opponent and target position.
+- **Sidebar** with 9 nav items needed tighter spacing (42 px buttons, 6 px gap) to fit 800 px height without scrolling.
+
+## Known gaps
+
+- Screenshots are desktop 1280x800 only; no 16:9/4:3 tablet or phone-resolution capture yet (see `MOBILE_UI_QA_REPORT.md`).
+- 3D match visuals were verified in earlier releases but the 3D shot was not regenerated in this pass.

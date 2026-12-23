@@ -1,0 +1,22 @@
+# Autonomous Worklog
+
+Chronological log of autonomous development iterations. Details per session are in `UFU_NIGHT_LOG.md`; test counts are re-run after every change.
+
+## Iteration 4 - match depth (commit 0734fa8, v0.6.0)
+- Player action tracking merged across halves, 3.0-10.0 match ratings, MOTM, post-match ratings panel.
+- Half-time and in-match substitutions, fatigue carry-over, AI half-time formation/mentality responses, assistant auto-subs toggle.
+- Fixed double appearances/fitness drain bug.
+- Tests: 145 core / 66 UI. Verified shots 08 and 16.
+
+## Iteration 5 - transfers, scouting, youth (commit 95a2e16, v0.7.0)
+- Transfer windows (January, July, August) enforcing the user market.
+- BID negotiation panel with fee/wage sliders, counter offers, wage demands.
+- Scouting department (assignments, two-week reports with ability/potential ranges and confidence).
+- Youth Academy tab (seasonal intake, weekly development, promote/release) and compact real-save safety (prospects have empty club_id until promoted).
+- Tests: 181 core / 79 UI. Verified shots 10, 17, 18.
+
+## Iteration 6 - media & boardroom (v0.8.0)
+- `media.gd`: deterministic pre-match press conferences (3x3 options with explicit effects), press history, news integration.
+- Board expectations from reputation rank with on-track status, dashboard prompt, end-of-season objective review in `season_archive`.
+- UI polish from QA: wrapped notices, shorter toast, left-aligned answer buttons, tighter sidebar for 9 tabs.
+- Tests: 205 core / 85 UI. Screenshots 19 and 20.

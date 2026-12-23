@@ -1,15 +1,15 @@
 # CURRENT TASK
 
-**Task:** v0.7.0 - transfer windows, negotiated bids, scouting and a user youth academy on top of the v0.6.0 match depth work. 181 core + 79 UI tests pass on main (unreleased).
+**Task:** v0.8.0 - media, pre-match press conferences and board expectations on top of v0.7.0 transfer windows/scouting/youth and v0.6.0 match depth. 205 core + 85 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
-- Transfer windows (January, July, August); BUY and BID blocked outside windows with a banner.
-- BID negotiation panel (fee + wage sliders, counter offers, player wage demands, rejection reasons).
-- Scouting department: assign scouts (max 3, EUR 25K, two match weeks), deterministic reports with overall/potential ranges and confidence, shown on rows and in a scouting panel.
-- Youth Academy tab: seasonal intake, weekly development, promote (squad/wage checks) and release; persisted in fictional and compact real saves.
+- Media & Press tab: 3-question pre-match press conference (deterministic per round) with three answers each and explicit effects on squad morale, fan confidence, board confidence and manager reputation; one per round; press history; club news entry; persisted.
+- Board expectation from club reputation rank (continental places / top half / avoid relegation) shown on dashboard and Media tab; end-of-season objective review adjusts board confidence/reputation and is stored in `season_archive`.
+- Dashboard media prompt; sidebar compacted to fit 9 tabs at 800 px.
+- QA docs added: `VISUAL_QA_REPORT.md`, `MOBILE_UI_QA_REPORT.md`, `AUTONOMOUS_WORKLOG.md`, `RESUME_INSTRUCTIONS.md`.
 
 **Next (agent):**
-- Continue backlog: set-piece routines and interactive in-match management (user subs), richer 2D animation/weather/replays, boardroom/media/press, free agents and loans, editor/mods, audio, accessibility, world expansion.
+- Continue backlog: interactive in-match user substitutions/team talks, set-piece routines, weather/replays/commentary, loans/free agents, board requests, editor/mods, audio, accessibility, world expansion (promotion/relegation, cups), mobile narrow-layout pass.
 
 **Next (user):**
-- Install the latest APK on the tablet when convenient and verify on-device launch; authorize a release when ready for v0.7.0.
+- Install the latest APK on the tablet when convenient and verify on-device launch; authorize a release when ready.

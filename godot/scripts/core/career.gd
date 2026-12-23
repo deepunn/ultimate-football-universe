@@ -11,6 +11,7 @@ const Transfers = preload("res://scripts/core/transfers.gd")
 const Training = preload("res://scripts/core/training.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
+const Media = preload("res://scripts/core/media.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -41,6 +42,8 @@ var scout_reports := {}
 var scout_assignments := []
 var scout_quality := 50
 var youth_ids := []
+var press_round := -1
+var press_history: Array = []
 
 
 static func create(p_manager_name: String, p_club_id: String, seed_value: int):
@@ -334,14 +337,18 @@ func start_next_season() -> void:
 		for row in final_table:
 			if row["is_user"]:
 				user_pos = int(row["pos"])
-	season_archive.append({"season": world.season, "champion": champion, "user_position": user_pos})
+	var review: Dictionary = Media.review_objective(self, final_table, user_pos)
+	season_archive.append({"season": world.season, "champion": champion, "user_position": user_pos,
+		"objective_met": bool(review["met"]), "objective_target": int(review["target_pos"])})
 	LeagueSim.advance_season(world, Rng.new(world.seed_value + world.season * 104729))
 	date_year = world.season
 	date_month = 8
 	date_day = 1
 	last_match = {}
+	press_round = -1
 	_add_news("Season %s begins. %s finished %s last season." % [season_label(), current_club().name, _ordinal(user_pos)])
 	_add_news("Champion of the previous season: %s." % champion)
+	_add_news(str(review["text"]))
 	run_preseason()
 	ensure_youth_intake(true)
 
@@ -391,7 +398,8 @@ func to_dict() -> Dictionary:
 		"followers": followers, "social_posts": social_posts.duplicate(true),
 		"auto_subs": auto_subs, "scout_reports": scout_reports.duplicate(true),
 		"scout_assignments": scout_assignments.duplicate(true), "scout_quality": scout_quality,
-		"youth_ids": youth_ids.duplicate(),
+		"youth_ids": youth_ids.duplicate(), "press_round": press_round,
+		"press_history": press_history.duplicate(true),
 	}
 
 
@@ -424,4 +432,6 @@ static func from_dict(d: Dictionary):
 	c.scout_assignments = d.get("scout_assignments", []).duplicate(true)
 	c.scout_quality = int(d.get("scout_quality", 55))
 	c.youth_ids = d.get("youth_ids", []).duplicate()
+	c.press_round = int(d.get("press_round", -1))
+	c.press_history = d.get("press_history", []).duplicate(true)
 	return c

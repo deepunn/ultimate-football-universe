@@ -2,9 +2,15 @@
 
 ## Current phase
 
-Phase 7 - transfer windows, negotiation, scouting and youth academy on top of match depth, 2D broadcast presentation, smartphone, training and finances (v0.7.0, unreleased on main).
+Phase 8 - media, press conferences and board expectations on top of transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.8.0, unreleased on main).
 
-## Completed in the latest iteration (v0.7.0 work)
+## Completed in the latest iteration (v0.8.0 work)
+
+- Media & Press tab with pre-match press conference: three deterministic questions (upcoming opponent, key player, season target by table position), three answers each with explicit effects on squad morale, fan confidence, board confidence and manager reputation; one conference per round, press history, news entry, persisted.
+- Board season expectation derived from club reputation rank (continental places / top half / avoid relegation) shown on the dashboard, Media tab and end-of-season review; the review adjusts board confidence and reputation and is archived in `season_archive`.
+- 205 core checks + 85 UI checks pass; Media screenshots (questions, history, dashboard prompt) visually verified.
+
+## Completed in the previous iteration (v0.7.0 work)
 
 - Transfer windows for the user (January, July, August); transfers blocked with a clear banner outside windows.
 - Negotiated transfers: BID opens a panel with fee and wage sliders; seller can accept, counter or reject; lowball and under-demand wage offers rejected; signing updates budgets, squad, wage and shirt number.
@@ -45,8 +51,8 @@ Phase 7 - transfer windows, negotiation, scouting and youth academy on top of ma
 
 ## Latest tests
 
-- `run_tests.gd`: 181 passed, 0 failed.
-- `test_ui.gd`: 79 passed, 0 failed.
+- `run_tests.gd`: 205 passed, 0 failed.
+- `test_ui.gd`: 85 passed, 0 failed.
 
 ## Known bugs
 

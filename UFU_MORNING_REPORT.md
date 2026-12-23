@@ -50,3 +50,9 @@
 - Transfer windows (Jan/Jul/Aug) gate user transfers; BID negotiation with fee/wage sliders and counter offers; scouting assignments produce two-week reports with ability/potential ranges; Youth Academy tab with seasonal intake, weekly development, promote and release.
 - Tests now 181 core + 79 UI. Screenshots 17 (negotiation) and 18 (youth academy) added.
 - No release tagged for 0.7.0; CI will build an APK on push/tag, publishing requires your go-ahead.
+
+## Update - media, press conferences, board expectations (v0.8.0 work)
+
+- New Media & Press tab: pre-match press conferences (3 questions, 3 answers with visible effects), press history, news feed integration, dashboard prompt.
+- Board expectation derived from club stature with on-track status and end-of-season review (confidence, reputation, archive).
+- Tests now 205 core + 85 UI. No release tagged for 0.8.0; publishing needs your authorization.

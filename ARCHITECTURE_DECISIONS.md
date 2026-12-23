@@ -257,3 +257,24 @@ Transfers were instant purchases at asking price available at any time; there wa
 
 - New real-world squad players created at runtime (academy graduates after promotion) are stored in the `extra` array of the compact save; unpromoted prospects also appear there until released, with `club_id` empty.
 - Existing saves load with empty scouting/academy state; the first intake is created on a new career, not retroactively on old saves.
+
+## ADR-016: Media, press conferences and board expectations
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+Manager life had results, finances, social posts and news, but no pre-match media obligations or season-level board target. Board and fan confidence only moved with match results.
+
+### Decision
+
+- `scripts/core/media.gd` builds a deterministic pre-match conference from the next fixture, league table position and a seeded RNG (`seed * 131 + season * 977 + round * 31 + hash(club_id)`). Each of three questions has three options with explicit effect dictionaries (`morale`, `fans`, `board`, `rep`) and a human-readable effect line.
+- `Media.hold(career, picks)` validates the picks, applies clamped effects to the club, squad players and manager reputation, records `press_round` (one conference per round) and pushes a `press_history` entry plus a news line. State persists via `career.to_dict`/`from_dict`.
+- `Media.board_expectation(career)` derives the season target from the club's reputation rank within its league (top 4 / top half / avoid bottom two). `Media.review_objective` runs in `start_next_season` before the rollover, adjusts board confidence and reputation, adds a review news line and stores `objective_met`/`objective_target` in `season_archive`.
+- UI: "Media & Press" nav tab (press card, board expectation, history) and a dashboard prompt card. Press is optional and never blocks playing a match, so existing flows and tests remain valid.
+
+### Consequences
+
+- Press conferences are optional upside/trade-off choices; AI clubs do not hold them.
+- Existing saves load with `press_round = -1` and empty history; the next fixture immediately offers a conference.

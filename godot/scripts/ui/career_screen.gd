@@ -8,6 +8,7 @@ const ClubData = preload("res://scripts/data/club.gd")
 const PlayerData = preload("res://scripts/data/player.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
+const Media = preload("res://scripts/core/media.gd")
 
 var _app
 var _career
@@ -26,6 +27,9 @@ var _bid_player_id := ""
 var _bid_fee := 0
 var _bid_wage := 0
 var _bid_notice := ""
+var _press_picks := []
+var _press_picks_round := -2
+var _media_notice := ""
 
 
 func build(app) -> Control:
@@ -77,7 +81,7 @@ func _ready() -> void:
 	var nav_panel := UI.panel(UI.SURFACE, 0, 14)
 	nav_panel.custom_minimum_size = Vector2(230, 0)
 	body.add_child(nav_panel)
-	var nav := UI.vbox(8)
+	var nav := UI.vbox(6)
 	nav_panel.add_child(nav)
 	nav.add_child(UI.label("CLUB", 12, UI.MUTED, true))
 	_add_nav(nav, "dashboard", "Dashboard")
@@ -88,6 +92,7 @@ func _ready() -> void:
 	_add_nav(nav, "training", "Training")
 	_add_nav(nav, "finances", "Finances")
 	_add_nav(nav, "table", "League Table")
+	_add_nav(nav, "media", "Media & Press")
 	nav.add_child(UI.divider())
 	_status_lbl = UI.wrapped_label("", 13, UI.MUTED)
 	nav.add_child(_status_lbl)
@@ -124,7 +129,7 @@ func _process(delta: float) -> void:
 
 
 func _add_nav(nav: VBoxContainer, key: String, text: String) -> void:
-	var b := UI.button(text, Callable(self, "_show_tab").bind(key), false, 46)
+	var b := UI.button(text, Callable(self, "_show_tab").bind(key), false, 42)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	nav.add_child(b)
 	_nav_buttons[key] = b
@@ -171,6 +176,8 @@ func _show_tab(key: String) -> void:
 			_build_finances()
 		"table":
 			_build_table()
+		"media":
+			_build_media()
 		_:
 			_build_dashboard()
 
@@ -245,6 +252,29 @@ func _build_dashboard() -> void:
 			hero_v.add_child(UI.label(sub, 14, UI.MUTED))
 			hero_v.add_child(UI.button("PLAY MATCH", Callable(self, "_on_continue"), true, 54))
 
+	# Media / press conference prompt
+	var board_exp: Dictionary = Media.board_expectation(_career)
+	var press_can: Dictionary = Media.can_hold(_career)
+	var media_panel := UI.panel(UI.SURFACE, 12, 12, UI.OUTLINE)
+	_content.add_child(media_panel)
+	var mh := UI.hbox(12)
+	media_panel.add_child(mh)
+	mh.add_child(UI.label("MEDIA", 12, UI.MUTED, true))
+	var media_text := "Season complete — no pre-match press conference."
+	if not _career.season_over():
+		var fx_m = _career.next_fixture()
+		if fx_m.is_empty():
+			media_text = "No upcoming fixture."
+		elif press_can["ok"]:
+			media_text = "Press conference pending before %s vs %s  ·  target: top %d." % [fx_m["home"].short_name, fx_m["away"].short_name, int(board_exp["target_pos"])]
+		else:
+			media_text = "Press conference held this week. The next one is before the following fixture."
+	var media_lbl := UI.label(media_text, 14, UI.TEXT, true)
+	media_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	media_lbl.clip_text = true
+	mh.add_child(media_lbl)
+	mh.add_child(UI.small_button("OPEN MEDIA", Callable(self, "_show_tab").bind("media")))
+
 	# Stat cards
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -256,7 +286,7 @@ func _build_dashboard() -> void:
 	grid.add_child(_stat_card("LEAGUE POSITION", "%s of %d" % [_ordinal(_career.user_position()), table.size()], "Points: %d" % _user_points()))
 	grid.add_child(_stat_card("SQUAD", "%d players" % club.player_ids.size(), "Avg overall: %d" % _squad_avg(club)))
 	grid.add_child(_stat_card("TRANSFER BUDGET", UI.money(club.budget), "Wage budget %s/wk" % UI.money(club.wage_budget)))
-	var board_card := _stat_card("BOARD CONFIDENCE", "%d%%" % club.board_confidence, "")
+	var board_card := _stat_card("BOARD CONFIDENCE", "%d%%" % club.board_confidence, "Target: top %d · now %s" % [int(board_exp["target_pos"]), _ordinal(int(board_exp["current_pos"]))])
 	(board_card.get_child(0) as VBoxContainer).add_child(UI.progress(club.board_confidence, UI.GOLD))
 	grid.add_child(board_card)
 	var fan_card := _stat_card("FAN CONFIDENCE", "%d%%" % club.fan_confidence, "")
@@ -787,7 +817,7 @@ func _build_transfers() -> void:
 	if _transfer_notice != "":
 		var notice_panel := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
 		_content.add_child(notice_panel)
-		notice_panel.add_child(UI.label(_transfer_notice, 15, UI.GOLD, true))
+		notice_panel.add_child(UI.wrapped_label(_transfer_notice, 15, UI.GOLD))
 
 	if _bid_player_id != "":
 		var target = _career.world.players.get(_bid_player_id)
@@ -1016,6 +1046,116 @@ func _build_transfers() -> void:
 		h.add_child(scout_btn)
 
 
+# ---------------------------------------------------------------- Media & press
+
+func _on_press_pick(question_index: int, option_index: int) -> void:
+	if question_index < 0 or question_index >= _press_picks.size():
+		return
+	_press_picks[question_index] = option_index
+	_show_tab("media")
+
+
+func _on_press_submit() -> void:
+	var res: Dictionary = Media.hold(_career, _press_picks)
+	if res["ok"]:
+		_media_notice = str(res["summary"])
+		_press_picks = []
+		_press_picks_round = -2
+		_toast.text = "Press held"
+		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
+		_toast_time = 2.5
+	else:
+		_media_notice = str(res["reason"])
+	_show_tab("media")
+
+
+func _build_media() -> void:
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label("MEDIA & PRESS", 26, UI.GOLD, true))
+	head.add_child(UI.label("Press conferences shape morale, fan mood, board confidence and your reputation.", 14, UI.MUTED))
+
+	var exp: Dictionary = Media.board_expectation(_career)
+	var obj_panel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	_content.add_child(obj_panel)
+	var ov := UI.vbox(6)
+	obj_panel.add_child(ov)
+	var oh := UI.hbox(10)
+	ov.add_child(oh)
+	oh.add_child(UI.label("BOARD EXPECTATION", 12, UI.MUTED, true))
+	oh.add_child(UI.spacer())
+	oh.add_child(UI.label("On track" if bool(exp["on_track"]) else "Below expectations", 14, UI.GREEN_LIGHT if bool(exp["on_track"]) else UI.RED, true))
+	ov.add_child(UI.label(str(exp["label"]), 17, UI.TEXT, true))
+	ov.add_child(UI.label("Current position: %s of %d  ·  Board confidence %d%%  ·  Fan confidence %d%%  ·  Manager reputation %d" % [
+		_ordinal(int(exp["current_pos"])), int(exp["club_count"]), int(_career.current_club().board_confidence),
+		int(_career.current_club().fan_confidence), int(_career.manager_reputation)], 14, UI.MUTED))
+
+	if _media_notice != "":
+		var notice_panel := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
+		_content.add_child(notice_panel)
+		notice_panel.add_child(UI.wrapped_label(_media_notice, 15, UI.GOLD))
+
+	var can: Dictionary = Media.can_hold(_career)
+	if not can["ok"]:
+		var msg := str(can["reason"])
+		if _career.season_over():
+			msg = "The season is complete. The board review has been filed; a new press cycle starts next season."
+		_content.add_child(UI.label(msg, 15, UI.MUTED))
+	else:
+		var conf: Dictionary = Media.conference(_career)
+		if not conf.is_empty():
+			var round_key: int = int(conf["round"])
+			if _press_picks_round != round_key or _press_picks.size() != conf["questions"].size():
+				_press_picks = []
+				for i in range(conf["questions"].size()):
+					_press_picks.append(-1)
+				_press_picks_round = round_key
+			var venue_text := "at home" if bool(conf["is_home"]) else "away"
+			_content.add_child(UI.wrapped_label("PRE-MATCH PRESS CONFERENCE  ·  Round %d  ·  vs %s (%s)" % [
+				round_key + 1, str(conf["opponent"]), venue_text], 13, UI.MUTED))
+			var all_picked := true
+			for qi in range(conf["questions"].size()):
+				var q: Dictionary = conf["questions"][qi]
+				var qp := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+				_content.add_child(qp)
+				var qv := UI.vbox(8)
+				qp.add_child(qv)
+				qv.add_child(UI.label("Q%d.  %s" % [qi + 1, str(q["q"])], 16, UI.TEXT, true))
+				var chosen: int = int(_press_picks[qi])
+				if chosen < 0:
+					all_picked = false
+				for oi in range(q["options"].size()):
+					var opt: Dictionary = q["options"][oi]
+					var selected: bool = oi == chosen
+					var opt_row := UI.hbox(10)
+					qv.add_child(opt_row)
+					var pick_btn := UI.small_button(("● " if selected else "○ ") + str(opt["text"]), Callable(self, "_on_press_pick").bind(qi, oi))
+					pick_btn.custom_minimum_size = Vector2(620, 38)
+					pick_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+					pick_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+					opt_row.add_child(pick_btn)
+					opt_row.add_child(UI.label(str(opt["effect_text"]), 12, UI.GOLD if selected else UI.MUTED, selected))
+			var submit := UI.button("HOLD PRESS CONFERENCE", Callable(self, "_on_press_submit"), true, 48)
+			submit.disabled = not all_picked
+			submit.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			submit.custom_minimum_size = Vector2(280, 48)
+			_content.add_child(submit)
+
+	if not _career.press_history.is_empty():
+		_content.add_child(UI.label("PRESS HISTORY", 12, UI.MUTED, true))
+		for entry in _career.press_history.slice(0, 6):
+			var ep := UI.panel(UI.SURFACE, 10, 12, UI.OUTLINE)
+			_content.add_child(ep)
+			var ev := UI.vbox(4)
+			ep.add_child(ev)
+			ev.add_child(UI.label("%s  ·  before %s (Round %d)" % [str(entry.get("date", "")), str(entry.get("opponent", "")), int(entry.get("round", 0)) + 1], 14, UI.GOLD, true))
+			for a in entry.get("answers", []):
+				ev.add_child(UI.wrapped_label("%s — '%s'" % [str(a.get("q", "")), str(a.get("answer", ""))], 13, UI.TEXT))
+			var eff: Dictionary = entry.get("effects", {})
+			ev.add_child(UI.label("Effects: morale %+d · fans %+d · board %+d · reputation %+d" % [
+				int(eff.get("morale", 0)), int(eff.get("fans", 0)), int(eff.get("board", 0)), int(eff.get("rep", 0))], 12, UI.MUTED))
+
+
 # ---------------------------------------------------------------- Table
 
 func _build_table() -> void:
@@ -1219,7 +1359,7 @@ func _build_youth() -> void:
 	if _transfer_notice != "":
 		var notice_panel := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
 		_content.add_child(notice_panel)
-		notice_panel.add_child(UI.label(_transfer_notice, 15, UI.GOLD, true))
+		notice_panel.add_child(UI.wrapped_label(_transfer_notice, 15, UI.GOLD))
 
 	if _career.youth_ids.is_empty():
 		_content.add_child(UI.label("No academy prospects right now. The next intake arrives before next season.", 15, UI.MUTED))

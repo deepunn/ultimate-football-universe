@@ -18,6 +18,7 @@ const ClubData = preload("res://scripts/data/club.gd")
 const PlayerData = preload("res://scripts/data/player.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
+const Media = preload("res://scripts/core/media.gd")
 
 var _passed := 0
 var _failed := 0
@@ -44,6 +45,7 @@ func _init() -> void:
 	_test_tactics()
 	_test_transfers()
 	_test_windows_scouting_youth()
+	_test_media_and_board()
 	_test_ai_manager()
 	_test_positional_match()
 	_test_match_depth()
@@ -878,3 +880,94 @@ func _test_windows_scouting_youth() -> void:
 	_check(loaded.scout_reports.has(watch.id) and loaded.scout_quality == career.scout_quality, "scout reports and quality persist in the save")
 	_check(loaded.current_club().player_ids.has(yid) and loaded.world.players[yid].club_id == club2.id, "promoted youth player persists in the saved squad")
 	SaveSystem.delete_slot(6)
+
+
+func _test_media_and_board() -> void:
+	print("[media, press conferences, board expectations]")
+	var w = WorldGenerator.generate(24601, ["TR"])
+	var club_id: String = w.leagues["TR_L1"].club_ids[0]
+	var career = Career.create_with_world("Press Tester", club_id, w)
+	var can: Dictionary = Media.can_hold(career)
+	_check(can["ok"], "press conference is available before the first fixture")
+	var conf: Dictionary = Media.conference(career)
+	_check(not conf.is_empty() and conf["questions"].size() == 3, "conference has three questions")
+	var all_ok := true
+	for q in conf["questions"]:
+		if str(q["q"]) == "" or q["options"].size() != 3:
+			all_ok = false
+		for opt in q["options"]:
+			if str(opt["text"]) == "" or str(opt["effect_text"]) == "" or opt["effects"].is_empty():
+				all_ok = false
+	_check(all_ok, "each question has three options with effects described")
+	var conf2: Dictionary = Media.conference(career)
+	_check(str(conf2["questions"][0]["q"]) == str(conf["questions"][0]["q"]) and str(conf2["questions"][1]["q"]) == str(conf["questions"][1]["q"]) and str(conf2["questions"][2]["q"]) == str(conf["questions"][2]["q"]), "conference is deterministic for the round")
+	var club = career.current_club()
+	var fx: Dictionary = career.next_fixture()
+	var opp_name: String = str(fx["away"].name if str(fx["home"].id) == str(club.id) else fx["home"].name)
+	_check(str(conf["opponent"]) == opp_name, "conference names the actual next opponent")
+	var bad: Dictionary = Media.hold(career, [-1, 0, 0])
+	_check(not bad["ok"] and int(career.press_round) == -1, "incomplete press answers are rejected")
+	var picks := [0, 0, 0]
+	var exp_eff := {"morale": 0, "fans": 0, "board": 0, "rep": 0}
+	for qi in range(3):
+		var eff: Dictionary = conf["questions"][qi]["options"][picks[qi]]["effects"]
+		for k in exp_eff.keys():
+			exp_eff[k] = int(exp_eff[k]) + int(eff.get(k, 0))
+	var board_before: int = club.board_confidence
+	var fans_before: int = club.fan_confidence
+	var rep_before: int = career.manager_reputation
+	var first_pid: String = club.player_ids[0]
+	var mor_before: int = int(w.players[first_pid].morale)
+	var news_before: int = career.news.size()
+	var res: Dictionary = Media.hold(career, picks)
+	_check(res["ok"] and int(career.press_round) == int(fx["round"]), "press conference is recorded for the round")
+	_check(club.board_confidence == clampi(board_before + int(exp_eff["board"]), 0, 100), "board confidence changes by the chosen answers")
+	_check(club.fan_confidence == clampi(fans_before + int(exp_eff["fans"]), 0, 100), "fan confidence changes by the chosen answers")
+	_check(career.manager_reputation == clampi(rep_before + int(exp_eff["rep"]), 1, 100), "manager reputation changes by the chosen answers")
+	_check(int(w.players[first_pid].morale) == clampi(mor_before + int(exp_eff["morale"]), 0, 100), "squad morale changes by the chosen answers")
+	_check(career.news.size() == news_before + 1 and str(career.news[0]["text"]).contains("Press conference before"), "press conference adds a news item")
+	_check(career.press_history.size() == 1 and career.press_history[0]["answers"].size() == 3, "press history entry stores the answers")
+	var again: Dictionary = Media.hold(career, picks)
+	_check(not again["ok"] and career.press_history.size() == 1, "cannot hold a second press conference in the same round")
+	career.play_next_match(false)
+	var can_next: Dictionary = Media.can_hold(career)
+	_check(can_next["ok"] and int(career.press_round) == int(fx["round"]), "press conference becomes available again next round")
+	var exp: Dictionary = Media.board_expectation(career)
+	_check(int(exp["target_pos"]) >= 1 and int(exp["target_pos"]) <= int(exp["club_count"]), "board target is a valid league position")
+	_check(str(exp["label"]) != "" and bool(exp["on_track"]) == (int(exp["current_pos"]) <= int(exp["target_pos"])), "board expectation reports on-track status from the table")
+	var wt = WorldGenerator.generate(777, ["TR"])
+	var strong = null
+	var weak = null
+	for cid in wt.leagues["TR_L1"].club_ids:
+		var c = wt.clubs[cid]
+		if strong == null or int(c.reputation) > int(strong.reputation):
+			strong = c
+		if weak == null or int(c.reputation) < int(weak.reputation):
+			weak = c
+	var strong_career = Career.create_with_world("Strong Club Boss", strong.id, wt)
+	var strong_exp: Dictionary = Media.board_expectation(strong_career)
+	_check(str(strong_exp["label"]).contains("continental"), "a strong club gets a continental target (%s)" % str(strong_exp["label"]))
+	var weak_career = Career.create_with_world("Weak Club Boss", weak.id, wt)
+	var weak_exp: Dictionary = Media.board_expectation(weak_career)
+	_check(str(weak_exp["label"]).contains("Avoid relegation"), "a weaker club gets a survival target (%s)" % str(weak_exp["label"]))
+	# Season rollover applies the objective review and resets the press week.
+	var w3 = WorldGenerator.generate(31337, ["TR"])
+	var cid3: String = w3.leagues["TR_L1"].club_ids[2]
+	var career3 = Career.create_with_world("Rollover Media", cid3, w3)
+	Media.hold(career3, [0, 0, 0])
+	_check(int(career3.press_round) >= 0, "press round set before rollover")
+	var guard := 0
+	while not career3.season_over() and guard < 40:
+		career3.play_next_match(false)
+		guard += 1
+	career3.start_next_season()
+	_check(int(career3.press_round) == -1 and Media.can_hold(career3)["ok"], "press week resets for the new season")
+	_check(career3.season_archive.size() == 1 and career3.season_archive[0].has("objective_met"), "season archive records whether the board objective was met")
+	var found_review := false
+	for item in career3.news:
+		if str(item["text"]).begins_with("Board review:"):
+			found_review = true
+	_check(found_review, "board review news is published at season rollover")
+	var d: Dictionary = career.to_dict()
+	var loaded = Career.from_dict(d)
+	_check(int(loaded.press_round) == int(career.press_round) and loaded.press_history.size() == career.press_history.size(), "press conference state persists in the save")
