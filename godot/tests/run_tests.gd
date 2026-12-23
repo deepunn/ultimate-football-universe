@@ -62,6 +62,7 @@ func _init() -> void:
 	_test_boardroom_and_talks()
 	_test_ai_manager()
 	_test_positional_match()
+	_test_engine_quality()
 	_test_set_piece_variety()
 	_test_weather()
 	_test_commentary()
@@ -829,6 +830,40 @@ func _test_real_world() -> void:
 	_check(loaded.current_club().budget == career.current_club().budget, "club state roundtrips")
 	_check(loaded.youth_ids.size() == 5 and loaded.youth_ids.size() == career.youth_ids.size() and loaded.world.players.has(loaded.youth_ids[0]), "real save roundtrips the youth academy prospects")
 	_check(not loaded.current_club().player_ids.has(loaded.youth_ids[0]), "youth prospects do not leak into the senior squad after loading a real save")
+	# Player-id gaps (e.g. a released youth player) plus a new higher id must
+	# not shift the packed columns on load.
+	var victim := ""
+	for pid in w.players.keys():
+		var num := int(str(pid).substr(1))
+		if pid != "P00001" and num > 50 and num < w.players.size() - 50 and str(w.players[pid].club_id) != "":
+			victim = pid
+			break
+	_check(victim != "", "a mid-id player exists for the id-gap test")
+	if victim != "":
+		var victim_club = w.clubs[w.players[victim].club_id]
+		victim_club.player_ids.erase(victim)
+		w.players.erase(victim)
+		var fresh = PlayerData.new()
+		fresh.id = w.next_player_id()
+		fresh.first_name = "Gap"
+		fresh.last_name = "Tester"
+		fresh.country = "Türkiye"
+		fresh.position = "MC"
+		fresh.age = 24
+		fresh.attrs.resize(PlayerData.ATTR_KEYS.size())
+		fresh.attrs.fill(55)
+		fresh.overall = fresh.compute_overall()
+		fresh.potential = fresh.overall
+		fresh.recompute_value()
+		fresh.club_id = ""
+		w.players[fresh.id] = fresh
+		SaveSystem.save_slot(5, career.to_dict(), {"manager": "Real Tester"})
+		var gapped = Career.from_dict(SaveSystem.load_slot(5))
+		_check(gapped.world.players.size() == w.players.size(), "player count survives an id gap")
+		_check(not gapped.world.players.has(victim), "a released player id is not resurrected")
+		_check(gapped.world.players.has(fresh.id), "a new player with a higher id survives the roundtrip")
+		_check(int(gapped.world.players[fresh.id].attr("passing")) == 55, "attributes after an id gap decode correctly")
+		_check(int(gapped.world.players["P00001"].attr("passing")) == 88, "early players keep their attributes across an id gap")
 	SaveSystem.delete_slot(5)
 
 
@@ -1034,6 +1069,76 @@ func _test_app_settings() -> void:
 	AppSettings.save_settings({"audio_volume": 5.0}, path)
 	_check(is_equal_approx(float(AppSettings.load_settings(path)["audio_volume"]), 1.0), "audio volume is clamped to 0..1")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _test_engine_quality() -> void:
+	print("[engine quality regressions]")
+	# 1. Tempo and width genuinely affect the positional engine.
+	var low: Dictionary = PositionalMatch.tactic_factors({"tempo": 1, "width": 1})
+	var mid: Dictionary = PositionalMatch.tactic_factors({"tempo": 3, "width": 3})
+	var high: Dictionary = PositionalMatch.tactic_factors({"tempo": 5, "width": 5})
+	_check(float(high["decision"]) > float(mid["decision"]) and float(mid["decision"]) > float(low["decision"]), "tempo changes the decision rate")
+	_check(float(high["width"]) > float(mid["width"]) and float(mid["width"]) > float(low["width"]), "width changes the team spread")
+	_check(float(high["stamina"]) > float(low["stamina"]), "tempo increases stamina drain")
+	var wq = WorldGenerator.generate(6061, ["TR"])
+	var lq = wq.leagues["TR_L1"]
+	var hq = wq.clubs[lq.club_ids[0]]
+	var aq = wq.clubs[lq.club_ids[1]]
+	var high_tac := {"mentality": 3, "pressing": 3, "tempo": 5, "width": 5, "passing_risk": 3}
+	var low_tac := {"mentality": 3, "pressing": 3, "tempo": 1, "width": 1, "passing_risk": 3}
+	var passes_high := 0
+	var passes_low := 0
+	var saved_tac: Dictionary = hq.tactics.duplicate()
+	for sd in [311, 312]:
+		hq.tactics = high_tac
+		var rh = PositionalMatch.start_match(wq, hq, aq, Rng.new(sd), {"home": {"ai": false}, "away": {"ai": false}})
+		passes_high += int(rh["r1"]["stats"]["home"]["passes"])
+		hq.tactics = low_tac
+		var rl = PositionalMatch.start_match(wq, hq, aq, Rng.new(sd), {"home": {"ai": false}, "away": {"ai": false}})
+		passes_low += int(rl["r1"]["stats"]["home"]["passes"])
+	hq.tactics = saved_tac
+	_check(passes_high > passes_low, "high tempo produces more passes than low tempo (%d vs %d)" % [passes_high, passes_low])
+	# 2. Offside takes the ball position into account.
+	var m = PositionalMatch.new()
+	m._world = wq
+	m._rng = Rng.new(1)
+	m._setup(hq, aq, {})
+	var attacker = null
+	for pl in m._players:
+		if int(pl["side"]) == 0 and pl["role"] != "GK":
+			attacker = pl
+			break
+	for pl in m._players:
+		pl["pos"] = Vector2(0, 5)
+	attacker["pos"] = Vector2(0, 10)
+	m._ball["pos"] = Vector3(0, PositionalMatch.BALL_R, 0)
+	_check(m._is_offside(attacker), "a player beyond the second-last defender and the ball is offside")
+	m._ball["pos"] = Vector3(0, PositionalMatch.BALL_R, 20)
+	_check(not m._is_offside(attacker), "the same player is onside when the ball is ahead of him")
+	attacker["pos"] = Vector2(0, 4)
+	m._ball["pos"] = Vector3(0, PositionalMatch.BALL_R, 0)
+	_check(not m._is_offside(attacker), "a player behind the second-last defender is onside")
+	# 3. Opponent-club injuries recover every week.
+	var wl = WorldGenerator.generate(4004, ["TR"])
+	var league = wl.leagues["TR_L1"]
+	var inj = wl.players[wl.clubs[league.club_ids[0]].player_ids[0]]
+	inj.injury_days = 10
+	var fit = wl.players[wl.clubs[league.club_ids[0]].player_ids[1]]
+	fit.injury_days = 0
+	fit.fitness = 50
+	LeagueSim.weekly_recovery(wl, league)
+	_check(int(inj.injury_days) == 7, "opponent-club injuries recover weekly (10 -> %d)" % int(inj.injury_days))
+	_check(int(fit.fitness) == 56, "weekly recovery also restores fitness")
+	inj.injury_days = 2
+	LeagueSim.weekly_recovery(wl, league)
+	_check(int(inj.injury_days) == 0, "injury recovery stops at zero")
+	# 4. Every training focus trains real player attributes.
+	var missing: Array = []
+	for focus in Training.FOCUS_ORDER:
+		for a in Training.FOCUSES[focus]["attrs"]:
+			if not PlayerData.ATTR_INDEX.has(str(a)):
+				missing.append("%s:%s" % [focus, a])
+	_check(missing.is_empty(), "every training focus attribute exists in the player model (%s)" % str(missing))
 
 
 func _test_weather() -> void:
@@ -1506,8 +1611,8 @@ func _test_boardroom_and_talks() -> void:
 	wm2.players[inj_pid].injury_days = 10
 	med_a.play_next_match(false)
 	med_b.play_next_match(false)
-	_check(int(wm1.players[inj_pid].injury_days) == 8, "level 0 medical staff recover 2 days per week (got %d)" % int(wm1.players[inj_pid].injury_days))
-	_check(int(wm2.players[inj_pid].injury_days) == 6, "level 1 medical centre recovers 4 days per week (got %d)" % int(wm2.players[inj_pid].injury_days))
+	_check(int(wm1.players[inj_pid].injury_days) == 5, "level 0: 3 baseline + 2 medical days of recovery per week (got %d)" % int(wm1.players[inj_pid].injury_days))
+	_check(int(wm2.players[inj_pid].injury_days) == 3, "level 1: 3 baseline + 4 medical days of recovery per week (got %d)" % int(wm2.players[inj_pid].injury_days))
 	var inc_a: int = int(med_a.finance_history[0]["income"])
 	var inc_b: int = int(med_b.finance_history[0]["income"])
 	var expected_extra: int = int(float(med_b.current_club().stadium_capacity) * 10.0 * 0.10)

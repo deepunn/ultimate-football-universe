@@ -109,3 +109,9 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 
 - Cup rounds run every four league rounds: one round of the user's country cup costs at most ~35 statistical matches (~0.1 s) plus the user's positional match; cup weeks skip the league world round, so the total simulation work per week is unchanged. Rollover resolves any remaining cup rounds in well under a second.
 - Core suite: 457 checks in ~83 s (adds cup bracket, prize, knockout, shootout, persistence and rollover checks). UI suite: 153 checks.
+
+## v0.22.0 checks
+
+- Tempo/width add one small dictionary per player per tick (cached per side) and no extra passes over the world; the weekly injury recovery is one extra integer op per player per round. The presence bitmap adds ~3 KB raw (well under 1 KB gzipped) to a real save.
+- Measured match-engine averages over 20 positional matches with the quality-pass sample: ~2.7 goals, ~23 shots, ~9 fouls, ~0.75 penalties, ~2 corners; the statistical engine gives ~2.8 goals, ~19 shots, ~22 fouls, ~9.6 corners. Corner and foul frequency in the positional engine are the next tuning targets.
+- Core suite: 473 checks in ~97 s (adds two positional half-matches for the tempo comparison). UI suite: 153 checks.

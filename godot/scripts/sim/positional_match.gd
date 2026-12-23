@@ -89,6 +89,19 @@ var _weather := {}
 var _injuries: Array = []
 
 
+static func tactic_factors(tac: Dictionary) -> Dictionary:
+	## How team instructions feed the positional engine: tempo drives how
+	## often players make decisions and how fast they tire, width stretches
+	## the shape. Neutral (3) is exactly 1.0 for width/stamina.
+	var tempo: int = clampi(int(tac.get("tempo", 3)), 1, 5)
+	var width: int = clampi(int(tac.get("width", 3)), 1, 5)
+	return {
+		"decision": clampf(0.5 + float(tempo - 3) * 0.09, 0.25, 0.80),
+		"width": clampf(1.0 + float(width - 3) * 0.09, 0.75, 1.25),
+		"stamina": clampf(1.0 + float(tempo - 3) * 0.10, 0.70, 1.30),
+	}
+
+
 static func simulate(world, home, away, rng, plans_in: Dictionary = {}) -> Dictionary:
 	## Two independently simulated halves with the teams' roles swapped at the
 	## break (like changing ends). This keeps every emergent effect symmetric:
@@ -702,6 +715,7 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 			continue
 		var side: int = pl["side"]
 		var sign := 1.0 if side == 0 else -1.0
+		var fac: Dictionary = tactic_factors(_team_tac(side))
 		var target: Vector2
 		if pl["role"] == "GK":
 			var goal_z: float = -HALF_L if side == 0 else HALF_L
@@ -716,6 +730,7 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 			target = ball2
 		else:
 			var base: Vector2 = pl["base"]
+			base.x *= float(fac["width"])
 			target = base
 			target.y += ball2.y * 0.30
 			target.x += ball2.x * 0.18
@@ -740,7 +755,7 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 			pl["pos"] += to / d * step
 			pl["face"] = to / d
 			pl["dist"] = float(pl["dist"]) + step
-		pl["stamina"] = maxf(0.35, float(pl["stamina"]) - step * 0.00022 * float(_weather.get("stamina", 1.0)))
+		pl["stamina"] = maxf(0.35, float(pl["stamina"]) - step * 0.00022 * float(fac["stamina"]) * float(_weather.get("stamina", 1.0)))
 
 
 func _compute_marks() -> Dictionary:
@@ -894,7 +909,7 @@ func _owner_decide(tick: int) -> void:
 	if _tick_now < _protection_until and int(pl["side"]) == _protection_side:
 		_pass(pl, _short_pass(_owner))
 		return
-	if not _rng.chance(0.5):
+	if not _rng.chance(float(tactic_factors(_team_tac(int(pl["side"])))["decision"])):
 		return  # decisions are not made every single tick
 	var pressure := _pressure_on(_owner)
 	var tac: Dictionary = _team_tac(int(pl["side"]))
@@ -1361,6 +1376,9 @@ func _is_offside(receiver) -> bool:
 	var rpos: Vector2 = receiver["pos"]
 	# Ball must be played forward of the receiver's own half.
 	if rpos.y * sign < 0.0:
+		return false
+	# A player level with or behind the ball is never offside.
+	if rpos.y * sign <= float(_ball["pos"].z) * sign:
 		return false
 	var defenders := []
 	for j in range(22):

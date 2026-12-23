@@ -88,3 +88,7 @@ Chronological log of autonomous development iterations. Details per session are 
 - `cup.gd`: knockout bracket with byes for all clubs of the user's country, cup weeks interleaved with the league, user ties played, penalties, prizes, board effects and history.
 - UI: cup panel on the Table tab, cup fixture on the dashboard/nav, cup name on the match screen; old saves seed a cup.
 - Tests: 457 core / 153 UI.
+
+## Iteration 20 - engine correctness pass (v0.22.0)
+- Tempo/width wired into the positional engine, ball-aware offside, AI injury recovery, training attribute consistency, compact-save presence bitmap.
+- Tests: 473 core / 153 UI.

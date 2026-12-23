@@ -4,6 +4,7 @@ extends RefCounted
 ## professionalism, playing time, club facilities (reputation) and intensity.
 
 const Rng = preload("res://scripts/core/rng.gd")
+const PlayerData = preload("res://scripts/data/player.gd")
 
 const FOCUSES := {
 	"balanced": {"label": "Balanced", "attrs": ["passing", "decisions", "stamina", "ball_control", "tackling", "composure"], "intensity": 1.0},
@@ -11,7 +12,7 @@ const FOCUSES := {
 	"defending": {"label": "Defending", "attrs": ["tackling", "marking", "concentration", "heading", "strength", "anticipation"], "intensity": 1.15},
 	"physical": {"label": "Physical", "attrs": ["pace", "acceleration", "strength", "stamina", "agility", "balance", "jumping"], "intensity": 1.35},
 	"technical": {"label": "Technical", "attrs": ["passing", "technique", "ball_control", "first_touch", "dribbling", "vision"], "intensity": 1.1},
-	"tactical": {"label": "Tactical", "attrs": ["decisions", "positioning", "teamwork", "composure", "anticipation", "concentration"], "intensity": 0.9},
+	"tactical": {"label": "Tactical", "attrs": ["decisions", "anticipation", "teamwork", "composure", "concentration", "vision"], "intensity": 0.9},
 	"set_pieces": {"label": "Set pieces", "attrs": ["crossing", "heading", "jumping", "finishing", "kicking"], "intensity": 0.95},
 	"rest": {"label": "Recovery", "attrs": [], "intensity": 0.25},
 }
@@ -26,7 +27,11 @@ static func label_of(focus: String) -> String:
 static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) -> Dictionary:
 	## Applies one training week to a club. Returns a report dictionary.
 	var def: Dictionary = FOCUSES.get(focus, FOCUSES["balanced"])
-	var attrs: Array = def["attrs"]
+	# Only attributes that exist in the player data model can be trained.
+	var attrs: Array = []
+	for a in def["attrs"]:
+		if PlayerData.ATTR_INDEX.has(str(a)):
+			attrs.append(str(a))
 	var intensity: float = float(def["intensity"])
 	var report := {"focus": focus, "improved": [], "declined": [], "injuries": [], "morale": 0, "fitness": 0}
 	if club == null:

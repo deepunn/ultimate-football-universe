@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.22.0 work (engine correctness pass)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (473 checks: adds tempo/width effectiveness, ball-aware offside, opponent injury recovery, training attribute validity, compact-save id-gap roundtrip) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 473/473** (~97 s) |
+| UI smoke test (153 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 153/153** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.21.0 work (national cup)
 
 | Test | Command | Result |

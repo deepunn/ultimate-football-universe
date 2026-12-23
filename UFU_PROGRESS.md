@@ -2,9 +2,19 @@
 
 ## Current phase
 
-Phase 21 - national cup competition for the user's country (knockout rounds interleaved with the league calendar, the user's ties played as matches, penalties, prize money, saves and UI), on top of the phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.21.0, unreleased on main).
+Phase 22 - engine correctness pass (tempo/width wired into the positional engine, ball-aware offside, AI injury recovery, training attribute consistency, compact-save id-gap safety), on top of the national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.22.0, unreleased on main).
 
-## Completed in the latest iteration (v0.21.0 work)
+## Completed in the latest iteration (v0.22.0 work)
+
+Engine quality pass, priority fixes 1-5 from the user's improvement plan:
+- **Tempo and width are effective in the positional engine:** a `tactic_factors` helper feeds tempo into the decision rate and stamina drain and width into the off-ball shape (previously both were ignored outside the statistical engine). Regression test compares high vs low tempo pass counts over the same seeds.
+- **Ball-aware offside:** a receiver level with or behind the ball is now onside, per the Laws of the Game (previously only the second-last defender line was checked).
+- **Opponent-club injury recovery:** the weekly recovery step (extracted as `LeagueSim.weekly_recovery`) now heals AI players 3 days per week too; before this, only the user's squad recovered and the rest of the world stayed injured until the season reset.
+- **Training attribute consistency:** the tactical focus referenced a non-existent `positioning` attribute (silently ignored by `set_attr`); it now uses real attributes and `Training.weekly` filters any unknown attribute defensively. A regression test asserts every focus trains only attributes in the player model.
+- **Compact real-world save id-gap safety:** the save now stores the real player slot count plus a presence bitmap, and decoding advances by present players instead of assuming contiguous ids. Releasing a youth player (erasing a mid id) and adding a higher-id player no longer shifts every packed column. Old saves without the bitmap keep loading with the legacy contiguous behaviour. Regression test in `_test_real_world`.
+- 473 core checks + 153 UI checks pass.
+
+## Completed in the v0.21.0 iteration
 
 - National cup (`scripts/core/cup.gd`) for every club of the user's country: deterministic bracket with byes, one round every four league rounds, AI ties resolved with the statistical engine, the user's tie played through the normal match flow (it replaces the league match for that week, so the league round does not advance), penalty shootouts for drawn ties, prize money per round win, board-confidence effects, news lines and a `cup_history` archive at rollover.
 - Cup state lives on the Career (`cup`, `cup_history`) with defaults for older saves (a cup is seeded on load); the Table tab shows the cup panel (status, current ties, prize earned, last winner), the dashboard/nav show the cup tie as the next match, and the match screen shows the cup name.

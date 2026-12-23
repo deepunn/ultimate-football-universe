@@ -12,12 +12,12 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Design system | 4 | Dark/gold UFU theme, reusable components, verified in screenshots |
 | App navigation shell | 4 | Menu -> new career -> career shell (dashboard/squad/player/table/tactics/transfers) -> match -> back |
 | New career flow | 5 | Manager name, country, league, club picker with real club profile; loading screen for world build; tested |
-| Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format; roundtrip tested |
+| Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format with presence bitmap (id gaps after releases are safe), roundtrip tested |
 | World database | 5 | 39 countries, 53 leagues, 920 clubs, 23,753 players, real names/squads/stadiums/colours; reproducible pipeline; deterministic |
 | Player simulation | 4 | 35 compact attributes, positional weights/roles, overall/potential, value/wage/contracts, growth/decline, fitness/morale/form |
 | Club management | 5 | Formation, tactics, budgets, board/fan confidence; tactics, training, finances, youth academy, scouting and boardroom screens; funding requests and facility upgrades with real effects |
 | AI managers | 3 | Formation/tactics from squad + reputation + home edge, in-match adaptation, AI-to-AI transfers, academy repair, weekly refresh; unit tested, integrated in career |
-| Tactics | 4 | 4 formations with projected best XI + 5 sliders wired to attack/defense/chance multipliers and pass accuracy; UI tested + screenshot verified |
+| Tactics | 5 | 4 formations with projected best XI + 5 sliders wired to attack/defense/chance multipliers and pass accuracy (statistical) and to decision rate, stamina, shape, pressing, mentality and passing risk (positional); UI tested + screenshot verified |
 | Match engine (simulation) | 5 | Positional agent simulation for the user match (22 players, ball physics, duels, fouls, penalties, offside, GK, injuries) + fast statistical engine for AI fixtures; deterministic and tested |
 | Weather & match conditions | 5 | Deterministic 8-condition weather from seed + city + date with real modifiers (passing, control, stamina, shooting, wind drift), HUD label and 2D overlay; tested |
 | Set pieces | 5 | Corner routine with box positioning and short-corner option, direct free kicks with taker and wall, indirect free-kick lay-offs, penalty events with xG and rebounds; event data marks each variant | Balance and rebound AI could be tuned further |
@@ -36,7 +36,7 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Economy | 4 | Weekly income/expenses applied, club ledger, personal salary/living costs, finances screen, stadium facility matchday bonus; tested |
 | In-game phone | 4 | 8 working apps reading real career data; functional, tested |
 | Database editor / mods | 0 | Not started |
-| Training | 4 | 8 focus areas, attribute development, fitness/injury/morale effects, weekly report, training-ground facility multiplier; UI + tests |
+| Training | 5 | 8 focus areas, attribute development, fitness/injury/morale effects, weekly report, training-ground facility multiplier; focus attributes validated against the player model; UI + tests |
 | Audio | 4 | Procedural 16-bit PCM synthesis (`audio_synth.gd`): whistle, kick, goal roar and looping crowd ambience played by the match screen; volume setting persisted; tested in core and UI | No music or recorded samples; headless tests verify the data, not the sound on device |
 | Mobile layout | 4 | Responsive breakpoints (`responsive.gd`), collapsible career sidebar with NAV toggle, adaptive margins, stacked menu/settings columns, reduced squad columns on narrow widths; tested headlessly by forcing widths | Safe areas and real touch scrolling still need on-device verification |
 | Settings screen | 5 | Match presentation default, UI/text scale, reduced motion, colour mode (default/colour-blind/high-contrast), sound volume, save management, credits/attribution; persisted in user://settings.cfg; functional |

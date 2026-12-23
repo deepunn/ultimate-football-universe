@@ -138,6 +138,16 @@ func _to_real_dict() -> Dictionary:
 	for ci in range(club_order.size()):
 		club_index[club_order[ci]] = ci
 	var n: int = players.size()
+	# Player ids are not guaranteed to be contiguous: academy releases erase
+	# players and new players get higher ids. Encode the real slot count with
+	# a presence bitmap so the packed columns never shift.
+	var max_id: int = n
+	for pid in players.keys():
+		var ps := str(pid)
+		if ps.begins_with("P"):
+			max_id = maxi(max_id, int(ps.substr(1)))
+	var present := PackedByteArray()
+	present.resize((max_id + 7) >> 3)
 	var attr_bytes := PackedByteArray()
 	var ovr_bytes := PackedByteArray()
 	var pot_bytes := PackedByteArray()
@@ -152,11 +162,13 @@ func _to_real_dict() -> Dictionary:
 	num_bytes.resize(n * 2)
 	var stats := {}
 	var extra: Array = []
-	for i in range(n):
+	var k := 0
+	for i in range(max_id):
 		var pid := "P%05d" % (i + 1)
 		var p = players.get(pid)
 		if p == null:
 			continue
+		present[i >> 3] |= 1 << (i & 7)
 		if p.attrs.size() < PlayerData.ATTR_KEYS.size():
 			p.attrs.resize(PlayerData.ATTR_KEYS.size())
 			p.attrs.fill(50)
@@ -169,8 +181,8 @@ func _to_real_dict() -> Dictionary:
 		fit_bytes.append(clampi(p.fitness, 0, 255))
 		inj_bytes.append(clampi(p.injury_days, 0, 255))
 		var ci: int = club_index.get(p.club_id, 65535)
-		club_bytes.encode_u16(i * 2, ci)
-		num_bytes.encode_u16(i * 2, clampi(p.squad_number, 0, 65535))
+		club_bytes.encode_u16(k * 2, ci)
+		num_bytes.encode_u16(k * 2, clampi(p.squad_number, 0, 65535))
 		var s: Dictionary = p.season_stats
 		var cs: Dictionary = p.career_stats
 		var sa := int(s.get("apps", 0))
@@ -183,6 +195,7 @@ func _to_real_dict() -> Dictionary:
 			stats[pid] = [sa, sg, sas, ca, cg, cas]
 		if i + 1 > base_count:
 			extra.append([i + 1, p.first_name, p.last_name, p.country, p.position, int(p.age) - (season - base_season)])
+		k += 1
 	var clubs_out: Array = []
 	for cid in club_order:
 		var c = clubs[cid]
@@ -206,6 +219,7 @@ func _to_real_dict() -> Dictionary:
 		leagues_out[lid] = [l.round_index, l.season, l.club_ids.duplicate(), tf]
 	return {
 		"version": 2, "source": "real", "seed": seed_value, "season": season, "player_count": n,
+		"player_slots": max_id, "present": Marshalls.raw_to_base64(present),
 		"countries": countries.duplicate(true), "league_order": league_order.duplicate(),
 		"club_order": club_order, "clubs": clubs_out, "leagues": leagues_out,
 		"cols": {
@@ -313,13 +327,23 @@ static func _from_real_dict(d: Dictionary):
 	var club_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("club", "")))
 	var num_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("number", "")))
 	var n: int = int(d.get("player_count", 0))
+	# New saves carry the real slot count plus a presence bitmap; old saves
+	# assume contiguous ids P00001..P0000n (all present).
+	var slots: int = int(d.get("player_slots", n))
+	var has_presence: bool = d.has("present")
+	var present := PackedByteArray()
+	if has_presence:
+		present = Marshalls.base64_to_raw(str(d.get("present", "")))
 	var extra_map := {}
 	for e in d.get("extra", []):
 		extra_map[int(e[0])] = e
 	var stats_map: Dictionary = d.get("stats", {})
 	var astride: int = PlayerData.ATTR_KEYS.size()
 	var real_players: Array = WG._real_players
-	for i in range(n):
+	var k := 0
+	for i in range(slots):
+		if has_presence and ((i >> 3) >= present.size() or (present[i >> 3] & (1 << (i & 7))) == 0):
+			continue
 		var idx: int = i + 1
 		var p = PlayerData.new()
 		p.id = "P%05d" % idx
@@ -337,31 +361,32 @@ static func _from_real_dict(d: Dictionary):
 			p.country = str(e[3])
 			p.position = str(e[4])
 			p.age = int(e[5]) + age_shift
-		var off: int = i * astride
+		var off: int = k * astride
 		if off + astride <= attr_bytes.size():
 			p.attrs = attr_bytes.slice(off, off + astride)
-		p.overall = int(ovr_bytes[i]) if i < ovr_bytes.size() else 50
-		p.potential = int(pot_bytes[i]) if i < pot_bytes.size() else p.overall
-		p.contract_years = int(con_bytes[i]) if i < con_bytes.size() else 3
-		p.morale = int(mor_bytes[i]) if i < mor_bytes.size() else 70
-		p.form = int(form_bytes[i]) if i < form_bytes.size() else 60
-		p.fitness = int(fit_bytes[i]) if i < fit_bytes.size() else 100
-		p.injury_days = int(inj_bytes[i]) if i < inj_bytes.size() else 0
+		p.overall = int(ovr_bytes[k]) if k < ovr_bytes.size() else 50
+		p.potential = int(pot_bytes[k]) if k < pot_bytes.size() else p.overall
+		p.contract_years = int(con_bytes[k]) if k < con_bytes.size() else 3
+		p.morale = int(mor_bytes[k]) if k < mor_bytes.size() else 70
+		p.form = int(form_bytes[k]) if k < form_bytes.size() else 60
+		p.fitness = int(fit_bytes[k]) if k < fit_bytes.size() else 100
+		p.injury_days = int(inj_bytes[k]) if k < inj_bytes.size() else 0
 		p.recompute_value()
 		var tr: Dictionary = WG._traits(w.seed_value, idx)
 		p.foot = tr["foot"]
 		p.personality = tr["personality"]
-		var ci: int = club_bytes.decode_u16(i * 2) if i * 2 + 1 < club_bytes.size() else 65535
+		var ci: int = club_bytes.decode_u16(k * 2) if k * 2 + 1 < club_bytes.size() else 65535
 		p.club_id = str(club_order[ci]) if ci < club_order.size() else ""
-		p.squad_number = num_bytes.decode_u16(i * 2) if i * 2 + 1 < num_bytes.size() else 0
+		p.squad_number = num_bytes.decode_u16(k * 2) if k * 2 + 1 < num_bytes.size() else 0
 		var st = stats_map.get(p.id)
 		if st != null:
 			p.season_stats = {"apps": int(st[0]), "goals": int(st[1]), "assists": int(st[2])}
 			p.career_stats = {"apps": int(st[3]), "goals": int(st[4]), "assists": int(st[5])}
 		w.players[p.id] = p
+		k += 1
 	# Rebuild club squad lists in player-index order.
-	for i in range(n):
-		var p = w.players["P%05d" % (i + 1)]
+	for pid in w.players.keys():
+		var p = w.players[pid]
 		var c = w.clubs.get(p.club_id)
 		if c != null:
 			c.player_ids.append(p.id)

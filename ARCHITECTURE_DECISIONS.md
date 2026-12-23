@@ -469,3 +469,23 @@ The world had leagues only. A cup needs a bracket, a calendar slot, and a way fo
 
 - Cup weeks extend the calendar by a few weeks per season, but the league round count is unchanged and all league/rollover invariants hold.
 - Only the user's country cup is simulated in detail; continental competitions and other countries' cups remain separate work.
+
+## ADR-026: Presence bitmap for compact real-world saves
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The compact real-world save packs one column entry per player and rebuilt the world by iterating ids P00001..P0000n, assuming the id space was contiguous. Releasing a youth player erases a mid-range id and new players get higher ids, so the columns shifted and later players loaded with the wrong attributes (a silent data-corruption bug).
+
+### Decision
+
+- `World._to_real_dict` now stores `player_slots` (the highest numeric id) and `present` (a bit-packed presence bitmap base64-encoded through `Marshalls`), and writes every packed column in present-player order.
+- `World._from_real_dict` reads the bitmap when present and advances a separate present-player cursor for all columns; slot ids still drive real-database identity and `extra` entries. Club squads are rebuilt from the decoded players, not from slot indices.
+- Saves without the bitmap keep the legacy contiguous behaviour, so old saves load unchanged.
+
+### Consequences
+
+- Id gaps from releases, academy promotions and generated players roundtrip correctly; the cost is ~3 KB raw (under 1 KB gzipped) per real save.
+- The save version stays 2 because the change is additive and backward compatible.

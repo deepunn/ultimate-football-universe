@@ -82,15 +82,26 @@ static func simulate_round(world, league, rng, user_result: Dictionary = {}) -> 
 		league.apply_result(home.id, away.id, int(res["home_goals"]), int(res["away_goals"]))
 		results.append(res)
 	league.round_index += 1
-	# Weekly recovery for everyone.
+	# Weekly recovery for everyone: fitness returns and injuries heal for AI
+	# clubs too (the user's squad additionally benefits from the medical centre).
+	weekly_recovery(world, league)
+	return results
+
+
+static func weekly_recovery(world, league) -> void:
+	## One week of rest for every player in a league: fitness returns and
+	## injuries heal (3 days per week, plus the user's medical centre bonus
+	## applied separately by Boardroom.medical_weekly).
 	for cid in league.club_ids:
 		if not world.clubs.has(cid):
 			continue
 		for pid in world.clubs[cid].player_ids:
-			if world.players.has(pid):
-				var p = world.players[pid]
-				p.fitness = mini(100, p.fitness + 6)
-	return results
+			if not world.players.has(pid):
+				continue
+			var p = world.players[pid]
+			p.fitness = mini(100, p.fitness + 6)
+			if int(p.injury_days) > 0:
+				p.injury_days = maxi(0, int(p.injury_days) - 3)
 
 
 static func advance_season(world, rng) -> void:

@@ -152,3 +152,13 @@
 - Cup state is career-level (`cup`, `cup_history`) with old-save seeding; the Table tab shows a cup panel and the dashboard/nav announce cup fixtures.
 - Found and fixed: tests that assumed exactly 30 matchdays / 4-match promise windows now follow the league round instead; the UI test parks the cup before the final league round because the world preview is time-seeded.
 - Tests: 457 core / 153 UI.
+
+## Iteration 21 - engine correctness pass (v0.22.0 work)
+
+- Files: `scripts/sim/positional_match.gd`, `scripts/sim/league_sim.gd`, `scripts/core/training.gd`, `scripts/data/world.gd`, tests.
+- Tactics: tempo now drives decision rate and stamina drain, width stretches the shape (`tactic_factors`); previously both were ignored in the positional engine.
+- Offside: a receiver level with or behind the ball is onside (ball position is now part of the check).
+- Injuries: weekly recovery extracted to `LeagueSim.weekly_recovery` and applied to every club, so AI players heal instead of staying injured all season. Medical-centre tests updated to baseline + bonus expectations.
+- Training: the tactical focus referenced a non-existent `positioning` attribute; focuses now use real attributes and unknown ones are filtered.
+- Compact save: real slot count + presence bitmap; decoding advances by present players, so released youth and higher ids no longer shift packed columns. Old saves keep the legacy path.
+- Tests: 473 core / 153 UI.

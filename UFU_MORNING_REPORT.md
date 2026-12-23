@@ -128,3 +128,8 @@
 
 - A national knockout cup now runs alongside the league: your ties are played as matches, AI ties are simulated, draws go to penalties, winners earn prize money, and the winner is archived each season.
 - Tests now 457 core + 153 UI. No release tagged; publishing needs your authorization.
+
+## Update - engine correctness pass (v0.22.0 work)
+
+- Fixed five engine/data bugs: tempo/width now affect the positional match, offside respects the ball, AI players recover from injuries, training focuses only real attributes, and released players no longer corrupt compact real-world saves.
+- Tests now 473 core + 153 UI. No release tagged; publishing needs your authorization.
