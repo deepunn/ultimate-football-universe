@@ -23,11 +23,15 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 |---|---|---|
 | ![Squad](docs/screenshots/04_squad.png) | ![Tactics](docs/screenshots/09_tactics.png) | ![Transfers](docs/screenshots/10_transfers.png) |
 
-| 3D match (live) | 3D match (full time) |
+| 2D match (live) | Match ratings |
 |---|---|
-| ![Match live](docs/screenshots/07_match_live.png) | ![Match end](docs/screenshots/08_match_end.png) |
+| ![Match live](docs/screenshots/07_match_live.png) | ![Match ratings](docs/screenshots/16_match_ratings.png) |
 
-## What works today (v0.8.0)
+| Boardroom | Player talk | Media & Press |
+|---|---|---|
+| ![Boardroom](docs/screenshots/21_boardroom.png) | ![Player talk](docs/screenshots/23_player_talk.png) | ![Media](docs/screenshots/19_media.png) |
+
+## What works today (v0.9.0)
 
 - **Real football world database:** 39 countries, 53 leagues, 920 clubs and 23,753 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
@@ -47,17 +51,19 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **Match depth:** player match ratings computed from simulated actions (goals, assists, passes, tackles, saves, cards, minutes, result), a man of the match, a post-match ratings panel, substitutions (half-time and in-match) and in-match AI management: the opponent changes formation and mentality at half time when chasing or protecting a result and makes substitutions; your assistant can do the same (toggle in Tactics) with second-half fatigue carried over.
 - **Transfers, scouting & youth:** transfer windows (January, July, August), negotiated bids with fee/wage offers and counter-offers, a scouting department (send a scout for two match weeks; reports give ability and potential ranges with confidence based on scout quality) and a youth academy (seasonal intake, weekly development, promote or release prospects).
 - **Media & boardroom:** pre-match press conferences (three deterministic questions on the upcoming opponent, your key player and the season target) whose answers move squad morale, fan confidence, board confidence and manager reputation; board season expectations derived from club stature with an on-track indicator, plus an end-of-season board review.
+- **Boardroom & facilities:** request extra transfer or wage budget from the board (approved in full, half or rejected based on board confidence, one request every three rounds), and upgrade four club facilities (Training Ground, Youth Academy, Medical Centre, Stadium) up to level 3 with real effects on weekly development, injury recovery and matchday income.
+- **Player conversations:** talk to any squad player once a week - praise, encourage, demand more, promise playing time (tracked over the next four rounds) or clear the air over a transfer request. Players have a relationship score, remember talks, and unhappy players or broken promises lead to transfer requests.
 - **Saves:** 8 slots in `user://saves`, gzip-compressed binary format with SHA-256 checksum, automatic backup and fallback on corruption; the real-world career is stored compactly (~1 MB) and the shipped database is re-read on load; legacy JSON saves still load. Autosave after every match.
 
-Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): skeletal animation and motion matching, full master-prompt scale (158 countries etc.), training, finances screens, media/social, youth academy screens, in-game phone, editor, audio, settings.
+Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): interactive in-match management, set pieces, loans/free agents, cups/promotion-relegation, skeletal animation and motion matching, full master-prompt scale (158 countries etc.), editor, audio, accessibility.
 
 ## Run and test locally (no editor needed)
 
 ```bash
-# Core logic tests (205 checks)
+# Core logic tests (266 checks)
 godot --headless --path godot --script res://tests/run_tests.gd
 
-# UI flow smoke test (85 checks, headless)
+# UI flow smoke test (97 checks, headless)
 godot --headless --path godot --script res://tests/test_ui.gd
 
 # Rendered screenshots (needs Xvfb + OpenGL3; works under PRoot)
@@ -71,7 +77,8 @@ The Godot editor cannot run in the tablet's PRoot environment (see ADR-004); APK
 - `PROJECT_STATUS.md` - phase and progress
 - `CURRENT_TASK.md` - what is being worked on right now
 - `NEXT_ACTIONS.md` - ordered backlog
-- `FEATURE_COMPLETION_MATRIX.md` - per-feature completion levels (0-6)
+- `FEATURE_COMPLETION_MATRIX.md` / `UFU_FEATURE_MATRIX.md` - per-feature completion levels (0-6)
+- `UFU_TEST_REPORT.md`, `UFU_PERFORMANCE_REPORT.md`, `UFU_RELEASE_CHECKLIST.md`, `UFU_ARCHITECTURE.md` - consolidated test, performance, release and architecture references
 - `ARCHITECTURE_DECISIONS.md` - decision records
 - `BUILD_STATUS.md` / `TEST_STATUS.md` / `APK_RELEASE_HISTORY.md` / `PERFORMANCE_REPORT.md` - verified build, test, release and performance results
 - `KNOWN_ISSUES.md` - known problems and workarounds

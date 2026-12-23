@@ -47,3 +47,12 @@
 - UI fixes from visual QA: wrapped long notices instead of clipped single-line labels; short "Press held" toast so the top bar does not overflow at 1280 px; left-aligned answer buttons; dashboard media summary shortened to fit.
 - Tests: core 181 -> 205, UI 79 -> 85. Screenshots 19/20 and updated dashboard.
 - Checkpoint: commit on main, version bumped to 0.8.0 (unreleased).
+
+## Iteration 7 - boardroom, facilities, player talks (v0.9.0 work)
+
+- Files: `scripts/core/boardroom.gd` (new), `scripts/core/talks.gd` (new), `scripts/core/career.gd` (facility/board/talk state, weekly squad care, save fields), `scripts/core/training.gd` + `scripts/core/youth.gd` (facility multipliers), `scripts/ui/career_screen.gd` (Boardroom tab, player talk panel, finances bonus), tests, `tests/_shot.gd`, docs.
+- Boardroom: funding requests are deterministic from board confidence (>=55 full, >=40 half, else reject), one per 3 rounds, approved requests cost confidence; facility upgrades cost transfer budget, need 40%+ confidence and cap at level 3. Effects are real: training multiplier 1 + 0.12/level, youth chance multiplier 1 + 0.15/level, medical recovery 2 + 2/level days per week, matchday income 1 + 0.10/level.
+- Player talks: deterministic outcomes from morale/form/professionalism/loyalty/relationship; one talk per player per week (season + round stamped); playing-time promises need 3 appearances in 4 rounds and are tracked in the weekly squad-care hook; broken promises and low morale + low relationship create transfer requests that can be resolved by a good talk.
+- UI polish from visual QA: funding request buttons disabled while on cooldown; wrapped notices; 10 nav items fit 800 px with 40 px buttons / 4 px gaps.
+- Tests: core 205 -> 266, UI 85 -> 97. Screenshots 21 (boardroom), 22 (funding approved), 23 (player talk).
+- Checkpoint: commit on main, version bumped to 0.9.0 (unreleased).

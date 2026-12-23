@@ -23,7 +23,7 @@ static func label_of(focus: String) -> String:
 	return str(FOCUSES.get(focus, FOCUSES["balanced"])["label"])
 
 
-static func weekly(world, club, focus: String, rng) -> Dictionary:
+static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) -> Dictionary:
 	## Applies one training week to a club. Returns a report dictionary.
 	var def: Dictionary = FOCUSES.get(focus, FOCUSES["balanced"])
 	var attrs: Array = def["attrs"]
@@ -31,7 +31,7 @@ static func weekly(world, club, focus: String, rng) -> Dictionary:
 	var report := {"focus": focus, "improved": [], "declined": [], "injuries": [], "morale": 0, "fitness": 0}
 	if club == null:
 		return report
-	var coach: float = clampf(float(club.reputation) / 70.0, 0.55, 1.35)
+	var coach: float = clampf(float(club.reputation) / 70.0, 0.55, 1.35) * clampf(facility_mult, 0.5, 2.5)
 	var xi: Array = club.best_xi(world.players)
 	var xi_set := {}
 	for pid in xi:

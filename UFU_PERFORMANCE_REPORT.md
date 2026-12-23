@@ -1,0 +1,48 @@
+# UFU PERFORMANCE REPORT
+
+Consolidated performance reference. Detailed measurements live in `PERFORMANCE_REPORT.md`; this file adds the v0.9.0 checks and mobile notes.
+
+Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4.8 arm64, headless). CI hardware is faster. No on-device profiling has been done yet.
+
+## Real-world career (39 countries / 53 leagues / 920 clubs / 23,753 players)
+
+| Operation | Time | Notes |
+|---|---|---|
+| Parse shipped database JSON (once) | ~110 ms | 1.17 MB JSON |
+| Build playable world (`generate_real`) | ~2.1-2.6 s | includes fixtures for all 53 leagues |
+| Load career save (read + decompress) | ~40-60 ms | ~0.99 MB file |
+| Rebuild career from save (`Career.from_dict`) | ~1.25-1.6 s | re-reads database and decodes columns |
+| Save (serialize + gzip write) | ~100-220 ms | compact column format |
+| Save file size | ~0.99 MB | vs ~26 MB plain JSON |
+| One matchday (53 leagues simulated) | ~1.1 s | user match + ~450 AI matches |
+| Preseason (AI tactics + 40 AI transfers + squad repair) | ~1.9 s | once per season |
+
+## Match simulation
+
+- Statistical engine (AI fixtures): ~2.4 ms per match for real squads; 60-match average 2.38 goals/match.
+- Positional engine (user match): ~1.4 s per match locally (5,400 ticks, 22 agents, ball physics, timeline ~250 KB in memory); average ~2.8 goals and ~22 shots per match.
+- One full matchday in the real world: ~2.5 s locally (positional user match + ~450 statistical AI matches + league updates), covered by a loading screen.
+
+## v0.9.0 additions (boardroom, facilities, talks)
+
+- Boardroom actions are O(1) dictionary/budget updates; no measurable frame cost.
+- Weekly squad care (`Talks.weekly` + `Boardroom.medical_weekly`) iterates the user's squad (~25 players) and promise/request maps once per match week - negligible compared to the ~450 AI matches.
+- Facility multipliers are plain float parameters passed into existing training/youth/finance calculations; no extra passes over the world.
+- Save size impact: facilities dict, board log (max 20 entries), player relations/talks (max 6 entries per player), promises and transfer requests - a few KB at most in the career JSON section; the compact real-world player/club columns are unchanged.
+
+## Test suite timing
+
+- Core tests: 266 checks in ~32 s (dominated by world generation and full-season simulations).
+- UI tests: 97 checks in ~40 s (real scene tree, real match simulation, save/load).
+- Screenshot harness: 23 shots in ~1 min under Xvfb/OpenGL3.
+
+## Presentation
+
+- 2D match view: pure 2D drawing of pitch, 22 figures and ball - far cheaper than the 3D scene and the default mobile view.
+- 3D match view: one MultiMesh crowd draw call, ~300 small meshes for stadium details, 22 procedural player figures; GL Compatibility renderer, MSAA off.
+
+## Known bottlenecks / next steps
+
+- Building and loading the full world is CPU-bound (~2 s each) because every player object is instantiated in GDScript; loading screens cover the user-visible paths.
+- Weekly simulation is dominated by the 450+ AI matches; a result-only fast path for AI leagues is the next optimization if device profiling shows a problem.
+- On-device profiling (Mali GPU 2D `_draw()` cost, touch latency, memory) is still pending the user installing the APK.

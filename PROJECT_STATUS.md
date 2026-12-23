@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 8 - Media, press conferences and board expectations on top of transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
-- **Date:** 2026-12-22
+- **Phase:** 9 - Boardroom, club facilities and player conversations on top of media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
+- **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.8.0 (versionCode 8, unreleased)
+- **Version:** 0.9.0 (versionCode 9, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -27,14 +27,18 @@
 - [x] Club and personal finances with a weekly ledger and history
 - [x] Settings/credits screen and expanded main menu
 - [x] Player match ratings, man of the match, ratings panel, substitutions and in-match AI management (formations/tactics/subs at half time and during the half)
-- [x] Transfer windows, negotiated bids (counter offers, wage demands), scouting reports and a youth academy with promote/release and weekly development\n- [x] Pre-match press conferences with real effects on morale/fans/board/reputation, board season expectations with on-track status and an end-of-season objective review\n- [x] Automated tests: 205 core checks + 85 UI flow checks, all headless (run in CI before export)
+- [x] Transfer windows, negotiated bids (counter offers, wage demands), scouting reports and a youth academy with promote/release and weekly development
+- [x] Pre-match press conferences with real effects on morale/fans/board/reputation, board season expectations with on-track status and an end-of-season objective review
+- [x] Boardroom: funding requests with board-confidence approval, club facility upgrades (training, youth, medical, stadium) with real simulation effects, boardroom log
+- [x] Player conversations: praise/encourage/warn/playing-time promise/transfer-request talks with relationship scores, weekly promise tracking, transfer requests and news
+- [x] Automated tests: 266 core checks + 97 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves
 - [x] Professional 2D broadcast match view (default) with player figures, numbers, run cycles, five camera modes; 3D kept as a toggle
 - [ ] Godot APK installed and launched on device (user action pending)
-- [ ] Training, finances, media, editor, audio, in-game phone, expanded world (see FEATURE_COMPLETION_MATRIX.md)
+- [ ] Interactive in-match management, set pieces, loans/free agents, editor, audio, expanded world (see FEATURE_COMPLETION_MATRIX.md)
 
 ## Honest scope statement
 
-The original master prompt describes a studio-scale football life sim (158 countries, 298 leagues, 4,393 clubs, realistic 3D match, life simulation, media, in-game phone, editor...). The project now has a real-world database with 39 countries / 53 leagues / 920 clubs / 23,753 players, a working career loop, AI managers, a deterministic match engine, compact saves and a stadium-level 3D presentation. It is still not that full studio product: animation, media, editor, audio and the remaining depth are tracked honestly in `FEATURE_COMPLETION_MATRIX.md`.
+The original master prompt describes a studio-scale football life sim (158 countries, 298 leagues, 4,393 clubs, realistic 3D match, life simulation, media, in-game phone, editor...). The project now has a real-world database with 39 countries / 53 leagues / 920 clubs / 23,753 players, a working career loop, AI managers, a deterministic match engine, compact saves, a stadium-level 3D presentation, a 2D broadcast view, transfer/scouting/youth/media/boardroom/player-talk systems and a working phone. It is still not that full studio product: interactive in-match management, set pieces, loans, editor, audio, cups/promotion-relegation and the remaining depth are tracked honestly in `FEATURE_COMPLETION_MATRIX.md` and `UFU_FEATURE_MATRIX.md`.

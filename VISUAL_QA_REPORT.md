@@ -1,6 +1,6 @@
 # Visual QA Report
 
-Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run` at 1280x800 (OpenGL3), drives the UI programmatically, and saves PNGs to `/tmp/shots/`; each screenshot is inspected manually. Latest run: v0.8.0 work.
+Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run` at 1280x800 (OpenGL3), drives the UI programmatically, and saves PNGs to `/tmp/shots/`; each screenshot is inspected manually. Latest run: v0.9.0 work.
 
 | Shot | Screen | Verified |
 |---|---|---|
@@ -23,6 +23,9 @@ Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run
 | 18 | Youth academy | Prospect table with OVR/POT/wage/value, promote/release buttons, scout quality |
 | 19 | Media & Press | Board expectation card, three questions with three options, effect hints, submit button |
 | 20 | Media & Press (held) | Confirmation notice, history entry with answers and effects |
+| 21 | Boardroom | Confidence/budget cards, funding request buttons, facility rows with level pips and costs, 10-tab sidebar fits |
+| 22 | Boardroom (funds approved) | Approval notice, updated budget and board confidence, cooldown message and disabled request buttons |
+| 23 | Player profile (talk) | Relationship bar, talk outcome notice, weekly limit message, recent talks history |
 
 ## Findings fixed during QA
 
@@ -32,7 +35,8 @@ Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run
 - **Long notices** (press summary, transfer/scout messages) overflowed horizontally and could push the top bar: switched to wrapped labels; toast shortened to "Press held".
 - **Answer buttons** were centre-aligned with the radio mark floating mid-button: left-aligned.
 - **Dashboard media line** was clipped: shortened to include only opponent and target position.
-- **Sidebar** with 9 nav items needed tighter spacing (42 px buttons, 6 px gap) to fit 800 px height without scrolling.
+- **Sidebar** with 9 nav items needed tighter spacing (42 px buttons, 6 px gap) to fit 800 px height without scrolling; with the 10th tab (Boardroom) it is now 40 px buttons, 4 px gap.
+- **Funding request buttons** stayed clickable during the cooldown; now disabled while the board is reviewing.
 
 ## Known gaps
 

@@ -20,3 +20,9 @@ Chronological log of autonomous development iterations. Details per session are 
 - Board expectations from reputation rank with on-track status, dashboard prompt, end-of-season objective review in `season_archive`.
 - UI polish from QA: wrapped notices, shorter toast, left-aligned answer buttons, tighter sidebar for 9 tabs.
 - Tests: 205 core / 85 UI. Screenshots 19 and 20.
+
+## Iteration 7 - boardroom, facilities, player talks (v0.9.0)
+- `boardroom.gd`: funding requests with confidence-based approval/cooldown, 4 facilities x 3 levels with real effects (training, youth, medical, matchday income), boardroom log.
+- `talks.gd`: player conversations (praise/encourage/warn/playing-time promise/resolve transfer request), relationship score, weekly limit, history, weekly promise tracking, transfer requests.
+- UI: Boardroom tab, player talk panel, finances matchday bonus, 10-tab sidebar fit.
+- Tests: 266 core / 97 UI. Screenshots 21, 22, 23.

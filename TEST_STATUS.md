@@ -1,11 +1,21 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.9.0 work (boardroom, facilities, player talks)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (266 checks: RNG, world gen, real world, match engine, positional match, match depth, league sim, career, saves, season rollover, tactics, transfers, windows/negotiation/scouting/youth, media/press/board expectations, boardroom funding/facilities/effects, player talks/promises/transfer requests, AI manager, training, finances, bye weeks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 266/266** (~32 s) |
+| UI smoke test (97 checks: boot, new career, dashboard, squad, player, player talk, boardroom (funds request, cooldown, facility upgrade), tactics, transfers, youth, media, training, finances, phone apps, social, table, 2D/3D match, camera, ratings, MOTM, skip, autosave, load, next season) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 97/97** |
+| Local rendered visual check | `xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --rendering-driver opengl3 --script res://tests/_shot.gd` | PASS: 23 screenshots incl. boardroom, funding approval, player talk |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-22 - v0.5.0 (2D broadcast, phone, training, finances)
 
 | Test | Command | Result |
 |---|---|---|
-| Core tests (205 checks: RNG, world gen, real world, match engine, positional match, match depth (ratings, MOTM, subs, in-match AI), league sim, career, saves, season rollover, tactics, transfers, transfer windows/negotiation/scouting/youth academy, media/press conferences/board expectations, AI manager, training, finances, bye weeks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 205/205** (~31 s) |
-| UI smoke test (85 checks: boot, new career, dashboard, squad, player, tactics (incl. auto-subs toggle), transfers (buy/sell, bid panel, closed window, scouting), youth academy (promote/release), media tab (press conference + history), training, finances, phone apps, social, table, 2D/3D match, camera, ratings panel, MOTM, skip, autosave, load, next season) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 85/85** |
+| Core tests (205 checks at v0.8.0; now 266) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 205/205** (~31 s) |
+| UI smoke test (85 checks at v0.8.0; now 97) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 85/85** |
 | Project boot (main scene) | `godot --headless --path godot --quit-after 3` | PASS, no errors |
 | Local rendered visual check | `xvfb-run -a godot --path godot --rendering-driver opengl3 --script res://tests/_shot.gd` | PASS: menu, new career, dashboard, squad, player, table, tactics, transfers, live match, full time |
 | 3D match visual review | `_shot_match.gd` at four timeline points | PASS: stadium, crowd, pitch lines, player figures with shadows, nets, celebration camera |

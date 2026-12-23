@@ -12,6 +12,8 @@ const Training = preload("res://scripts/core/training.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
 const Media = preload("res://scripts/core/media.gd")
+const Boardroom = preload("res://scripts/core/boardroom.gd")
+const Talks = preload("res://scripts/core/talks.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -44,6 +46,13 @@ var scout_quality := 50
 var youth_ids := []
 var press_round := -1
 var press_history: Array = []
+var facilities := {"training": 0, "youth": 0, "medical": 0, "stadium": 0}
+var board_request_round := -10
+var board_history: Array = []
+var player_relations := {}
+var player_talks := {}
+var player_promises := {}
+var transfer_requests := {}
 
 
 static func create(p_manager_name: String, p_club_id: String, seed_value: int):
@@ -210,6 +219,7 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 	_add_news("Round %d complete. %s are %s." % [round_idx + 1, current_club().name, _ordinal(user_position())])
 	_weekly_training()
 	_weekly_scouting_youth()
+	_weekly_squad_care()
 	_weekly_finances()
 	_advance_days(7)
 	return user_res
@@ -217,7 +227,7 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 
 func _weekly_training() -> void:
 	var rng = Rng.new(world.seed_value * 71 + world.season * 1543 + current_league().round_index * 31 + 5)
-	last_training = Training.weekly(world, current_club(), training_focus, rng)
+	last_training = Training.weekly(world, current_club(), training_focus, rng, Boardroom.training_multiplier(self))
 	if not last_training["improved"].is_empty():
 		_add_news("Training (%s): %d attribute improvements this week." % [Training.label_of(training_focus), last_training["improved"].size()])
 	if not last_training["injuries"].is_empty():
@@ -228,7 +238,14 @@ func _weekly_scouting_youth() -> void:
 	for line in Scouting.advance(world, self):
 		_add_news(str(line))
 	var rng = Rng.new(world.seed_value * 83 + world.season * 1877 + current_league().round_index * 43 + 9)
-	for line in Youth.weekly(world, self, rng):
+	for line in Youth.weekly(world, self, rng, Boardroom.youth_multiplier(self)):
+		_add_news(str(line))
+
+
+func _weekly_squad_care() -> void:
+	for line in Talks.weekly(self):
+		_add_news(str(line))
+	for line in Boardroom.medical_weekly(world, self):
 		_add_news(str(line))
 
 
@@ -241,7 +258,7 @@ func _weekly_finances() -> void:
 	var rep: int = int(club.reputation)
 	var sponsor: int = rep * rep * 80
 	var broadcast: int = rep * rep * 60
-	var matchday: int = int(club.stadium_capacity) * 10
+	var matchday: int = int(float(club.stadium_capacity) * 10.0 * Boardroom.matchday_multiplier(self))
 	var expenses: int = wages + int(club.stadium_capacity) * 2
 	var net: int = sponsor + broadcast + matchday - expenses
 	club.budget = maxi(0, int(club.budget) + net)
@@ -346,6 +363,9 @@ func start_next_season() -> void:
 	date_day = 1
 	last_match = {}
 	press_round = -1
+	board_request_round = -10
+	player_promises = {}
+	transfer_requests = {}
 	_add_news("Season %s begins. %s finished %s last season." % [season_label(), current_club().name, _ordinal(user_pos)])
 	_add_news("Champion of the previous season: %s." % champion)
 	_add_news(str(review["text"]))
@@ -400,6 +420,10 @@ func to_dict() -> Dictionary:
 		"scout_assignments": scout_assignments.duplicate(true), "scout_quality": scout_quality,
 		"youth_ids": youth_ids.duplicate(), "press_round": press_round,
 		"press_history": press_history.duplicate(true),
+		"facilities": facilities.duplicate(), "board_request_round": board_request_round,
+		"board_history": board_history.duplicate(true),
+		"player_relations": player_relations.duplicate(true), "player_talks": player_talks.duplicate(true),
+		"player_promises": player_promises.duplicate(true), "transfer_requests": transfer_requests.duplicate(true),
 	}
 
 
@@ -434,4 +458,14 @@ static func from_dict(d: Dictionary):
 	c.youth_ids = d.get("youth_ids", []).duplicate()
 	c.press_round = int(d.get("press_round", -1))
 	c.press_history = d.get("press_history", []).duplicate(true)
+	c.facilities = {"training": 0, "youth": 0, "medical": 0, "stadium": 0}
+	var fd: Dictionary = d.get("facilities", {})
+	for fk in c.facilities.keys():
+		c.facilities[fk] = clampi(int(fd.get(fk, 0)), 0, Boardroom.MAX_LEVEL)
+	c.board_request_round = int(d.get("board_request_round", -10))
+	c.board_history = d.get("board_history", []).duplicate(true)
+	c.player_relations = d.get("player_relations", {}).duplicate(true)
+	c.player_talks = d.get("player_talks", {}).duplicate(true)
+	c.player_promises = d.get("player_promises", {}).duplicate(true)
+	c.transfer_requests = d.get("transfer_requests", {}).duplicate(true)
 	return c

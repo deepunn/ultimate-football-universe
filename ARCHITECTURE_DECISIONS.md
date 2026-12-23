@@ -278,3 +278,25 @@ Manager life had results, finances, social posts and news, but no pre-match medi
 
 - Press conferences are optional upside/trade-off choices; AI clubs do not hold them.
 - Existing saves load with `press_round = -1` and empty history; the next fixture immediately offers a conference.
+
+## ADR-017: Boardroom, club facilities and player conversations
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+Board and fan confidence only moved with match results and press conferences; clubs had no way to invest in facilities, and players had no individual relationship with the manager. The master prompt asks for board requests, facility upgrades, player conversations and dressing-room dynamics.
+
+### Decision
+
+- `scripts/core/boardroom.gd` owns funding requests and facility upgrades. All state lives on the career (`facilities` dict, `board_request_round`, `board_history`) so it persists in every save format without touching the compact real-world club/player columns. Approval is deterministic from `club.board_confidence` (>=55 full, >=40 half, else reject); one request per 3 rounds; approved requests cost confidence. Facility upgrades cost transfer budget, require 40%+ confidence and cap at level 3.
+- Facility effects are exposed as pure functions (`training_multiplier`, `youth_multiplier`, `medical_recovery_days`, `matchday_multiplier`) and consumed by `Career._weekly_training`, `Youth.weekly`, `Boardroom.medical_weekly` and `Career._weekly_finances` (and the Finances screen), so the bonuses are real simulation inputs rather than UI-only numbers.
+- `scripts/core/talks.gd` owns player conversations. Outcomes are deterministic from the player's morale/form/personality/loyalty and the stored `player_relations` score; one talk per player per week (season + round stamped in `player_talks`). Playing-time promises are stored in `player_promises` and resolved by `Talks.weekly` inside the new `Career._weekly_squad_care` hook, which also creates transfer requests for broken promises or very unhappy players and prunes state for departed players.
+- UI: Boardroom nav tab (overview, funding requests, facility rows, log) and a talk panel on the player profile. Funding buttons are disabled while the cooldown is active.
+
+### Consequences
+
+- Existing saves load with level-0 facilities, no board log, neutral relationships and empty talk/promise/request state.
+- Transfer requests are advisory: they do not block selling or force a move, but they surface on the player profile and can be resolved through conversation.
+- AI clubs do not use facilities or talks; their development stays on the existing reputation-based curve.

@@ -9,6 +9,8 @@ const PlayerData = preload("res://scripts/data/player.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
 const Media = preload("res://scripts/core/media.gd")
+const Boardroom = preload("res://scripts/core/boardroom.gd")
+const Talks = preload("res://scripts/core/talks.gd")
 
 var _app
 var _career
@@ -30,6 +32,10 @@ var _bid_notice := ""
 var _press_picks := []
 var _press_picks_round := -2
 var _media_notice := ""
+var _board_notice := ""
+var _player_notice := ""
+var _player_notice_pid := ""
+var _current_player_id := ""
 
 
 func build(app) -> Control:
@@ -81,7 +87,7 @@ func _ready() -> void:
 	var nav_panel := UI.panel(UI.SURFACE, 0, 14)
 	nav_panel.custom_minimum_size = Vector2(230, 0)
 	body.add_child(nav_panel)
-	var nav := UI.vbox(6)
+	var nav := UI.vbox(4)
 	nav_panel.add_child(nav)
 	nav.add_child(UI.label("CLUB", 12, UI.MUTED, true))
 	_add_nav(nav, "dashboard", "Dashboard")
@@ -91,6 +97,7 @@ func _ready() -> void:
 	_add_nav(nav, "youth", "Youth Academy")
 	_add_nav(nav, "training", "Training")
 	_add_nav(nav, "finances", "Finances")
+	_add_nav(nav, "boardroom", "Boardroom")
 	_add_nav(nav, "table", "League Table")
 	_add_nav(nav, "media", "Media & Press")
 	nav.add_child(UI.divider())
@@ -129,7 +136,7 @@ func _process(delta: float) -> void:
 
 
 func _add_nav(nav: VBoxContainer, key: String, text: String) -> void:
-	var b := UI.button(text, Callable(self, "_show_tab").bind(key), false, 42)
+	var b := UI.button(text, Callable(self, "_show_tab").bind(key), false, 40)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	nav.add_child(b)
 	_nav_buttons[key] = b
@@ -157,6 +164,11 @@ func _refresh_nav() -> void:
 
 
 func _show_tab(key: String) -> void:
+	if _tab != key:
+		_player_notice = ""
+		_player_notice_pid = ""
+		if key != "boardroom" and _tab == "boardroom":
+			_board_notice = ""
 	_tab = key
 	_refresh_nav()
 	for c in _content.get_children():
@@ -174,6 +186,8 @@ func _show_tab(key: String) -> void:
 			_build_training()
 		"finances":
 			_build_finances()
+		"boardroom":
+			_build_board()
 		"table":
 			_build_table()
 		"media":
@@ -419,6 +433,10 @@ func _ovr_color(ovr: int) -> Color:
 
 
 func _show_player(player_id: String) -> void:
+	_current_player_id = player_id
+	if _player_notice_pid != player_id:
+		_player_notice = ""
+		_player_notice_pid = player_id
 	for c in _content.get_children():
 		c.queue_free()
 	var p = _career.world.players[player_id]
@@ -470,6 +488,9 @@ func _show_player(player_id: String) -> void:
 	cg.add_child(_text_block("SEASON", "%d apps  ·  %d goals  ·  %d assists" % [int(p.season_stats.get("apps", 0)), int(p.season_stats.get("goals", 0)), int(p.season_stats.get("assists", 0))]))
 	cg.add_child(_text_block("CAREER", "%d apps  ·  %d goals  ·  %d assists" % [int(p.career_stats.get("apps", 0)), int(p.career_stats.get("goals", 0)), int(p.career_stats.get("assists", 0))]))
 	cg.add_child(_text_block("PERSONALITY", "Ambition %d · Loyalty %d · Professionalism %d" % [int(p.personality.get("ambition", 50)), int(p.personality.get("loyalty", 50)), int(p.personality.get("professionalism", 50))]))
+
+	if p.club_id == _career.club_id and _career.current_club().player_ids.has(p.id):
+		_content.add_child(_build_talk_panel(p))
 
 	var groups := [["technical", "TECHNICAL"], ["mental", "MENTAL"], ["physical", "PHYSICAL"], ["goalkeeping", "GOALKEEPING"]]
 	var cols := GridContainer.new()
@@ -1258,6 +1279,193 @@ func _build_training() -> void:
 			list.add_child(UI.label("Injury: %s" % p2.full_name(), 14, UI.RED))
 
 
+func _build_talk_panel(p) -> PanelContainer:
+	var talk_panel := UI.panel(UI.SURFACE, 14, 18, UI.OUTLINE)
+	var tv := UI.vbox(8)
+	talk_panel.add_child(tv)
+	var th := UI.hbox(12)
+	tv.add_child(th)
+	th.add_child(UI.label("MANAGER & PLAYER TALKS", 12, UI.MUTED, true))
+	th.add_child(UI.spacer())
+	var rel: int = Talks.relation(_career, p.id)
+	th.add_child(UI.label("Relationship %d / 100" % rel, 14, UI.GREEN_LIGHT if rel >= 60 else (UI.RED if rel < 40 else UI.TEXT), true))
+	tv.add_child(UI.progress(rel, UI.GREEN_LIGHT if rel >= 60 else (UI.RED if rel < 40 else UI.GOLD)))
+	if _career.transfer_requests.has(p.id):
+		tv.add_child(UI.label("TRANSFER REQUEST  ·  %s" % str(_career.transfer_requests[p.id].get("reason", "Wants to leave")), 14, UI.RED, true))
+	var promise: Dictionary = Talks.active_promise(_career, p.id)
+	if not promise.is_empty():
+		tv.add_child(UI.label("Playing-time promise: %d / %d appearances needed by round %d" % [
+			int(promise.get("kept", 0)), int(promise.get("needed", 3)), int(promise.get("due_round", 0)) + 1], 13, UI.GOLD, true))
+	if _player_notice != "":
+		tv.add_child(UI.wrapped_label(_player_notice, 14, UI.GOLD))
+	var can: Dictionary = Talks.can_talk(_career, p.id)
+	if not can["ok"]:
+		tv.add_child(UI.label(str(can["reason"]), 13, UI.MUTED))
+	else:
+		for opt in Talks.options(_career, p.id):
+			var orow := UI.hbox(12)
+			tv.add_child(orow)
+			var tbtn := UI.small_button(str(opt["label"]), Callable(self, "_on_player_talk").bind(str(opt["kind"])))
+			tbtn.custom_minimum_size = Vector2(320, 38)
+			tbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			orow.add_child(tbtn)
+			var hint := UI.wrapped_label(str(opt["hint"]), 12, UI.MUTED)
+			hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			orow.add_child(hint)
+	var hist: Array = _career.player_talks.get(p.id, [])
+	if not hist.is_empty():
+		tv.add_child(UI.divider())
+		tv.add_child(UI.label("RECENT TALKS", 12, UI.MUTED, true))
+		for entry in hist.slice(0, 3):
+			var eff: Dictionary = entry.get("effects", {})
+			tv.add_child(UI.wrapped_label("%s — %s  (morale %+d · form %+d · relationship %+d)" % [
+				str(entry.get("date", "")), str(entry.get("outcome", "")),
+				int(eff.get("morale", 0)), int(eff.get("form", 0)), int(eff.get("relation", 0))], 13, UI.TEXT))
+	return talk_panel
+
+
+func _on_player_talk(kind: String) -> void:
+	var pid: String = _current_player_id
+	var res: Dictionary = Talks.talk(_career, pid, kind)
+	if bool(res.get("ok", false)):
+		_player_notice = str(res["text"])
+		_toast.text = "Talk held"
+		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
+	else:
+		_player_notice = str(res.get("reason", "Not possible."))
+		_toast.text = "No talk"
+		_toast.add_theme_color_override("font_color", UI.GOLD)
+	_toast_time = 2.5
+	_player_notice_pid = pid
+	_show_player(pid)
+
+
+# ---------------------------------------------------------------- Boardroom
+
+func _on_request_funds(kind: String) -> void:
+	var res: Dictionary = Boardroom.request_funds(_career, kind)
+	var text: String = str(res.get("text", ""))
+	if text == "":
+		text = "Boardroom: " + str(res.get("reason", "Request not possible."))
+	_board_notice = text
+	_toast.text = "Request approved" if bool(res.get("ok", false)) else "Request reviewed"
+	_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT if bool(res.get("ok", false)) else UI.GOLD)
+	_toast_time = 2.5
+	_show_tab("boardroom")
+
+
+func _on_upgrade_facility(key: String) -> void:
+	var res: Dictionary = Boardroom.upgrade_facility(_career, key)
+	if bool(res.get("ok", false)):
+		_board_notice = str(res.get("text", ""))
+		_toast.text = "Facility upgraded"
+		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
+	else:
+		_board_notice = "Boardroom: " + str(res.get("reason", "Upgrade not possible."))
+		_toast.text = "Upgrade unavailable"
+		_toast.add_theme_color_override("font_color", UI.GOLD)
+	_toast_time = 2.5
+	_show_tab("boardroom")
+
+
+func _build_board() -> void:
+	var club = _career.current_club()
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label("BOARDROOM", 26, UI.GOLD, true))
+	head.add_child(UI.label("Board requests, club facilities and their effect on the season.", 14, UI.MUTED))
+
+	if _board_notice != "":
+		var np := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
+		_content.add_child(np)
+		np.add_child(UI.wrapped_label(_board_notice, 15, UI.GOLD))
+
+	var exp: Dictionary = Media.board_expectation(_career)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	_content.add_child(grid)
+	var bc := _stat_card("BOARD CONFIDENCE", "%d%%" % int(club.board_confidence), str(exp["label"]))
+	(bc.get_child(0) as VBoxContainer).add_child(UI.progress(club.board_confidence, UI.GOLD))
+	grid.add_child(bc)
+	var fc := _stat_card("FAN CONFIDENCE", "%d%%" % int(club.fan_confidence), "Current position: %s" % _ordinal(int(exp["current_pos"])))
+	(fc.get_child(0) as VBoxContainer).add_child(UI.progress(club.fan_confidence, UI.GREEN_LIGHT))
+	grid.add_child(fc)
+	grid.add_child(_stat_card("TRANSFER BUDGET", UI.money(club.budget), "Wage budget %s/wk" % UI.money(club.wage_budget)))
+
+	var req_panel := UI.panel(UI.SURFACE, 12, 16, UI.OUTLINE)
+	_content.add_child(req_panel)
+	var rv := UI.vbox(10)
+	req_panel.add_child(rv)
+	var rh := UI.hbox(10)
+	rv.add_child(rh)
+	rh.add_child(UI.label("FUNDING REQUESTS", 12, UI.MUTED, true))
+	rh.add_child(UI.spacer())
+	var req_can: Dictionary = Boardroom.can_request_funds(_career)
+	rh.add_child(UI.label("Available" if bool(req_can["ok"]) else str(req_can["reason"]), 13, UI.GREEN_LIGHT if bool(req_can["ok"]) else UI.MUTED, true))
+	rv.add_child(UI.wrapped_label("The board approves requests based on its confidence in you: full approval at %d%%+, half at %d%%+, rejection below. One request every %d rounds; an approved request costs 2 points of board confidence." % [Boardroom.FUND_APPROVAL_CONFIDENCE, Boardroom.PARTIAL_APPROVAL_CONFIDENCE, Boardroom.FUND_COOLDOWN], 13, UI.MUTED))
+	var amounts: Dictionary = Boardroom.request_amounts(_career)
+	var btns := UI.hbox(10)
+	rv.add_child(btns)
+	var b1 := UI.button("REQUEST TRANSFER FUNDS  ·  +%s" % UI.money(int(amounts["transfer"])), Callable(self, "_on_request_funds").bind("transfer"), false, 44)
+	b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b1.disabled = not bool(req_can["ok"])
+	btns.add_child(b1)
+	var b2 := UI.button("REQUEST WAGE BUDGET  ·  +%s/wk" % UI.money(int(amounts["wage"])), Callable(self, "_on_request_funds").bind("wage"), false, 44)
+	b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b2.disabled = not bool(req_can["ok"])
+	btns.add_child(b2)
+
+	_content.add_child(UI.label("CLUB FACILITIES", 12, UI.MUTED, true))
+	for key in Boardroom.FACILITY_ORDER:
+		var def: Dictionary = Boardroom.FACILITIES[key]
+		var lv: int = Boardroom.level(_career, key)
+		var check: Dictionary = Boardroom.can_upgrade(_career, key)
+		var cost: int = int(check.get("cost", Boardroom.upgrade_cost(club, key, lv)))
+		var fp := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+		_content.add_child(fp)
+		var fh := UI.hbox(14)
+		fp.add_child(fh)
+		var fv := UI.vbox(4)
+		fv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fh.add_child(fv)
+		var title_row := UI.hbox(10)
+		fv.add_child(title_row)
+		title_row.add_child(UI.label(str(def["label"]), 17, UI.TEXT, true))
+		var pips := ""
+		for i in range(Boardroom.MAX_LEVEL):
+			pips += ("● " if i < lv else "○ ")
+		title_row.add_child(UI.label("Lv %d / %d  %s" % [lv, Boardroom.MAX_LEVEL, pips.strip_edges()], 13, UI.GOLD if lv > 0 else UI.MUTED, true))
+		fv.add_child(UI.label(str(def["desc"]), 13, UI.MUTED))
+		if not bool(check["ok"]) and lv < Boardroom.MAX_LEVEL:
+			fv.add_child(UI.label(str(check["reason"]), 12, UI.RED))
+		elif lv < Boardroom.MAX_LEVEL:
+			fv.add_child(UI.label("Next level: %s" % UI.money(cost), 12, UI.GREEN_LIGHT))
+		else:
+			fv.add_child(UI.label("Fully upgraded", 12, UI.GREEN_LIGHT))
+		var up_btn := UI.button(("UPGRADE  ·  %s" % UI.money(cost)) if lv < Boardroom.MAX_LEVEL else "MAX LEVEL", Callable(self, "_on_upgrade_facility").bind(key), false, 44)
+		up_btn.custom_minimum_size = Vector2(200, 44)
+		up_btn.disabled = not bool(check["ok"])
+		fh.add_child(up_btn)
+
+	if not _career.board_history.is_empty():
+		var hp := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+		_content.add_child(hp)
+		var hv := UI.vbox(6)
+		hp.add_child(hv)
+		hv.add_child(UI.label("BOARDROOM LOG", 12, UI.MUTED, true))
+		for entry in _career.board_history.slice(0, 8):
+			var row := UI.hbox(10)
+			hv.add_child(row)
+			var dl := UI.label(str(entry.get("date", "")), 13, UI.GOLD)
+			dl.custom_minimum_size = Vector2(120, 0)
+			row.add_child(dl)
+			var tl := UI.wrapped_label(str(entry.get("text", "")), 13, UI.TEXT)
+			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(tl)
+
+
 # ---------------------------------------------------------------- Finances
 
 func _build_finances() -> void:
@@ -1272,7 +1480,8 @@ func _build_finances() -> void:
 		if _career.world.players.has(pid):
 			wages += int(_career.world.players[pid].wage)
 	var rep: int = int(club.reputation)
-	var income: int = rep * rep * 80 + rep * rep * 60 + int(club.stadium_capacity) * 10
+	var matchday: int = int(float(club.stadium_capacity) * 10.0 * Boardroom.matchday_multiplier(_career))
+	var income: int = rep * rep * 80 + rep * rep * 60 + matchday
 	var expenses: int = wages + int(club.stadium_capacity) * 2
 	var grid := GridContainer.new()
 	grid.columns = 3

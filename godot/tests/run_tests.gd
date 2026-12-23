@@ -19,6 +19,8 @@ const PlayerData = preload("res://scripts/data/player.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
 const Media = preload("res://scripts/core/media.gd")
+const Boardroom = preload("res://scripts/core/boardroom.gd")
+const Talks = preload("res://scripts/core/talks.gd")
 
 var _passed := 0
 var _failed := 0
@@ -46,6 +48,7 @@ func _init() -> void:
 	_test_transfers()
 	_test_windows_scouting_youth()
 	_test_media_and_board()
+	_test_boardroom_and_talks()
 	_test_ai_manager()
 	_test_positional_match()
 	_test_match_depth()
@@ -971,3 +974,278 @@ func _test_media_and_board() -> void:
 	var d: Dictionary = career.to_dict()
 	var loaded = Career.from_dict(d)
 	_check(int(loaded.press_round) == int(career.press_round) and loaded.press_history.size() == career.press_history.size(), "press conference state persists in the save")
+
+
+func _test_boardroom_and_talks() -> void:
+	print("[boardroom, facilities, player talks]")
+	# ---------------- Boardroom & facilities
+	var w = WorldGenerator.generate(5150, ["TR"])
+	var cid: String = w.leagues["TR_L1"].club_ids[0]
+	var career = Career.create_with_world("Board Tester", cid, w)
+	var club = career.current_club()
+	_check(Boardroom.level(career, "training") == 0 and Boardroom.level(career, "stadium") == 0, "facilities start at level 0")
+	_check(is_equal_approx(Boardroom.training_multiplier(career), 1.0) and is_equal_approx(Boardroom.matchday_multiplier(career), 1.0), "level 0 facilities give no bonus")
+	_check(Boardroom.can_request_funds(career)["ok"], "funding request available at season start")
+	var budget0: int = int(club.budget)
+	var wage0: int = int(club.wage_budget)
+	var conf0: int = int(club.board_confidence)
+	_check(conf0 >= Boardroom.FUND_APPROVAL_CONFIDENCE, "new club starts with board confidence for a full approval (got %d)" % conf0)
+	var ask: Dictionary = Boardroom.request_amounts(career)
+	var funds: Dictionary = Boardroom.request_funds(career, "transfer")
+	_check(funds["ok"] and int(funds["granted"]) == int(ask["transfer"]), "transfer funds request approved in full at high board confidence")
+	_check(int(club.budget) == budget0 + int(ask["transfer"]), "approved transfer funds are added to the budget")
+	_check(int(club.board_confidence) == conf0 - 2, "approved funding request costs board confidence")
+	_check(career.board_history.size() == 1 and int(career.board_request_round) == int(career.current_league().round_index), "funding request recorded on the boardroom log")
+	var again: Dictionary = Boardroom.request_funds(career, "wage")
+	_check(not again["ok"] and str(again["reason"]).contains("round(s)") and int(club.wage_budget) == wage0, "funding requests go on cooldown after one request")
+
+	var wp = WorldGenerator.generate(5151, ["TR"])
+	var partial_career = Career.create_with_world("Partial Boss", wp.leagues["TR_L1"].club_ids[1], wp)
+	partial_career.current_club().board_confidence = Boardroom.PARTIAL_APPROVAL_CONFIDENCE + 2
+	var p_ask: Dictionary = Boardroom.request_amounts(partial_career)
+	var p_wage_before: int = int(partial_career.current_club().wage_budget)
+	var p_res: Dictionary = Boardroom.request_funds(partial_career, "wage")
+	var expect_partial: int = int(round(float(p_ask["wage"]) * 0.5 / 1000.0)) * 1000
+	_check(p_res["ok"] and int(p_res["granted"]) == expect_partial and int(partial_career.current_club().wage_budget) == p_wage_before + expect_partial, "partial approval path adds half the requested wage budget")
+	_check(int(partial_career.current_club().board_confidence) == Boardroom.PARTIAL_APPROVAL_CONFIDENCE + 1, "partial approval costs 1 point of board confidence")
+	var reject_career = Career.create_with_world("Reject Boss", wp.leagues["TR_L1"].club_ids[2], wp)
+	reject_career.current_club().board_confidence = 12
+	var r_budget: int = int(reject_career.current_club().budget)
+	var r_res: Dictionary = Boardroom.request_funds(reject_career, "transfer")
+	_check(not r_res["ok"] and int(r_res["granted"]) == 0 and int(reject_career.current_club().budget) == r_budget, "low board confidence rejects a funding request without changing the budget")
+	_check(int(reject_career.current_club().board_confidence) == 10, "rejected funding request costs 2 points of board confidence")
+
+	var cost_tr: int = Boardroom.upgrade_cost(club, "training", 0)
+	var budget_before: int = int(club.budget)
+	var up: Dictionary = Boardroom.upgrade_facility(career, "training")
+	_check(up["ok"] and Boardroom.level(career, "training") == 1, "training ground upgraded to level 1")
+	_check(int(club.budget) == budget_before - cost_tr, "upgrade cost is deducted from the budget")
+	_check(is_equal_approx(Boardroom.training_multiplier(career), 1.12), "training facility raises the training multiplier")
+	_check(career.board_history.size() == 2, "upgrade logged in the boardroom history")
+	club.budget = 500_000_000
+	Boardroom.upgrade_facility(career, "training")
+	Boardroom.upgrade_facility(career, "training")
+	_check(Boardroom.level(career, "training") == Boardroom.MAX_LEVEL, "training ground reaches max level")
+	var maxed: Dictionary = Boardroom.upgrade_facility(career, "training")
+	_check(not maxed["ok"] and str(maxed["reason"]).contains("maximum"), "maxed facility cannot be upgraded further")
+	var saved_budget: int = int(club.budget)
+	club.budget = 1000
+	var poor: Dictionary = Boardroom.upgrade_facility(career, "stadium")
+	_check(not poor["ok"] and str(poor["reason"]).contains("Not enough") and Boardroom.level(career, "stadium") == 0 and int(club.budget) == 1000, "facility upgrade requires enough budget")
+	club.budget = saved_budget
+	club.board_confidence = 20
+	var no_board: Dictionary = Boardroom.upgrade_facility(career, "stadium")
+	_check(not no_board["ok"] and str(no_board["reason"]).contains("confidence"), "facility upgrade requires board approval")
+	club.board_confidence = 65
+	_check(Boardroom.upgrade_facility(career, "stadium")["ok"] and is_equal_approx(Boardroom.matchday_multiplier(career), 1.1), "stadium upgrade raises matchday income multiplier")
+	_check(Boardroom.upgrade_facility(career, "youth")["ok"] and is_equal_approx(Boardroom.youth_multiplier(career), 1.15), "youth academy upgrade raises prospect development multiplier")
+	_check(Boardroom.upgrade_facility(career, "medical")["ok"] and Boardroom.medical_recovery_days(career) == 4, "medical centre upgrade speeds up injury recovery")
+
+	# Medical recovery and stadium income through real match weeks (identical worlds).
+	var wm1 = WorldGenerator.generate(5252, ["TR"])
+	var wm2 = WorldGenerator.generate(5252, ["TR"])
+	var m_id: String = wm1.leagues["TR_L1"].club_ids[3]
+	var med_a = Career.create_with_world("Medic A", m_id, wm1)
+	var med_b = Career.create_with_world("Medic B", m_id, wm2)
+	med_b.facilities["stadium"] = 1
+	med_b.facilities["medical"] = 1
+	var inj_pid: String = med_a.current_club().player_ids[4]
+	wm1.players[inj_pid].injury_days = 10
+	wm2.players[inj_pid].injury_days = 10
+	med_a.play_next_match(false)
+	med_b.play_next_match(false)
+	_check(int(wm1.players[inj_pid].injury_days) == 8, "level 0 medical staff recover 2 days per week (got %d)" % int(wm1.players[inj_pid].injury_days))
+	_check(int(wm2.players[inj_pid].injury_days) == 6, "level 1 medical centre recovers 4 days per week (got %d)" % int(wm2.players[inj_pid].injury_days))
+	var inc_a: int = int(med_a.finance_history[0]["income"])
+	var inc_b: int = int(med_b.finance_history[0]["income"])
+	var expected_extra: int = int(float(med_b.current_club().stadium_capacity) * 10.0 * 0.10)
+	_check(inc_b - inc_a == expected_extra, "stadium level 1 adds 10%% matchday income (got %d)" % (inc_b - inc_a))
+	wm2.players[inj_pid].injury_days = 3
+	var rec_lines: Array = Boardroom.medical_weekly(wm2, med_b)
+	_check(int(wm2.players[inj_pid].injury_days) == 0 and rec_lines.size() == 1 and str(rec_lines[0]).contains("has recovered"), "medical update returns a recovery news line")
+
+	# Training & youth facility multipliers feed into weekly development.
+	var wt1 = WorldGenerator.generate(8123, ["TR"])
+	var wt2 = WorldGenerator.generate(8123, ["TR"])
+	var base_imp := 0
+	var boost_imp := 0
+	for i in range(wt1.leagues["TR_L1"].club_ids.size()):
+		var c1 = wt1.clubs[wt1.leagues["TR_L1"].club_ids[i]]
+		var c2 = wt2.clubs[wt2.leagues["TR_L1"].club_ids[i]]
+		base_imp += Training.weekly(wt1, c1, "balanced", Rng.new(400 + i), 1.0)["improved"].size()
+		boost_imp += Training.weekly(wt2, c2, "balanced", Rng.new(400 + i), 1.75)["improved"].size()
+	_check(boost_imp > base_imp, "training facility multiplier increases attribute development (%d -> %d)" % [base_imp, boost_imp])
+	var wy1 = WorldGenerator.generate(9331, ["TR"])
+	var wy2 = WorldGenerator.generate(9331, ["TR"])
+	var cy1 = Career.create_with_world("Youth A", wy1.leagues["TR_L1"].club_ids[4], wy1)
+	var cy2 = Career.create_with_world("Youth B", wy2.leagues["TR_L1"].club_ids[4], wy2)
+	var ybase := 0
+	var yboost := 0
+	for i in range(40):
+		ybase += Youth.weekly(wy1, cy1, Rng.new(1000 + i), 1.0).size()
+		yboost += Youth.weekly(wy2, cy2, Rng.new(1000 + i), 1.6).size()
+	_check(yboost > ybase, "youth facility multiplier increases prospect development (%d -> %d)" % [ybase, yboost])
+
+	# Persistence including old-save defaults.
+	var d_board: Dictionary = career.to_dict()
+	var loaded_board = Career.from_dict(d_board)
+	_check(loaded_board.facilities["training"] == Boardroom.MAX_LEVEL and loaded_board.facilities["medical"] == 1 and loaded_board.facilities["stadium"] == 1, "facility levels persist in the save")
+	_check(loaded_board.board_history.size() == career.board_history.size() and int(loaded_board.board_request_round) == int(career.board_request_round), "boardroom log and cooldown persist in the save")
+	var old_d: Dictionary = career.to_dict()
+	for key in ["facilities", "board_history", "board_request_round", "player_relations", "player_talks", "player_promises", "transfer_requests"]:
+		old_d.erase(key)
+	var old_loaded = Career.from_dict(old_d)
+	_check(old_loaded.facilities["training"] == 0 and old_loaded.facilities["stadium"] == 0 and old_loaded.board_history.is_empty() and old_loaded.board_request_round < 0, "older saves load with default facilities and boardroom state")
+	_check(old_loaded.player_relations.is_empty() and old_loaded.player_talks.is_empty() and old_loaded.transfer_requests.is_empty(), "older saves load with empty talk state")
+
+	# ---------------- Player talks
+	var wt = WorldGenerator.generate(7171, ["TR"])
+	var tcid: String = wt.leagues["TR_L1"].club_ids[5]
+	var tc = Career.create_with_world("Talker", tcid, wt)
+	var tclub = tc.current_club()
+	var xi0: Array = tclub.best_xi(wt.players)
+	var pid: String = xi0[3]
+	var tp = wt.players[pid]
+	_check(Talks.relation(tc, pid) == 50, "new players start with a neutral 50 relationship")
+	var kinds: Array = []
+	for o in Talks.options(tc, pid):
+		kinds.append(str(o["kind"]))
+	_check(kinds.has("praise") and kinds.has("encourage") and kinds.has("warn") and kinds.has("playing_time"), "four basic conversations are offered")
+	_check(Talks.can_talk(tc, pid)["ok"], "can talk to a squad player")
+	tp.morale = 40
+	tp.form = 60
+	var res: Dictionary = Talks.talk(tc, pid, "encourage")
+	_check(res["ok"] and int(tp.morale) == 46 and Talks.relation(tc, pid) == 54, "encouraging a low-morale player raises morale and relationship")
+	_check(tc.player_talks.has(pid) and tc.player_talks[pid].size() == 1 and str(tc.player_talks[pid][0]["kind"]) == "encourage", "talk is stored in the player's history")
+	var blocked: Dictionary = Talks.talk(tc, pid, "encourage")
+	_check(not blocked["ok"] and str(blocked["reason"]).contains("already"), "only one talk per player per week")
+	tc.play_next_match(false)
+	_check(Talks.can_talk(tc, pid)["ok"], "can talk to the player again the next week")
+
+	# Praise: works on an in-form player, backfires on an out-of-form one.
+	tp.morale = 80
+	tp.form = 75
+	var praise_ok: Dictionary = Talks.talk(tc, pid, "praise")
+	_check(praise_ok["ok"] and int(tp.morale) == 84 and int(tp.form) == 77 and Talks.relation(tc, pid) == 57, "praise helps an in-form player")
+	var pid2 := ""
+	for cand in tclub.player_ids:
+		if cand != pid:
+			pid2 = cand
+			break
+	var tp2 = wt.players[pid2]
+	tp2.morale = 40
+	tp2.form = 40
+	var rel2: int = Talks.relation(tc, pid2)
+	var praise_bad: Dictionary = Talks.talk(tc, pid2, "praise")
+	_check(praise_bad["ok"] and int(tp2.morale) == 38 and Talks.relation(tc, pid2) == rel2 - 2 and str(praise_bad["outcome"]).contains("not convinced"), "praise backfires on a struggling player")
+
+	# Warn: professional players respond, unprofessional players react badly.
+	var pid3 := ""
+	var pid4 := ""
+	for cand in tclub.player_ids:
+		if cand == pid or cand == pid2:
+			continue
+		if pid3 == "":
+			pid3 = cand
+		elif pid4 == "":
+			pid4 = cand
+	if pid3 != "":
+		var tp3 = wt.players[pid3]
+		tp3.personality["professionalism"] = 72
+		tp3.morale = 60
+		tp3.form = 60
+		var r3: int = Talks.relation(tc, pid3)
+		var warn_ok: Dictionary = Talks.talk(tc, pid3, "warn")
+		_check(warn_ok["ok"] and int(tp3.form) == 65 and int(tp3.morale) == 59 and Talks.relation(tc, pid3) == r3 - 2, "professional player responds to a warning with better form")
+	if pid4 != "":
+		var tp4 = wt.players[pid4]
+		tp4.personality["professionalism"] = 30
+		tp4.morale = 60
+		tp4.form = 60
+		var r4: int = Talks.relation(tc, pid4)
+		var warn_bad: Dictionary = Talks.talk(tc, pid4, "warn")
+		_check(warn_bad["ok"] and int(tp4.morale) == 55 and int(tp4.form) == 59 and Talks.relation(tc, pid4) == r4 - 4, "unprofessional player reacts badly to a warning")
+
+	# Playing-time promise: fulfilled by a regular starter.
+	var talked := {pid: true, pid2: true, pid3: true, pid4: true}
+	var starter := ""
+	for cand in tclub.best_xi(wt.players):
+		if not talked.has(cand):
+			starter = cand
+			break
+	_check(starter != "", "an untalked starter exists for the promise test")
+	if starter != "":
+		var sp = wt.players[starter]
+		sp.morale = 60
+		var pr_res: Dictionary = Talks.talk(tc, starter, "playing_time")
+		_check(pr_res["ok"] and not Talks.active_promise(tc, starter).is_empty(), "playing-time promise is recorded")
+		var pr0: Dictionary = Talks.active_promise(tc, starter)
+		_check(int(pr0["due_round"]) == int(tc.current_league().round_index) + 4 and int(pr0["needed"]) == 3, "promise sets a 4-round deadline for 3 appearances")
+		var option_has_promise := false
+		for o in Talks.options(tc, starter):
+			if str(o["kind"]) == "playing_time":
+				option_has_promise = true
+		_check(not option_has_promise, "an active promise is not offered again")
+		for i in range(4):
+			if int(sp.injury_days) > 0:
+				sp.injury_days = 0
+			tc.play_next_match(false)
+		_check(Talks.active_promise(tc, starter).is_empty(), "promise is resolved after the deadline")
+		var kept_line := false
+		for item in tc.news:
+			if str(item["text"]).begins_with("Promise kept:"):
+				kept_line = true
+		_check(kept_line, "fulfilled promise adds a news line")
+
+	# Broken promise: a bench player does not get his minutes.
+	var xi_now: Array = tclub.best_xi(wt.players)
+	var bench_pid := ""
+	for cand in tclub.player_ids:
+		if not xi_now.has(cand) and not tc.player_talks.has(cand) and wt.players[cand].injury_days == 0:
+			bench_pid = cand
+			break
+	_check(bench_pid != "", "a bench player exists for the broken-promise test")
+	if bench_pid != "":
+		var bp = wt.players[bench_pid]
+		bp.morale = 60
+		bp.form = 60
+		var b_rel: int = Talks.relation(tc, bench_pid)
+		var b_res: Dictionary = Talks.talk(tc, bench_pid, "playing_time")
+		_check(b_res["ok"], "promise can be made to a bench player")
+		for i in range(4):
+			tc.play_next_match(false)
+		_check(tc.transfer_requests.has(bench_pid), "broken promise triggers a transfer request")
+		_check(int(bp.morale) <= 54 and Talks.relation(tc, bench_pid) <= b_rel - 7, "broken promise hurts morale and relationship")
+		var broken_news := false
+		for item in tc.news:
+			if str(item["text"]).begins_with("Broken promise:"):
+				broken_news = true
+		_check(broken_news, "broken promise is reported in the news")
+		var req_ids: Array = []
+		for o in Talks.options(tc, bench_pid):
+			req_ids.append(str(o["kind"]))
+		_check(req_ids.has("resolve_request"), "transfer-request conversation becomes available")
+		# Persist before resolving.
+		var d_talk: Dictionary = tc.to_dict()
+		var loaded_talk = Career.from_dict(d_talk)
+		_check(loaded_talk.transfer_requests.has(bench_pid) and loaded_talk.player_talks.has(pid) and Talks.relation(loaded_talk, pid) == Talks.relation(tc, pid), "talk state, relationships and transfer requests persist in the save")
+		tc.player_relations[bench_pid] = 70
+		var resolved: Dictionary = Talks.talk(tc, bench_pid, "resolve_request")
+		_check(resolved["ok"] and not tc.transfer_requests.has(bench_pid) and str(resolved["outcome"]).contains("withdraws"), "clearing the air removes a transfer request when the relationship is good")
+		var withdrawn_news := false
+		for item in tc.news:
+			if str(item["text"]).contains("withdraws his transfer request"):
+				withdrawn_news = true
+		_check(withdrawn_news, "withdrawn transfer request is reported in the news")
+
+	# Very unhappy players hand in a transfer request during the weekly update.
+	var unhappy_pid := ""
+	for cand in tclub.player_ids:
+		if cand != bench_pid and not tc.transfer_requests.has(cand):
+			unhappy_pid = cand
+			break
+	if unhappy_pid != "":
+		wt.players[unhappy_pid].morale = 10
+		tc.player_relations[unhappy_pid] = 10
+		var lines: Array = Talks.weekly(tc)
+		_check(tc.transfer_requests.has(unhappy_pid) and not lines.is_empty(), "very unhappy player requests a transfer in the weekly update")

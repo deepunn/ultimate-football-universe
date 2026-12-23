@@ -15,7 +15,7 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format; roundtrip tested |
 | World database | 5 | 39 countries, 53 leagues, 920 clubs, 23,753 players, real names/squads/stadiums/colours; reproducible pipeline; deterministic |
 | Player simulation | 4 | 35 compact attributes, positional weights/roles, overall/potential, value/wage/contracts, growth/decline, fitness/morale/form |
-| Club management | 4 | Formation, tactics, budgets, board/fan confidence shown on dashboard; tactics, training, finances, youth academy and scouting screens |
+| Club management | 5 | Formation, tactics, budgets, board/fan confidence; tactics, training, finances, youth academy, scouting and boardroom screens; funding requests and facility upgrades with real effects |
 | AI managers | 3 | Formation/tactics from squad + reputation + home edge, in-match adaptation, AI-to-AI transfers, academy repair, weekly refresh; unit tested, integrated in career |
 | Tactics | 4 | 4 formations with projected best XI + 5 sliders wired to attack/defense/chance multipliers and pass accuracy; UI tested + screenshot verified |
 | Match engine (simulation) | 5 | Positional agent simulation for the user match (22 players, ball physics, duels, fouls, penalties, offside, GK) + fast statistical engine for AI fixtures; deterministic and tested |
@@ -24,14 +24,16 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Substitutions & in-match AI | 5 | Half-time and in-match subs, fatigue carry-over, AI formation/mentality response, assistant auto-subs toggle |
 | Match visualization 2D | 5 | Broadcast top-down view drawn from the simulation timeline: full markings, player figures with kits/numbers/run cycles, possession ring, ball height/shadow, 5 camera modes; visually verified |
 | Match visualization 3D | 5 | Stadium bowl + crowd + floodlights + ad boards + nets + player figures with limbs + ball shadow + broadcast camera + celebrations; driven by the real simulation timeline; animation is procedural, not skeletal |
-| Career / manager life | 4 | Calendar, news, record/reputation, personal bank and salary, social posts with consequences, followers, press conferences, board expectations and end-of-season review |
+| Career / manager life | 4 | Calendar, news, record/reputation, personal bank and salary, social posts with consequences, followers, press conferences, board expectations and end-of-season review, boardroom funding/facilities, player conversations with relationships and promises |
 | Media & social | 4 | Pre-match press conferences (3 questions x 3 answers, deterministic, real effects on morale/fans/board/reputation), press history, phone news feed, social posts; no pundit/commentary layer yet |
+| Boardroom & facilities | 5 | Funding requests (transfer/wage) with confidence-based approval and cooldown, 4 facilities x 3 levels with real effects on training, youth, medical recovery and matchday income, boardroom log; tested + screenshot verified |
+| Player conversations | 5 | Praise/encourage/warn/playing-time promise/transfer-request talks, relationship score, one per week, history, weekly promise tracking, broken promises and unhappiness trigger transfer requests; tested + screenshot verified |
 | Transfers & scouting | 5 | User market with transfer windows (Jan/Jul/Aug), negotiated bids with fee + wage sliders and counter offers, scouting assignments and reports (ability/potential ranges with confidence), budget/wage/squad rules, persistence; tested + screenshot verified |
-| Youth development | 5 | User youth academy tab: seasonal intake, weekly attribute development, promote to senior squad (wage/squad checks), release; persists in both fictional and compact real saves; tested + screenshot verified |
-| Economy | 4 | Weekly income/expenses applied, club ledger, personal salary/living costs, finances screen; tested |
+| Youth development | 5 | User youth academy tab: seasonal intake, weekly attribute development (youth facility multiplier), promote to senior squad (wage/squad checks), release; persists in both fictional and compact real saves; tested + screenshot verified |
+| Economy | 4 | Weekly income/expenses applied, club ledger, personal salary/living costs, finances screen, stadium facility matchday bonus; tested |
 | In-game phone | 4 | 8 working apps reading real career data; functional, tested |
 | Database editor / mods | 0 | Not started |
-| Training | 4 | 8 focus areas, attribute development, fitness/injury/morale effects, weekly report; UI + tests |
+| Training | 4 | 8 focus areas, attribute development, fitness/injury/morale effects, weekly report, training-ground facility multiplier; UI + tests |
 | Audio | 0 | Not started |
 | Settings screen | 4 | Match presentation default, save management, credits/attribution; functional |
 | Main menu | 4 | Continue/new/load/settings; every entry has a working destination |

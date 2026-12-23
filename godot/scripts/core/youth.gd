@@ -131,7 +131,7 @@ static func release(world, career, player_id: String) -> Dictionary:
 	return {"ok": true, "name": name, "reason": ""}
 
 
-static func weekly(world, career, rng) -> Array:
+static func weekly(world, career, rng, facility_mult: float = 1.0) -> Array:
 	## Weekly academy training: a small chance for each prospect to improve one
 	## position-relevant attribute. Returns lines describing improvements.
 	var lines: Array = []
@@ -141,7 +141,7 @@ static func weekly(world, career, rng) -> Array:
 		var p = world.players[pid]
 		if int(p.overall) >= int(p.potential) - 1:
 			continue
-		if not rng.chance(0.30):
+		if not rng.chance(clampf(0.30 * facility_mult, 0.0, 0.9)):
 			continue
 		var w: Dictionary = p.pos_weights()
 		var pool: Array = []

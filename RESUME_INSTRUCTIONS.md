@@ -18,4 +18,4 @@ Read `UFU_PROGRESS.md`, `PROJECT_STATUS.md`, `CURRENT_TASK.md`, `NEXT_ACTIONS.md
 - Do not run core and UI tests in parallel: both use `user://saves` and can race on slot files.
 - GDScript type inference: pass `Array` (not a typed `Dictionary.keys()` result) where an `Array` parameter is expected; watch for duplicate local variable names in long functions (e.g. `rep`).
 - In compact real-world saves, `club.player_ids` is rebuilt from each player's `club_id`; anything that must not enter a senior squad needs `club_id = ""`.
-- Last test counts at checkpoint: 205 core, 85 UI. Last published release: v0.5.0; main is at v0.8.0 work (unreleased).
+- Last test counts at checkpoint: 266 core, 97 UI. Last published release: v0.5.0; main is at v0.9.0 work (unreleased).

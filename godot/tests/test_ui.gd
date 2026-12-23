@@ -7,6 +7,8 @@ const SaveSystem = preload("res://scripts/core/save_system.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Media = preload("res://scripts/core/media.gd")
+const Boardroom = preload("res://scripts/core/boardroom.gd")
+const Talks = preload("res://scripts/core/talks.gd")
 
 var _passed := 0
 var _failed := 0
@@ -262,6 +264,49 @@ func _run() -> void:
 	_check(cs._content.get_child_count() > 0, "dashboard renders with the media prompt")
 	cs = app.current_screen
 
+	# Boardroom: request funds, cooldown, facility upgrade.
+	cs._show_tab("boardroom")
+	await _frames(2)
+	_check(cs._content.get_child_count() > 5, "boardroom tab renders requests, facilities and overview")
+	var br_budget: int = app.career.current_club().budget
+	var br_conf: int = app.career.current_club().board_confidence
+	cs._on_request_funds("transfer")
+	await _frames(2)
+	if br_conf >= Boardroom.FUND_APPROVAL_CONFIDENCE:
+		_check(app.career.board_history.size() == 1 and app.career.current_club().budget > br_budget, "transfer funds requested through the boardroom tab")
+	else:
+		_check(app.career.board_history.size() == 1 and app.career.current_club().budget >= br_budget, "boardroom request handled according to board confidence (%d)" % br_conf)
+	_check(cs._board_notice.contains("Boardroom:"), "boardroom notice shows the board response")
+	var br_budget2: int = app.career.current_club().budget
+	cs._on_request_funds("wage")
+	await _frames(2)
+	_check(app.career.current_club().budget == br_budget2 and app.career.board_history.size() == 1 and cs._board_notice.contains("round"), "second funding request is blocked by the cooldown")
+	var up_check: Dictionary = Boardroom.can_upgrade(app.career, "training")
+	_check(up_check["ok"], "training ground upgrade is available (budget %d, cost %d, conf %d)" % [app.career.current_club().budget, int(up_check.get("cost", 0)), app.career.current_club().board_confidence])
+	if up_check["ok"]:
+		var up_cost: int = int(up_check["cost"])
+		cs._on_upgrade_facility("training")
+		await _frames(2)
+		_check(Boardroom.level(app.career, "training") == 1 and app.career.current_club().budget == br_budget2 - up_cost, "training ground upgraded through the boardroom tab")
+		_check(cs._board_notice.contains("upgraded") and cs._content.get_child_count() > 5, "boardroom re-renders with the upgrade log")
+	cs = app.current_screen
+
+	# Player talk on the profile.
+	cs._show_tab("squad")
+	await _frames(2)
+	var talk_pid: String = app.career.current_club().player_ids[0]
+	cs._show_player(talk_pid)
+	await _frames(2)
+	cs._on_player_talk("encourage")
+	await _frames(2)
+	_check(app.career.player_talks.has(talk_pid) and app.career.player_talks[talk_pid].size() == 1, "player talk held from the profile")
+	_check(cs._content.get_child_count() >= 5 and cs._player_notice != "", "player profile shows the talk outcome and history")
+	cs._on_player_talk("encourage")
+	await _frames(2)
+	_check(app.career.player_talks[talk_pid].size() == 1 and cs._player_notice.contains("already"), "second talk in the same week is blocked")
+	cs._show_tab("training")
+	await _frames(2)
+
 	# Training and finances tabs.
 	cs = app.current_screen
 	cs._show_tab("training")
@@ -298,6 +343,9 @@ func _run() -> void:
 	_check(loaded and app.career.manager_name == "Test Manager", "career loaded from slot 1")
 	_check(app.career.current_league().round_index == 1, "loaded career keeps round progress")
 	_check(app.career.training_focus == "attacking", "training focus persists in the save")
+	_check(Boardroom.level(app.career, "training") == 1, "facility upgrade persists after loading the save")
+	_check(app.career.player_talks.has(talk_pid) and app.career.player_talks[talk_pid].size() == 1, "player talk history persists after loading the save")
+	cs = app.current_screen
 
 	# Season end -> next season through the app.
 	app.career.world.leagues[app.career.league_id].round_index = app.career.world.leagues[app.career.league_id].fixtures.size() - 1

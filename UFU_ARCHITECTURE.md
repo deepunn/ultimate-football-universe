@@ -1,0 +1,81 @@
+# UFU ARCHITECTURE
+
+Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-017); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
+
+## Stack
+
+- **Engine:** Godot 4.8 stable, GDScript, GL Compatibility renderer (OpenGL ES 3).
+- **Target:** Android arm64-v8a, minSdk 24, targetSdk 36, package `com.ufu.universe`; landscape orientation; 1280x800 base viewport with `canvas_items` stretch and `expand` aspect.
+- **Build:** GitHub Actions exports a signed debug APK; tag `v*` publishes a GitHub Release. The Godot editor cannot run under PRoot (ADR-004), so local work is headless GDScript + Xvfb rendering.
+- **Offline single-player**, no network calls, no runtime Python.
+
+## Project layout (`godot/`)
+
+```
+scenes/main.tscn            single root scene; App swaps screens
+scripts/core/               pure logic, no scene dependencies
+  rng.gd                    deterministic RNG (seedable, range_i, chance, shuffle)
+  save_system.gd            8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON
+  career.gd                 career state, weekly loop, season rollover, save dict
+  transfers.gd              windows, valuation, wage demand, bid evaluation/submit
+  scouting.gd               assignments, deterministic reports, expiry
+  youth.gd                  intake, weekly development, promote/release
+  training.gd               8 weekly focuses, development/fitness/injury/morale
+  media.gd                  deterministic press conferences, board expectation/review
+  boardroom.gd              funding requests, facility upgrades, facility effect functions
+  talks.gd                  player conversations, relationships, promises, transfer requests
+scripts/data/               world model
+  player.gd, club.gd, league.gd, names.gd
+  world.gd                  world container + compact real-world serialization
+  world_generator.gd        fictional and real world builders
+scripts/sim/                simulation
+  positional_match.gd       authoritative agent-based match for the user (two halves)
+  match_engine.gd           fast statistical engine for AI fixtures
+  league_sim.gd             fixtures, round simulation, standings, rollover
+  ai_manager.gd             AI tactics, transfers, academy repair, weekly refresh
+  in_match_ai.gd            AI half-time/in-match formation, mentality and subs
+scripts/ui/                 screens and presentation
+  app.gd                    root controller, screen switching, save/load, match launch
+  menu_screen.gd, new_career_screen.gd, settings_screen.gd
+  career_screen.gd          career shell: top bar, 10-tab sidebar, all management tabs
+  match_screen.gd           match HUD, 2D/3D toggle, ratings panel, skip/continue
+  match_2d.gd               2D broadcast pitch drawn from the timeline
+  match_3d.gd               3D stadium driven by the timeline
+  phone_screen.gd           in-game smartphone with 8 apps
+  ui.gd                     design system (colours, panels, buttons, labels, bars)
+tests/                      headless suites and developer helpers
+```
+
+## Data flow
+
+1. **World:** `WorldGenerator.generate_real(seed, countries)` parses `res://data/world_real.json` (shipped real database) and builds clubs, players, leagues and fixtures deterministically; `generate` builds a fictional world. Attributes, form, finances and values are derived from the seed.
+2. **Career:** `Career.create_with_world(manager, club_id, world)` initializes backroom state (scout quality, youth intake), facilities, board/talk state and the first league round.
+3. **Match week:** `Career.play_next_match(use_positional)` runs the user's match (positional engine by default, or statistical), simulates all other leagues, applies the weekly hooks in order: training (with training-facility multiplier), scouting/youth (with youth-facility multiplier), squad care (talks/promises/transfer requests + medical recovery), finances (with stadium multiplier), then advances the date and round. `MatchScreen` runs the same simulation for the user's match and calls back into `Career` to apply results.
+4. **Season rollover:** `Career.start_next_season` runs the board objective review, ages/develops players, counts down contracts, regenerates fixtures, resets per-season state (press round, promises, transfer requests, board cooldown) and triggers the youth intake.
+5. **Saves:** `Career.to_dict()` is stored by `SaveSystem`. For real-world careers the world is saved compactly (`World._to_real_dict`: packed columns per player, club state arrays, extra runtime players) and the shipped database is re-read on load. New career-level state is stored as named keys in the career dict with defaults on load, so older saves keep working.
+
+## Match simulation
+
+- `PositionalMatch.simulate` runs two halves with exchanged team roles (removes numerical bias) and merges them (`merge_halves`): score, events, stats, ratings, timeline, end-of-half lineups. `apply_match_stats` applies appearances, goals/assists, fitness drain and morale once after the merge.
+- Ratings come from tracked player actions (goals, assists, passes, tackles, saves, cards, minutes, result); MOTM prefers the winner within 0.2 rating.
+- Substitutions (half-time and in-match) update lineups and minutes; second-half starters carry fatigue. `InMatchAI` makes deterministic half-time/in-match formation, mentality and substitution decisions for both sides; `career.auto_subs` controls the assistant for the user's team.
+- The 2D and 3D views replay the recorded timeline; the timeline is stripped from saves.
+
+## UI architecture
+
+- `App` owns the current screen and career; screens are plain `Control` trees built in code with the `UI` helper library (dark/gold palette, panels, buttons, labels, progress bars, wrapped labels).
+- `CareerScreen` has a fixed top bar (club, date, budget, phone/save/menu), a 10-item sidebar (Dashboard, Squad, Tactics, Transfers, Youth Academy, Training, Finances, Boardroom, League Table, Media & Press), a scrollable content area and a bottom "PLAY NEXT MATCH" button.
+- `MatchScreen` hosts the 2D/3D view, scoreboard, ticker, controls, ratings panel and full-time summary.
+
+## Testing architecture
+
+- `tests/run_tests.gd`: headless core checks (266) using slots 4-7.
+- `tests/test_ui.gd`: headless full-flow UI checks (97) driving the real `main.tscn` with slot 1.
+- `tests/_shot.gd`: Xvfb screenshot harness (23 shots) driving the real UI; cleans slot 1 before and after.
+- Run suites sequentially (shared `user://saves`).
+
+## Extension points
+
+- New career-level systems: add state fields to `Career` with defaults in `from_dict`, a pure-logic module under `scripts/core/`, a weekly hook in `Career.play_next_match` if needed, a tab or panel in `CareerScreen`, and tests in both suites.
+- New world data: extend the `tools/` pipeline and `world_real.json`; the compact save format already handles extra runtime players.
+- New match features: extend `PositionalMatch` events/timeline and `InMatchAI`, then surface them in `MatchScreen`/`Match2D`/`Match3D`.

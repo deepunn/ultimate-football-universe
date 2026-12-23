@@ -2,40 +2,29 @@
 
 ## Current phase
 
-Phase 8 - media, press conferences and board expectations on top of transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.8.0, unreleased on main).
+Phase 9 - boardroom, club facilities and player conversations on top of media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.9.0, unreleased on main).
 
-## Completed in the latest iteration (v0.8.0 work)
+## Completed in the latest iteration (v0.9.0 work)
+
+- Boardroom tab: board confidence, fan confidence, transfer/wage budgets, funding requests (transfer or wage budget; full approval at 55%+ board confidence, half at 40%+, rejection below; one request every 3 rounds; approved requests cost board confidence) and a boardroom log.
+- Club facilities (Training Ground, Youth Academy, Medical Centre, Stadium), 3 levels each, bought from the transfer budget with board approval (confidence 40%+). Real effects wired into the simulation: training development +12%/level, youth prospect development +15%/level, injury recovery 2 extra days/week/level, matchday income +10%/level. Shown on the Finances tab too.
+- Player conversations on the player profile: praise, encourage, demand more, promise playing time (4-round deadline, 3 appearances) and clear the air over a transfer request. Deterministic effects from morale/form/personality/loyalty, one talk per player per week, relationship score 0-100, talk history, news entries.
+- Weekly squad care: playing-time promises are tracked and resolved (kept = morale/relationship boost; broken = morale/relationship hit and a transfer request), very unhappy players with a poor relationship hand in a transfer request, and the medical centre runs weekly recovery.
+- All new state (facilities, board request cooldown, board log, player relations, talks, promises, transfer requests) persists in saves with safe defaults for older saves.
+- 266 core checks + 97 UI checks pass; Boardroom, funding approval and player talk screenshots visually verified.
+
+## Completed in the previous iteration (v0.8.0 work)
 
 - Media & Press tab with pre-match press conference: three deterministic questions (upcoming opponent, key player, season target by table position), three answers each with explicit effects on squad morale, fan confidence, board confidence and manager reputation; one conference per round, press history, news entry, persisted.
 - Board season expectation derived from club reputation rank (continental places / top half / avoid relegation) shown on the dashboard, Media tab and end-of-season review; the review adjusts board confidence and reputation and is archived in `season_archive`.
 - 205 core checks + 85 UI checks pass; Media screenshots (questions, history, dashboard prompt) visually verified.
 
-## Completed in the previous iteration (v0.7.0 work)
+## Completed in earlier iterations
 
-- Transfer windows for the user (January, July, August); transfers blocked with a clear banner outside windows.
-- Negotiated transfers: BID opens a panel with fee and wage sliders; seller can accept, counter or reject; lowball and under-demand wage offers rejected; signing updates budgets, squad, wage and shirt number.
-- Scouting: assign up to 3 scouts for two match weeks (EUR 25K each); deterministic reports with estimated overall/potential ranges and confidence driven by scout quality; shown on transfer rows, in the scouting panel and in club news.
-- Youth academy tab and model: 5-prospect seasonal intake, weekly attribute development, promote (squad limit + wage budget checks, squad number) and release; persisted in saves, including the compact real-world save format (prospects stay out of senior squads).
-- 181 core checks + 79 UI checks pass; transfer negotiation and youth academy screenshots visually verified.
-
-## Completed in the previous iteration (v0.6.0 work)
-
-- Player match ratings from simulated actions, man of the match and a post-match ratings panel.
-- Substitutions at half time and during the half, with fatigue carry-over for second-half starters and credited minutes.
-- In-match AI management: losing/drawing/winning half-time responses (formation and mentality changes plus substitutions), assistant auto-subs toggle in Tactics.
-- Fixed a bug where appearances and fitness drain were applied once per half (twice per match).
-- 145 core checks + 66 UI checks pass; new ratings panel screenshot visually verified.
-
-## Completed this session
-
-- Positional match simulation for the user's match (22 agents, ball physics, duels, fouls, cards, penalties, offside, goalkeepers, two halves with exchanged roles).
-- 3D match view now replays the simulation timeline (real positions and ball path).
-- Professional 2D broadcast match view (default) with player figures, shirt numbers, run cycles, possession ring, ball height/shadow and five camera modes; competition-styled scoreboard; 2D/3D toggle.
-- In-game smartphone with eight working apps (messages, news, bank, calendar, contacts, social, table, settings) using real career data; social posts change confidence/reputation.
-- Weekly training system (eight focuses, development, fitness, injuries, morale, report) with a Training tab.
-- Weekly club/personal finances with a ledger and history, plus a Finances tab.
-- Settings & credits screen, save management, expanded main menu.
-- 127 core checks + 60 UI checks pass; visual QA of all screens via Xvfb screenshots.
+- v0.7.0: transfer windows (Jan/Jul/Aug), BID negotiation with fee/wage sliders and counter offers, scouting assignments/reports, Youth Academy tab (intake, weekly development, promote/release), compact real-save safety.
+- v0.6.0: player match ratings, MOTM, ratings panel, half-time and in-match substitutions, fatigue carry-over, in-match AI management, assistant auto-subs toggle.
+- v0.5.0: positional match simulation, 3D timeline playback, 2D broadcast match view (default) with five cameras, in-game smartphone (8 apps), weekly training, club/personal finances, settings & credits.
+- Real-world database (39 countries, 53 leagues, 920 clubs, 23,753 players), compact ~1 MB saves, AI managers, league simulation and rollover.
 
 ## In progress
 
@@ -43,16 +32,18 @@ Phase 8 - media, press conferences and board expectations on top of transfer win
 
 ## Remaining backlog (priority order)
 
-1. Skeletal animation and richer player sprites in the 2D/3D match.
-2. Set-piece routines and interactive in-match management (user subs during the match).
-3. Transfer windows and negotiation for the user, scouting, youth academy screens.
-4. Media/press conferences, player conversations, boardroom meetings.
-5. Database editor, mod manager, audio, accessibility.
+1. Interactive in-match management: user substitutions and team talks at half time / during the 2D match.
+2. Set-piece routines (corners, free kicks, penalties) and richer 2D presentation: weather, replays, commentary variety.
+3. Loans and free agents; dynamic events; media questions reacting to form and transfers.
+4. Expanded world: promotion/relegation, cup competitions, more leagues from the pipeline.
+5. Database editor, mod manager, audio (SFX + crowd ambience), accessibility settings.
+6. Mobile narrow-layout pass (collapsible sidebar, table columns) guided by `MOBILE_UI_QA_REPORT.md`.
+7. Skeletal animation and richer player sprites in the 2D/3D match.
 
 ## Latest tests
 
-- `run_tests.gd`: 205 passed, 0 failed.
-- `test_ui.gd`: 85 passed, 0 failed.
+- `run_tests.gd`: 266 passed, 0 failed (~32 s).
+- `test_ui.gd`: 97 passed, 0 failed.
 
 ## Known bugs
 

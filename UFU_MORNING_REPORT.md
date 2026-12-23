@@ -56,3 +56,9 @@
 - New Media & Press tab: pre-match press conferences (3 questions, 3 answers with visible effects), press history, news feed integration, dashboard prompt.
 - Board expectation derived from club stature with on-track status and end-of-season review (confidence, reputation, archive).
 - Tests now 205 core + 85 UI. No release tagged for 0.8.0; publishing needs your authorization.
+
+## Update - boardroom, facilities, player talks (v0.9.0 work)
+
+- New Boardroom tab: funding requests (transfer/wage budget) approved by board confidence with a 3-round cooldown, four club facilities (training, youth, medical, stadium) with 3 upgrade levels and real effects on development, recovery and matchday income, and a boardroom log.
+- Player conversations on the player profile: praise, encourage, demand more, playing-time promises and clearing the air over transfer requests, with relationship scores, weekly limits, history, weekly promise tracking and transfer requests for unhappy players.
+- Tests now 266 core + 97 UI. Screenshots 21-23 added. No release tagged for 0.9.0; publishing needs your authorization.
