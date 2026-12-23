@@ -83,3 +83,8 @@ Chronological log of autonomous development iterations. Details per session are 
 - `responsive.gd` breakpoints + collapsible career sidebar (NAV), adaptive margins, stacked menu/settings, reduced squad columns.
 - Fixed an orphan-label leak found by the RID leak report.
 - Tests: 438 core / 152 UI.
+
+## Iteration 19 - national cup (v0.21.0)
+- `cup.gd`: knockout bracket with byes for all clubs of the user's country, cup weeks interleaved with the league, user ties played, penalties, prizes, board effects and history.
+- UI: cup panel on the Table tab, cup fixture on the dashboard/nav, cup name on the match screen; old saves seed a cup.
+- Tests: 457 core / 153 UI.

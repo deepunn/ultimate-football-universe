@@ -84,7 +84,7 @@ func _ready() -> void:
 	_view_box = Control.new()
 	_view_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_view_box)
-	_comp_name = _app.career.current_league().name if _app != null and _app.career != null else ""
+	_comp_name = _app.career.current_competition_name() if _app != null and _app.career != null else ""
 	if _app != null:
 		_view_mode = str(_app.default_match_view)
 	_home_club = _app.career.world.clubs.get(_result.get("home_id", "")) if _app != null else null

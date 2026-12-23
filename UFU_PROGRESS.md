@@ -2,9 +2,16 @@
 
 ## Current phase
 
-Phase 20 - phone-width responsive layout pass (collapsible career sidebar, adaptive margins, stacked menu/settings columns, reduced squad columns), on top of procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.20.0, unreleased on main).
+Phase 21 - national cup competition for the user's country (knockout rounds interleaved with the league calendar, the user's ties played as matches, penalties, prize money, saves and UI), on top of the phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.21.0, unreleased on main).
 
-## Completed in the latest iteration (v0.20.0 work)
+## Completed in the latest iteration (v0.21.0 work)
+
+- National cup (`scripts/core/cup.gd`) for every club of the user's country: deterministic bracket with byes, one round every four league rounds, AI ties resolved with the statistical engine, the user's tie played through the normal match flow (it replaces the league match for that week, so the league round does not advance), penalty shootouts for drawn ties, prize money per round win, board-confidence effects, news lines and a `cup_history` archive at rollover.
+- Cup state lives on the Career (`cup`, `cup_history`) with defaults for older saves (a cup is seeded on load); the Table tab shows the cup panel (status, current ties, prize earned, last winner), the dashboard/nav show the cup tie as the next match, and the match screen shows the cup name.
+- Save compatibility: the cup is career-level data; the compact world format is untouched.
+- 457 core checks + 153 UI checks pass.
+
+## Completed in the v0.20.0 iteration
 
 - Mobile narrow-layout pass: a new pure `scripts/ui/responsive.gd` defines the breakpoints (phone <640, compact <900, wide) and layout decisions. The career shell shrinks its content margins on narrow widths, narrows the sidebar and hides it behind a NAV toggle on phones; the main menu and settings screen stack their two columns vertically and use tighter page margins; the squad table drops secondary columns (number, age, value, morale) on narrow widths.
 - Found and fixed while validating: conditionally created labels that were never added to the tree leaked at exit (RID/ObjectDB leak warnings); they are now only created when shown.
@@ -106,16 +113,17 @@ Phase 20 - phone-width responsive layout pass (collapsible career sidebar, adapt
 
 ## Remaining backlog (priority order)
 
-1. Live in-play substitutions/instructions and richer match presentation.
-2. Dynamic events; media questions reacting to form and transfers.
-3. Expanded world: cup competitions and continental qualification, more leagues from the pipeline.
-4. Database editor, mod manager.
-5. Skeletal animation and richer player sprites in the 2D/3D match.
+1. Quality pass on the existing systems and engines (match engine, AI, transfers, finances, training, injuries, set pieces, weather, half-time flow, world simulation), then visual improvements (2D/3D match, menu, phone, press presentation).
+2. Continental competitions (group/knockout) with entry from league positions; national cups for the other countries.
+3. Dynamic events; media questions reacting to form and transfers.
+4. Database editor / mod manager.
+5. Live in-play substitutions/instructions.
+6. Skeletal animation and richer player sprites in the 2D/3D match.
 
 ## Latest tests
 
-- `run_tests.gd`: 438 passed, 0 failed (~81 s).
-- `test_ui.gd`: 152 passed, 0 failed.
+- `run_tests.gd`: 457 passed, 0 failed (~83 s).
+- `test_ui.gd`: 153 passed, 0 failed.
 
 ## Known bugs
 

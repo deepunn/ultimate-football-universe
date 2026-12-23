@@ -1,16 +1,17 @@
 # CURRENT TASK
 
-**Task:** v0.20.0 - phone-width responsive layout pass. 438 core + 152 UI tests pass on main (unreleased).
+**Task:** v0.21.0 - national cup competition. 457 core + 153 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
-- `scripts/ui/responsive.gd`: pure breakpoints (phone <640, compact <900, wide) and layout decisions (sidebar width, content/page margins), unit-tested through the UI suite.
-- Career shell: narrower sidebar with a NAV toggle on phones (collapsible), adaptive content margins; squad table drops secondary columns (number, age, value, morale) on narrow widths.
-- Main menu and settings screen stack their two columns vertically on narrow widths with smaller page margins and title sizes.
-- Found and fixed: conditionally created labels that were never added to the tree leaked at exit; they are now only created when shown (no more RID leak warnings).
-- Tests: 438 core + 152 UI. Docs updated.
+- `scripts/core/cup.gd`: single-elimination national cup for every club of the user's country, deterministic bracket padded with byes, one round every four league rounds, AI ties resolved with the statistical engine, the user's tie played through the normal match flow (league round does not advance that week), penalty shootouts for draws, prize money per round win, board-confidence effects, news and a season archive.
+- Career state `cup` / `cup_history` with old-save seeding and save/load persistence; the compact world save format is untouched.
+- UI: cup panel on the Table tab (status, current ties, prize earned, last winner), cup fixture shown on the dashboard and nav, cup name on the match screen.
+- Tests: 457 core + 153 UI (also updated two round-count assumptions in older tests and parked the cup before the UI test's final league round). Docs updated (incl. ADR-025).
 
-**Next (agent):**
-- Live in-play substitutions/instructions; cup/continental competitions; database editor/mods; skeletal animation.
+**Next (agent) - new user direction:**
+- PRIORITY 1: quality pass on the existing systems/engines (positional match, AI, transfers, finances, training, injuries, set pieces, weather, half-time flow, world simulation) - measure, fix weaknesses, add regression tests.
+- PRIORITY 2: visuals - 2D match graphics, 3D match graphics, menu, phone UI, press-conference presentation with on-screen people and a random journalist.
+- Still missing: continental competitions, database editor, mod manager, live in-play management, skeletal animation.
 
 **Next (user):**
-- Install the latest APK on the tablet and verify the narrow layout with real touch input; authorize the big release when the remaining systems are complete.
+- Install the latest APK on the tablet when convenient; authorize the eventual v1.0.0 release.

@@ -449,3 +449,23 @@ The repository has no sound assets and no licensed audio pipeline, but the maste
 
 - Headless tests can only verify the generated PCM data, format and settings - actual device sound quality needs the user's tablet.
 - No music or recorded chants; a future asset pipeline can replace the synth behind the same `sound()`/`stream_for()` interface.
+
+## ADR-025: National cup as a career-level competition with interleaved weeks
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The world had leagues only. A cup needs a bracket, a calendar slot, and a way for the user to actually play their ties without corrupting the league schedule or the two-half determinism.
+
+### Decision
+
+- `scripts/core/cup.gd` owns a single-elimination bracket for every club of the user's country (all divisions), padded to a power of two with byes. State lives on the Career (`cup`, `cup_history`) rather than the World, so the compact world save format is untouched and older saves can seed a cup on load.
+- Cup rounds are scheduled every four league rounds. `Career._prepare_fixture` returns the user's cup tie when a round is due (the league does not advance that week) and resolves AI-only rounds otherwise. AI ties use the statistical engine; the user's tie comes from the played match. Drawn ties are settled by a deterministic shootout.
+- The Table tab hosts the cup panel; the dashboard and nav report the cup fixture; the match screen reads the competition name from the career.
+
+### Consequences
+
+- Cup weeks extend the calendar by a few weeks per season, but the league round count is unchanged and all league/rollover invariants hold.
+- Only the user's country cup is simulated in detail; continental competitions and other countries' cups remain separate work.

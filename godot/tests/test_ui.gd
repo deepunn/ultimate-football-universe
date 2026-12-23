@@ -98,7 +98,12 @@ func _run() -> void:
 	_check(cs._content.get_child_count() > 0, "player profile renders")
 	cs._show_tab("table")
 	await _frames(2)
-	_check(cs._content.get_child_count() == 2, "league table renders")
+	_check(cs._content.get_child_count() == 3, "league table renders (head + table + cup panel)")
+	var cup_label := false
+	for lbl in cs._content.find_children("*", "Label", true, false):
+		if str(lbl.text).contains("NATIONAL CUP"):
+			cup_label = true
+	_check(cup_label, "league table tab shows the national cup panel")
 	cs._show_tab("dashboard")
 	await _frames(2)
 
@@ -525,6 +530,8 @@ func _run() -> void:
 	cs = app.current_screen
 
 	# Season end -> next season through the app (second half skipped after the break).
+	# Park the cup so the final round is a league match (the rollover finishes it).
+	app.career.cup["next_round_at"] = 1_000_000
 	app.career.world.leagues[app.career.league_id].round_index = app.career.world.leagues[app.career.league_id].fixtures.size() - 1
 	app.play_next_match()
 	await _frames(3)

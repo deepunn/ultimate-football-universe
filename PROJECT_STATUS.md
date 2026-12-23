@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 19 - Phone-width responsive layout pass (collapsible sidebar, adaptive margins, stacked menu/settings, reduced squad columns) on top of procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 20 - National cup competition for the user's country (cup weeks in the league calendar, played user ties, penalties, prize money) on top of the phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.20.0 (versionCode 20, unreleased)
+- **Version:** 0.21.0 (versionCode 21, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -46,7 +46,8 @@
 - [x] Colour modes: default, colour-blind safe (blue/orange) and high-contrast palettes applied at runtime from the persisted setting
 - [x] Procedural audio: synthesised whistle/kick/cheer effects and looping crowd ambience during matches, with a persisted volume setting
 - [x] Phone-width layout pass: responsive breakpoints, collapsible career sidebar, adaptive margins, stacked menu/settings columns and reduced squad columns
-- [x] Automated tests: 438 core checks + 152 UI flow checks, all headless (run in CI before export)
+- [x] National cup competition for the user's country: knockout rounds interleaved with the league, played user ties, penalty shootouts, prize money and cup history
+- [x] Automated tests: 457 core checks + 153 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves

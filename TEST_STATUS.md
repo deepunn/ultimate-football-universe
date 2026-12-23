@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.21.0 work (national cup)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (457 checks: adds cup bracket/winner, cup week without league advance, prize, knockout, shootout, next_match, save/load, old-save seeding, rollover) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 457/457** (~83 s) |
+| UI smoke test (153 checks: adds the cup panel on the table tab; final-round cup interference removed) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 153/153** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.20.0 work (mobile narrow-layout pass)
 
 | Test | Command | Result |

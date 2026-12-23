@@ -123,3 +123,8 @@
 
 - Narrow layouts now shrink margins, collapse the career sidebar behind NAV, stack the menu/settings columns and drop secondary squad columns.
 - Tests now 438 core + 152 UI. No release tagged; publishing needs your authorization.
+
+## Update - national cup (v0.21.0 work)
+
+- A national knockout cup now runs alongside the league: your ties are played as matches, AI ties are simulated, draws go to penalties, winners earn prize money, and the winner is archived each season.
+- Tests now 457 core + 153 UI. No release tagged; publishing needs your authorization.

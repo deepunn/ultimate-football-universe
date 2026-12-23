@@ -28,6 +28,7 @@ const Talks = preload("res://scripts/core/talks.gd")
 const TeamTalk = preload("res://scripts/core/team_talk.gd")
 const Commentary = preload("res://scripts/core/commentary.gd")
 const AudioSynth = preload("res://scripts/core/audio_synth.gd")
+const Cup = preload("res://scripts/core/cup.gd")
 
 var _passed := 0
 var _failed := 0
@@ -56,6 +57,7 @@ func _init() -> void:
 	_test_transfers()
 	_test_windows_scouting_youth()
 	_test_loans_and_free_agents()
+	_test_cup()
 	_test_media_and_board()
 	_test_boardroom_and_talks()
 	_test_ai_manager()
@@ -306,7 +308,7 @@ func _test_season_rollover() -> void:
 		career.play_next_match(false)
 		guard += 1
 	_check(career.season_over(), "season completes after all rounds")
-	_check(guard == 30, "season took 30 matchdays")
+	_check(guard >= 30 and career.current_league().round_index == career.current_league().fixtures.size(), "league completes all 30 rounds (%d matchdays incl. cup weeks)" % guard)
 	var season_before: int = w.season
 	var tr1_before: Array = w.leagues["TR_L1"].club_ids.duplicate()
 	var tr2_before: Array = w.leagues["TR_L2"].club_ids.duplicate()
@@ -632,6 +634,109 @@ func _test_loans_and_free_agents() -> void:
 		_check(career2.loans.has(loan2.id), "the loan is active before the rollover")
 		career2.start_next_season()
 		_check(not career2.loans.has(loan2.id) and loan2.club_id == parent2.id and parent2.player_ids.has(loan2.id), "season rollover returns the loanee to the parent club")
+
+
+func _test_cup() -> void:
+	print("[cup competitions]")
+	var w = WorldGenerator.generate(7331, ["TR"])
+	var club_id: String = w.leagues["TR_L1"].club_ids[0]
+	var career = Career.create_with_world("Cup Tester", club_id, w)
+	var cup: Dictionary = career.cup
+	_check(not cup.is_empty() and int(cup["season"]) == w.season, "cup is created for the season")
+	var country_clubs := 0
+	for lid in w.league_order:
+		if w.leagues[lid].country_code == w.leagues[career.league_id].country_code:
+			country_clubs += w.leagues[lid].club_ids.size()
+	_check(cup["teams"].size() == country_clubs, "every club of the country enters the cup (%d)" % country_clubs)
+	_check(cup["ties"].size() > 0 and int(cup["next_round_at"]) == Cup.FIRST_ROUND_AT, "first round is prepared and scheduled")
+	# A full AI-only cup resolves to exactly one real winner.
+	var w2 = WorldGenerator.generate(7331, ["TR"])
+	var c2 = Career.create_with_world("Cup Tester", club_id, w2)
+	c2.cup["user_out"] = true
+	var guard := 0
+	while str(c2.cup.get("winner", "")) == "" and guard < 12:
+		Cup.resolve_round(w2, c2, Rng.new(100 + guard))
+		guard += 1
+	_check(str(c2.cup.get("winner", "")) != "" and w2.clubs.has(str(c2.cup["winner"])), "a full cup produces exactly one real winner")
+	_check(int(c2.cup["round_index"]) == int(c2.cup["rounds_total"]), "the cup runs its full number of rounds")
+	# A cup week is played like a match and does not advance the league.
+	var w3 = WorldGenerator.generate(7331, ["TR"])
+	var c3 = Career.create_with_world("Cup Player", w3.leagues["TR_L1"].club_ids[1], w3)
+	var played_cup := false
+	var guard3 := 0
+	while guard3 < 8 and not played_cup:
+		guard3 += 1
+		if Cup.user_tie(c3).is_empty():
+			Cup.resolve_round(w3, c3, Rng.new(60 + guard3))
+			continue
+		c3.current_league().round_index = int(c3.cup["next_round_at"])
+		var league_round_before: int = c3.current_league().round_index
+		var cup_round_before: int = int(c3.cup["round_index"])
+		var res: Dictionary = c3.play_next_match(false)
+		_check(not res.is_empty(), "the cup match is played")
+		_check(c3.current_league().round_index == league_round_before, "a cup week does not advance the league")
+		_check(int(c3.cup["round_index"]) == cup_round_before + 1, "the cup round advances after the match")
+		played_cup = true
+	_check(played_cup, "a cup week was played")
+	# Winning pays the round prize; losing knocks the user out; draws go to penalties.
+	var w4 = WorldGenerator.generate(7331, ["TR"])
+	var c4 = Career.create_with_world("Cup Prize", w4.leagues["TR_L1"].club_ids[2], w4)
+	if Cup.user_tie(c4).is_empty():
+		Cup.resolve_round(w4, c4, Rng.new(3))
+	var tie4: Dictionary = Cup.user_tie(c4)
+	_check(not tie4.is_empty(), "the user has a cup tie after the preliminary round")
+	if not tie4.is_empty():
+		var user_home4: bool = str(tie4["home"]) == str(c4.club_id)
+		var budget4: int = c4.current_club().budget
+		var round4: int = int(c4.cup["round_index"])
+		var crafted := {"home_id": str(tie4["home"]), "away_id": str(tie4["away"]),
+			"home_goals": 3 if user_home4 else 0, "away_goals": 0 if user_home4 else 3}
+		Cup.resolve_round(w4, c4, Rng.new(5), crafted)
+		_check(not bool(c4.cup.get("user_out", false)) and c4.current_club().budget == budget4 + Cup.prize_for_round(round4), "winning a cup tie pays the round prize")
+		var w5 = WorldGenerator.generate(7331, ["TR"])
+		var c5 = Career.create_with_world("Cup Out", w5.leagues["TR_L1"].club_ids[3], w5)
+		if Cup.user_tie(c5).is_empty():
+			Cup.resolve_round(w5, c5, Rng.new(3))
+		var tie5: Dictionary = Cup.user_tie(c5)
+		if not tie5.is_empty():
+			var user_home5: bool = str(tie5["home"]) == str(c5.club_id)
+			var crafted5 := {"home_id": str(tie5["home"]), "away_id": str(tie5["away"]),
+				"home_goals": 0 if user_home5 else 2, "away_goals": 2 if user_home5 else 0}
+			Cup.resolve_round(w5, c5, Rng.new(5), crafted5)
+			_check(bool(c5.cup.get("user_out", false)), "losing the cup tie knocks the user out")
+		var w6 = WorldGenerator.generate(7331, ["TR"])
+		var c6 = Career.create_with_world("Cup Pens", w6.leagues["TR_L1"].club_ids[4], w6)
+		if Cup.user_tie(c6).is_empty():
+			Cup.resolve_round(w6, c6, Rng.new(3))
+		var tie6: Dictionary = Cup.user_tie(c6)
+		if not tie6.is_empty():
+			var crafted6 := {"home_id": str(tie6["home"]), "away_id": str(tie6["away"]), "home_goals": 1, "away_goals": 1}
+			var round6: int = int(c6.cup["round_index"])
+			Cup.resolve_round(w6, c6, Rng.new(9), crafted6)
+			_check(int(c6.cup.get("round_index", 0)) == round6 + 1 and str(c6.cup.get("notice", "")).contains("pens"), "a drawn cup tie is decided on penalties")
+	# next_match reports the cup tie when a cup round is due.
+	if str(c4.cup.get("winner", "")) == "":
+		c4.current_league().round_index = int(c4.cup["next_round_at"])
+		_check(str(c4.next_match().get("kind", "")) == "cup", "next_match reports the cup tie when a cup round is due")
+	# Cup state persists through save/load and older saves get a seeded cup.
+	SaveSystem.delete_slot(5)
+	SaveSystem.save_slot(5, c3.to_dict(), {"manager": "Cup Player"})
+	var loaded = Career.from_dict(SaveSystem.load_slot(5))
+	_check(int(loaded.cup.get("round_index", -1)) == int(c3.cup["round_index"]) and loaded.cup.get("ties", []).size() == c3.cup.get("ties", []).size(), "cup state persists in the save")
+	_check(loaded.cup_history.size() == c3.cup_history.size(), "cup history persists in the save")
+	SaveSystem.delete_slot(5)
+	var old_d: Dictionary = c3.to_dict()
+	old_d.erase("cup")
+	old_d.erase("cup_history")
+	var old_loaded = Career.from_dict(old_d)
+	_check(not old_loaded.cup.is_empty() and old_loaded.cup_history.is_empty(), "older saves get a seeded cup and empty history")
+	# Season rollover archives the cup and starts a new one.
+	var w7 = WorldGenerator.generate(7331, ["TR"])
+	var c7 = Career.create_with_world("Cup Rollover", w7.leagues["TR_L1"].club_ids[5], w7)
+	c7.current_league().round_index = c7.current_league().fixtures.size()
+	c7.start_next_season()
+	_check(c7.cup_history.size() == 1 and not c7.cup.is_empty(), "season rollover archives the cup and starts a new one")
+	_check(int(c7.cup.get("season", 0)) == w7.season and int(c7.cup.get("round_index", -1)) == 0, "the new cup belongs to the new season")
 
 
 func _test_ai_manager() -> void:
@@ -1533,7 +1638,10 @@ func _test_boardroom_and_talks() -> void:
 			if str(o["kind"]) == "playing_time":
 				option_has_promise = true
 		_check(not option_has_promise, "an active promise is not offered again")
-		for i in range(4):
+		var due_round: int = int(pr0["due_round"])
+		var guard_p := 0
+		while int(tc.current_league().round_index) < due_round and guard_p < 10:
+			guard_p += 1
 			if int(sp.injury_days) > 0:
 				sp.injury_days = 0
 			tc.play_next_match(false)
@@ -1559,7 +1667,10 @@ func _test_boardroom_and_talks() -> void:
 		var b_rel: int = Talks.relation(tc, bench_pid)
 		var b_res: Dictionary = Talks.talk(tc, bench_pid, "playing_time")
 		_check(b_res["ok"], "promise can be made to a bench player")
-		for i in range(4):
+		var b_due: int = int(Talks.active_promise(tc, bench_pid).get("due_round", int(tc.current_league().round_index) + 4))
+		var guard_b := 0
+		while int(tc.current_league().round_index) < b_due and guard_b < 10:
+			guard_b += 1
 			tc.play_next_match(false)
 		_check(tc.transfer_requests.has(bench_pid), "broken promise triggers a transfer request")
 		_check(int(bp.morale) <= 54 and Talks.relation(tc, bench_pid) <= b_rel - 7, "broken promise hurts morale and relationship")

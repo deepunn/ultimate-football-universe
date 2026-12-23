@@ -11,6 +11,7 @@ const AiManager = preload("res://scripts/sim/ai_manager.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const Loans = preload("res://scripts/core/loans.gd")
 const FreeAgents = preload("res://scripts/core/free_agents.gd")
+const Cup = preload("res://scripts/core/cup.gd")
 const Training = preload("res://scripts/core/training.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
@@ -59,6 +60,8 @@ var player_promises := {}
 var transfer_requests := {}
 var loans := {}
 var free_agent_ids := []
+var cup := {}
+var cup_history := []
 var _pending_match := {}
 
 
@@ -97,6 +100,7 @@ func _init_backroom() -> void:
 	scout_quality = clampi(35 + int(current_club().reputation) / 2, 35, 90)
 	ensure_youth_intake(false)
 	FreeAgents.ensure_pool(world, self, Rng.new(world.seed_value * 43 + world.season * 101 + 11))
+	Cup.ensure_season(world, self)
 
 
 func ensure_youth_intake(force: bool) -> void:
@@ -175,6 +179,21 @@ func _simulate_world_round(league, user_res: Dictionary = {}) -> void:
 func _prepare_fixture() -> Dictionary:
 	## Finds the user's next fixture (advancing bye rounds) and lets the
 	## opponent's AI manager set up. Returns {} if the season is over.
+	# A cup round can be due before the next league fixture.
+	if Cup.round_due(self):
+		var tie: Dictionary = Cup.user_tie(self)
+		if not tie.is_empty():
+			var chome = world.clubs[tie["home"]]
+			var caway = world.clubs[tie["away"]]
+			var is_home: bool = str(tie["home"]) == club_id
+			var crng = Rng.new(world.seed_value * 31 + world.season * 1009 + int(cup.get("round_index", 0)) * 7919 + 23)
+			AiManager.prepare_club(world, caway if is_home else chome, current_club(), not is_home)
+			var cweather: Dictionary = Weather.for_match(world, chome, date_day, date_month, date_year)
+			return {"kind": "cup", "fx": tie, "home": chome, "away": caway, "round_idx": int(cup.get("round_index", 0)),
+				"rng": crng, "is_user_home": is_home, "weather": cweather}
+		# The user is out: resolve the round quietly, then continue the league.
+		for line in Cup.resolve_round(world, self, Rng.new(world.seed_value * 71 + world.season * 131 + int(cup.get("round_index", 0)))):
+			_add_news(str(line))
 	var league = current_league()
 	var fx: Dictionary = league.next_fixture_for(club_id)
 	if fx.is_empty():
@@ -195,7 +214,7 @@ func _prepare_fixture() -> Dictionary:
 	var is_user_home: bool = str(fx["home"]) == club_id
 	AiManager.prepare_club(world, opponent, current_club(), not is_user_home)
 	var weather: Dictionary = Weather.for_match(world, home, date_day, date_month, date_year)
-	return {"fx": fx, "home": home, "away": away, "round_idx": round_idx, "rng": rng, "is_user_home": is_user_home, "weather": weather}
+	return {"kind": "league", "fx": fx, "home": home, "away": away, "round_idx": round_idx, "rng": rng, "is_user_home": is_user_home, "weather": weather}
 
 
 func begin_match() -> Dictionary:
@@ -216,7 +235,7 @@ func begin_match() -> Dictionary:
 	plans[user_side] = {"ai": auto_subs}
 	plans["weather"] = prep.get("weather", {})
 	var session: Dictionary = PositionalMatch.start_match(world, home, away, rng, plans)
-	_pending_match = {"session": session, "round_idx": round_idx, "fx": prep["fx"], "user_side": user_side}
+	_pending_match = {"session": session, "round_idx": round_idx, "fx": prep["fx"], "user_side": user_side, "kind": str(prep.get("kind", "league"))}
 	var r1: Dictionary = session["r1"]
 	var first: Dictionary = r1.duplicate(true)
 	first["interactive"] = true
@@ -302,13 +321,27 @@ func finish_match(ht_plan: Dictionary = {}) -> Dictionary:
 	for k in ht_plan.keys():
 		plan[k] = ht_plan[k]
 	var user_res: Dictionary = PositionalMatch.finish_match(pending["session"], plan)
-	_complete_matchday(user_res, int(pending["round_idx"]), pending["session"]["rng"])
+	_complete_matchday(user_res, int(pending["round_idx"]), pending["session"]["rng"], str(pending.get("kind", "league")))
 	return user_res
 
 
-func _complete_matchday(user_res: Dictionary, round_idx: int, rng) -> void:
+func _complete_matchday(user_res: Dictionary, round_idx: int, rng, kind: String = "league") -> void:
 	## Applies the user's result to the league, simulates every other league,
 	## runs AI business, records the match and advances the weekly systems.
+	if kind == "cup":
+		# Cup weeks do not move the league: the world takes a break while the
+		# national cup round is resolved.
+		last_match = user_res
+		_record_result(user_res)
+		_add_news(_cup_match_report(user_res))
+		for line in Cup.resolve_round(world, self, rng, user_res):
+			_add_news(str(line))
+		_weekly_training()
+		_weekly_scouting_youth()
+		_weekly_squad_care()
+		_weekly_finances()
+		_advance_days(7)
+		return
 	var league = current_league()
 	LeagueSim.simulate_round(world, league, rng, user_res)
 	# Simulate the other leagues so the world keeps moving.
@@ -358,7 +391,7 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 	var rng = prep["rng"]
 	var round_idx: int = int(prep["round_idx"])
 	var user_res: Dictionary = MatchEngine.simulate(world, home, away, rng)
-	_complete_matchday(user_res, round_idx, rng)
+	_complete_matchday(user_res, round_idx, rng, str(prep.get("kind", "league")))
 	return user_res
 
 
@@ -447,6 +480,33 @@ func _record_result(res: Dictionary) -> void:
 	manager_reputation = clampi(manager_reputation + (2 if ours > theirs else (-1 if ours < theirs else 0)), 1, 100)
 
 
+func _cup_match_report(res: Dictionary) -> String:
+	var is_home: bool = str(res["home_id"]) == club_id
+	var ours: int = int(res["home_goals"]) if is_home else int(res["away_goals"])
+	var theirs: int = int(res["away_goals"]) if is_home else int(res["home_goals"])
+	var outcome := "win" if ours > theirs else ("loss" if ours < theirs else "draw")
+	return "Cup round %d: %s %d-%d %s (%s)" % [int(cup.get("round_index", 0)) + 1, res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
+
+
+func next_match() -> Dictionary:
+	## The next match the user will play: a cup tie when a cup round is due and
+	## they are still in it, otherwise the league fixture. {kind, home, away, round}.
+	if Cup.round_due(self):
+		var tie: Dictionary = Cup.user_tie(self)
+		if not tie.is_empty():
+			return {"kind": "cup", "home": world.clubs[tie["home"]], "away": world.clubs[tie["away"]], "round": int(cup.get("round_index", 0))}
+	var fx: Dictionary = next_fixture()
+	if not fx.is_empty():
+		fx["kind"] = "league"
+	return fx
+
+
+func current_competition_name() -> String:
+	if not _pending_match.is_empty() and str(_pending_match.get("kind", "league")) == "cup":
+		return str(cup.get("name", "Cup"))
+	return current_league().name
+
+
 func _match_report(res: Dictionary) -> String:
 	var is_home: bool = str(res["home_id"]) == club_id
 	var ours: int = int(res["home_goals"]) if is_home else int(res["away_goals"])
@@ -532,6 +592,8 @@ func start_next_season() -> void:
 	if not released.is_empty():
 		_add_news("%d player(s) left their clubs at contract expiry and are now free agents." % released.size())
 	FreeAgents.ensure_pool(world, self, market_rng)
+	for line in Cup.rollover(world, self):
+		_add_news(str(line))
 	if league_id != previous_league_id:
 		if int(current_league().tier) < previous_tier:
 			_add_news("PROMOTED! %s will play in %s next season." % [current_club().name, current_league().name])
@@ -596,6 +658,7 @@ func to_dict() -> Dictionary:
 		"player_relations": player_relations.duplicate(true), "player_talks": player_talks.duplicate(true),
 		"player_promises": player_promises.duplicate(true), "transfer_requests": transfer_requests.duplicate(true),
 		"loans": loans.duplicate(true), "free_agent_ids": free_agent_ids.duplicate(),
+		"cup": cup.duplicate(true), "cup_history": cup_history.duplicate(true),
 	}
 
 
@@ -642,6 +705,8 @@ static func from_dict(d: Dictionary):
 	c.transfer_requests = d.get("transfer_requests", {}).duplicate(true)
 	c.loans = d.get("loans", {}).duplicate(true)
 	c.free_agent_ids = d.get("free_agent_ids", []).duplicate()
+	c.cup = d.get("cup", {}).duplicate(true)
+	c.cup_history = d.get("cup_history", []).duplicate(true)
 	# Drop loan entries that no longer match the loaded world (older saves,
 	# or a loan that was already returned before saving).
 	var stale: Array = []
@@ -659,4 +724,6 @@ static func from_dict(d: Dictionary):
 		FreeAgents.sync(c.world, c)
 	else:
 		FreeAgents.ensure_pool(c.world, c, Rng.new(c.world.seed_value * 43 + c.world.season * 101 + 11))
+	# Older saves have no cup: seed one for the current season.
+	Cup.ensure_season(c.world, c)
 	return c

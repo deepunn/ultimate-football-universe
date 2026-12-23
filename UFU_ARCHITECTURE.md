@@ -1,6 +1,6 @@
 # UFU ARCHITECTURE
 
-Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-024); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
+Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-025); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
 
 ## Stack
 
@@ -18,6 +18,7 @@ scripts/core/               pure logic, no scene dependencies
   save_system.gd            8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON
   career.gd                 career state, weekly loop, season rollover, save dict
   transfers.gd              windows, valuation, wage demand, bid evaluation/submit
+  cup.gd                    national knockout cup: bracket, rounds, prizes, history
   loans.gd                  season loans: eligibility, take, return at rollover
   free_agents.gd            free-agent pool, contract expiry, wage-only signings, AI signings
   scouting.gd               assignments, deterministic reports, expiry
@@ -99,8 +100,8 @@ tests/                      headless suites and developer helpers
 
 ## Testing architecture
 
-- `tests/run_tests.gd`: headless core checks (438) using slots 4-7.
-- `tests/test_ui.gd`: headless full-flow UI checks (152) driving the real `main.tscn` with slot 1.
+- `tests/run_tests.gd`: headless core checks (457) using slots 4-7.
+- `tests/test_ui.gd`: headless full-flow UI checks (153) driving the real `main.tscn` with slot 1.
 - `tests/_shot.gd`: Xvfb screenshot harness (27 shots) driving the real UI; `_shot_match.gd` captures the 3D view (5 shots); both clean slot 1 before and after.
 - Run suites sequentially (shared `user://saves`).
 

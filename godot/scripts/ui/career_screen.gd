@@ -13,6 +13,7 @@ const Youth = preload("res://scripts/core/youth.gd")
 const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
+const Cup = preload("res://scripts/core/cup.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
 
 var _app
@@ -185,13 +186,16 @@ func _refresh_nav() -> void:
 		_status_lbl.text = "Season complete  ·  %s place" % _ordinal(pos)
 		_continue_btn.text = "START NEXT SEASON"
 	else:
-		var fx = _career.next_fixture()
+		var fx = _career.next_match()
 		if fx.is_empty():
 			_status_lbl.text = "No fixtures scheduled."
 		else:
 			var home = fx["home"]
 			var away = fx["away"]
-			_status_lbl.text = "Next: %s vs %s  (Round %d)" % [home.short_name, away.short_name, int(fx["round"]) + 1]
+			if str(fx.get("kind", "league")) == "cup":
+				_status_lbl.text = "Next: %s vs %s  (Cup)" % [home.short_name, away.short_name]
+			else:
+				_status_lbl.text = "Next: %s vs %s  (Round %d)" % [home.short_name, away.short_name, int(fx["round"]) + 1]
 		_continue_btn.text = "PLAY NEXT MATCH"
 
 
@@ -277,13 +281,16 @@ func _build_dashboard() -> void:
 		hero_v.add_child(UI.wrapped_label("Review the final table, then start the new season. Players age, develop and decline, and fresh fixtures are drawn.", 15, UI.MUTED))
 		hero_v.add_child(UI.button("START NEXT SEASON", Callable(self, "_on_continue"), true, 52))
 	else:
-		var fx = _career.next_fixture()
+		var fx = _career.next_match()
 		if fx.is_empty():
 			hero_v.add_child(UI.label("No fixtures scheduled", 20, UI.TEXT, true))
 		else:
 			var home = fx["home"]
 			var away = fx["away"]
-			hero_v.add_child(UI.label("ROUND %d  ·  %s" % [int(fx["round"]) + 1, _career.current_league().name], 13, UI.MUTED, true))
+			if str(fx.get("kind", "league")) == "cup":
+				hero_v.add_child(UI.label("CUP  ·  ROUND %d  ·  %s" % [int(fx.get("round", 0)) + 1, str(_career.cup.get("name", "National Cup"))], 13, UI.MUTED, true))
+			else:
+				hero_v.add_child(UI.label("ROUND %d  ·  %s" % [int(fx["round"]) + 1, _career.current_league().name], 13, UI.MUTED, true))
 			var matchup := UI.hbox(18)
 			hero_v.add_child(matchup)
 			var home_lbl := UI.label(home.name, 26, UI.TEXT, true)
@@ -1375,6 +1382,39 @@ func _build_table() -> void:
 				l.custom_minimum_size = Vector2(40, 0)
 				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			grid.add_child(l)
+
+	# ---------------- National cup
+	var cup: Dictionary = _career.cup
+	if not cup.is_empty():
+		var cp := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+		_content.add_child(cp)
+		var cv := UI.vbox(6)
+		cp.add_child(cv)
+		var ch := UI.hbox(12)
+		cv.add_child(ch)
+		ch.add_child(UI.label("NATIONAL CUP", 12, UI.MUTED, true))
+		ch.add_child(UI.label(str(cup.get("name", "Cup")), 17, UI.GOLD, true))
+		ch.add_child(UI.spacer())
+		ch.add_child(UI.label(Cup.user_status(_career), 14, UI.TEXT, true))
+		cv.add_child(UI.label("Round %d of %d  ·  Prize earned %s  ·  %s" % [
+			int(cup.get("round_index", 0)), int(cup.get("rounds_total", 0)), UI.money(int(cup.get("prize_earned", 0))),
+			"Knocked out." if bool(cup.get("user_out", false)) else "Still in the cup."], 13, UI.MUTED))
+		if str(cup.get("notice", "")) != "":
+			cv.add_child(UI.label(str(cup["notice"]), 14, UI.GOLD))
+		var shown_ties := 0
+		for tie in cup.get("ties", []):
+			if shown_ties >= 8:
+				break
+			var th = _career.world.clubs.get(str(tie[0]))
+			var ta = _career.world.clubs.get(str(tie[1]))
+			if th == null and ta == null:
+				continue
+			var is_user: bool = str(tie[0]) == _career.club_id or str(tie[1]) == _career.club_id
+			cv.add_child(UI.label("%s  vs  %s" % [th.name if th != null else "BYE", ta.name if ta != null else "BYE"], 14, UI.GOLD if is_user else UI.TEXT, is_user))
+			shown_ties += 1
+		if not _career.cup_history.is_empty():
+			var last: Dictionary = _career.cup_history[_career.cup_history.size() - 1]
+			cv.add_child(UI.label("Last season's cup: %s (%d)" % [str(last.get("winner", "-")), int(last.get("season", 0))], 13, UI.MUTED))
 
 
 # ---------------------------------------------------------------- Training

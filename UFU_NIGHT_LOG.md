@@ -144,3 +144,11 @@
 - Breakpoints (phone <640, compact <900, wide) drive: tighter career content margins, a narrower sidebar that collapses behind a NAV toggle on phones, vertically stacked menu/settings columns with smaller page margins and titles, and a reduced squad table (name/pos/overall/view) on narrow widths.
 - Found and fixed: labels created for optional columns but not added to the tree leaked at exit (RID/ObjectDB leak warnings); they are now created only when shown.
 - Tests: 438 core / 152 UI.
+
+## Iteration 20 - national cup (v0.21.0 work)
+
+- Files: `scripts/core/cup.gd` (new), `scripts/core/career.gd`, `scripts/ui/career_screen.gd`, `scripts/ui/match_screen.gd`, tests.
+- The national cup for the user's country runs as knockout rounds every four league rounds: deterministic bracket with byes, AI ties via the statistical engine, the user's tie played through the normal match flow (the league round does not advance that week), penalty shootouts for draws, prize money per win, board effects, news and history.
+- Cup state is career-level (`cup`, `cup_history`) with old-save seeding; the Table tab shows a cup panel and the dashboard/nav announce cup fixtures.
+- Found and fixed: tests that assumed exactly 30 matchdays / 4-match promise windows now follow the league round instead; the UI test parks the cup before the final league round because the world preview is time-seeded.
+- Tests: 457 core / 153 UI.

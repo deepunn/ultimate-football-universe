@@ -2,7 +2,7 @@
 
 This file maps the master development prompt's feature areas to what actually exists in the codebase, with evidence and honest gaps. Levels match `FEATURE_COMPLETION_MATRIX.md`: 0 Not started, 1 Designed, 2 Basic, 3 Functional, 4 Integrated, 5 Tested and polished, 6 Production-ready.
 
-Last updated: 2026-12-23 (v0.20.0 work, unreleased).
+Last updated: 2026-12-23 (v0.21.0 work, unreleased).
 
 | Master prompt area | Level | Implemented (evidence) | Gaps / next |
 |---|---|---|---|
@@ -22,7 +22,7 @@ Last updated: 2026-12-23 (v0.20.0 work, unreleased).
 | Media & social | 4 | Pre-match press conferences (3x3 deterministic, real effects), press history, phone news, social posts with consequences | No reactive media after transfers/form, no pundit/commentary layer |
 | Economy & finances | 4 | Weekly club income/expenses, club ledger, personal salary/living costs, finances screen, stadium matchday bonus | No sponsorships negotiation, ticket pricing, or transfer installments |
 | In-game phone | 4 | 8 working apps (messages, news, bank, calendar, contacts, social, table, settings) reading real career data | No email/media app, no interactive transfer offers on phone |
-| World simulation | 5 | All 53 leagues play each matchday, standings, AI managers (tactics, adaptation, transfers, free-agent signings, academy repair), season rollover with aging/development/contracts and contract expiry into the free-agent pool, promotion/relegation between divisions (career league follows the club) | No cup competitions, no continental tournaments |
+| World simulation | 5 | All 53 leagues play each matchday, standings, AI managers (tactics, adaptation, transfers, free-agent signings, academy repair), season rollover with aging/development/contracts and contract expiry into the free-agent pool, promotion/relegation between divisions (career league follows the club), national knockout cup for the user's country with the user's ties played | No continental competitions yet; national cups for other countries are not simulated |
 | Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format, autosave after matches; new state persists with old-save defaults | No cloud sync (offline by design) |
 | Database editor / mods | 0 | Not started | Planned: JSON world overrides + mod folder + in-game editor |
 | Audio | 4 | Procedural audio synthesised in GDScript (no assets): referee whistle, kick, goal roar and a looping crowd ambience during matches, driven by the commentary flow; persisted volume setting (Off-100%) applied to the master bus | No music, per-club chants or UI click sounds; quality is simple synthesis, not recorded samples |

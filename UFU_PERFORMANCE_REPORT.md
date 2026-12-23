@@ -104,3 +104,8 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 
 - Responsive layout is computed once per screen build (breakpoints and a few container choices) and re-applied only when the layout is forced; no per-frame cost. The narrow squad rows render fewer controls, so phone width is cheaper, not heavier.
 - Core suite: 438 checks in ~81 s. UI suite: 152 checks (adds breakpoint, sidebar collapse/restore, squad-column and settings persistence checks).
+
+## v0.21.0 checks
+
+- Cup rounds run every four league rounds: one round of the user's country cup costs at most ~35 statistical matches (~0.1 s) plus the user's positional match; cup weeks skip the league world round, so the total simulation work per week is unchanged. Rollover resolves any remaining cup rounds in well under a second.
+- Core suite: 457 checks in ~83 s (adds cup bracket, prize, knockout, shootout, persistence and rollover checks). UI suite: 153 checks.
