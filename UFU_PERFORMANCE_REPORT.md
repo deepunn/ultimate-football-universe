@@ -89,3 +89,8 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 
 - Set-piece variants add no extra simulation pass: a short corner is one ordinary pass instead of a cross, an indirect free kick is one lay-off pass, and a penalty rebound simply leaves the existing ball physics running for a few ticks. The only cost is a few extra RNG draws on set pieces.
 - Core suite: 416 checks in ~81 s (four extra positional matches for the variety statistics). UI suite: 137 checks.
+
+## v0.18.0 checks
+
+- Colour modes are a handful of static colour assignments plus rebuilding the settings screen; no per-frame cost and no effect on layout logic or the simulation.
+- Core suite: 421 checks in ~81 s. UI suite: 142 checks.

@@ -408,3 +408,23 @@ The transfer market only handled permanent moves between clubs. Players whose co
 - Loanees can be injured, trained and played like any squad member, but cannot be sold (UI blocks it) and leave automatically at season end.
 - Free agents never appear in a club squad twice; a signed free agent leaves the pool and a stale pool id is dropped on load.
 - The user's own expiring players are renewed automatically for now (there is no renewal UI yet); this is noted as a future improvement.
+
+## ADR-023: Runtime colour palette for accessibility
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The design system exposed its colours as `const` tokens, so a colour-blind or high-contrast theme could only be added by rewriting every call site. The master prompt asks for accessibility options and the project already persists UI preferences in `user://settings.cfg`.
+
+### Decision
+
+- The palette tokens in `scripts/ui/ui.gd` are now `static var`s applied by `UI.apply_palette(mode)`. `AppSettings.palette(mode)` is the single source of truth for the three modes: default, colour-blind safe (Okabe-Ito blue/orange instead of the green/red pair) and high contrast (black background, white text, brighter accents).
+- `App` loads the persisted mode at boot, applies it before building any screen, and saves it with the other settings. The Settings accessibility panel exposes the selector and rebuilds the screen after a change so every control uses the new palette.
+- Helper functions with palette defaults (`label`, `panel`, `progress`, `hex_color`) take untyped optional parameters and resolve the current palette when called, because static vars are not valid default-argument expressions.
+
+### Consequences
+
+- Themes apply immediately and persist; no call site changed.
+- Controls already created keep their old colours until their screen is rebuilt (the settings screen rebuilds itself; other screens are rebuilt on navigation).

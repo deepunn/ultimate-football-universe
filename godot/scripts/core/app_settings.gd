@@ -1,12 +1,40 @@
 extends RefCounted
-## Persistent app settings (UI scale, reduced motion, default match view).
-## Stored as a small ConfigFile in user:// so choices survive restarts.
+## Persistent app settings (UI scale, reduced motion, default match view,
+## colour mode). Stored as a small ConfigFile in user:// so choices survive
+## restarts. The palette definitions live here (pure data) so the UI and the
+## tests share one source of truth.
 
 const PATH := "user://settings.cfg"
+const COLOR_MODES := ["default", "colourblind", "high_contrast"]
 
 
 static func defaults() -> Dictionary:
-	return {"default_match_view": "2d", "text_scale": 1.0, "reduced_motion": false}
+	return {"default_match_view": "2d", "text_scale": 1.0, "reduced_motion": false, "color_mode": "default"}
+
+
+static func palette(mode: String) -> Dictionary:
+	## Colour tokens for a colour mode. "colourblind" uses the Okabe-Ito
+	## blue/orange pair instead of green/red; "high_contrast" maximises the
+	## difference between text and backgrounds.
+	match mode:
+		"colourblind":
+			return {
+				"bg": Color("0E1116"), "surface": Color("161A21"), "surface2": Color("1F242D"), "surface3": Color("2A303C"),
+				"gold": Color("E6C34A"), "green": Color("0072B2"), "green_light": Color("56B4E9"),
+				"text": Color("E8EAED"), "muted": Color("A7B0BE"), "red": Color("D55E00"), "outline": Color("3A4150"),
+			}
+		"high_contrast":
+			return {
+				"bg": Color("000000"), "surface": Color("0A0A0A"), "surface2": Color("141414"), "surface3": Color("1F1F1F"),
+				"gold": Color("FFD84D"), "green": Color("00E676"), "green_light": Color("69F0AE"),
+				"text": Color("FFFFFF"), "muted": Color("C9D1DB"), "red": Color("FF5252"), "outline": Color("8A93A3"),
+			}
+		_:
+			return {
+				"bg": Color("0E1116"), "surface": Color("161A21"), "surface2": Color("1F242D"), "surface3": Color("2A303C"),
+				"gold": Color("D4AF37"), "green": Color("2E7D32"), "green_light": Color("43A047"),
+				"text": Color("E8EAED"), "muted": Color("9AA3B2"), "red": Color("E53935"), "outline": Color("3A4150"),
+			}
 
 
 static func load_settings(path: String = PATH) -> Dictionary:
@@ -16,6 +44,8 @@ static func load_settings(path: String = PATH) -> Dictionary:
 		out["default_match_view"] = str(cfg.get_value("ui", "default_match_view", out["default_match_view"]))
 		out["text_scale"] = clampf(float(cfg.get_value("ui", "text_scale", out["text_scale"])), 0.9, 1.5)
 		out["reduced_motion"] = bool(cfg.get_value("access", "reduced_motion", out["reduced_motion"]))
+		var mode: String = str(cfg.get_value("access", "color_mode", out["color_mode"]))
+		out["color_mode"] = mode if COLOR_MODES.has(mode) else "default"
 	return out
 
 
@@ -24,4 +54,6 @@ static func save_settings(settings: Dictionary, path: String = PATH) -> void:
 	cfg.set_value("ui", "default_match_view", str(settings.get("default_match_view", "2d")))
 	cfg.set_value("ui", "text_scale", clampf(float(settings.get("text_scale", 1.0)), 0.9, 1.5))
 	cfg.set_value("access", "reduced_motion", bool(settings.get("reduced_motion", false)))
+	var mode: String = str(settings.get("color_mode", "default"))
+	cfg.set_value("access", "color_mode", mode if COLOR_MODES.has(mode) else "default")
 	cfg.save(path)

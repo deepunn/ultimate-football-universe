@@ -4,6 +4,7 @@ extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
+const AppSettings = preload("res://scripts/core/app_settings.gd")
 const PitchBackdrop = preload("res://scripts/ui/pitch_backdrop.gd")
 
 var _app
@@ -36,7 +37,7 @@ func _ready() -> void:
 	header.add_child(UI.button("BACK", Callable(self, "_on_back"), false, 44))
 	header.add_child(UI.label("SETTINGS", 30, UI.GOLD, true))
 	header.add_child(UI.spacer())
-	header.add_child(UI.label("v0.17.0  ·  Godot 4.8  ·  Offline single-player", 14, UI.MUTED))
+	header.add_child(UI.label("v0.18.0  ·  Godot 4.8  ·  Offline single-player", 14, UI.MUTED))
 
 	var body := UI.hbox(20)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -83,7 +84,19 @@ func _ready() -> void:
 	scale_row.add_child(scale_opt)
 	_motion_btn = UI.button("Reduced motion: ON" if _app.reduced_motion else "Reduced motion: OFF", Callable(self, "_on_reduced_motion"), false, 42)
 	av.add_child(_motion_btn)
-	av.add_child(UI.wrapped_label("Scales the whole interface for readability and disables non-essential match motion (goal flash, weather animation, celebrations).", 13, UI.MUTED))
+	var color_row := UI.hbox(10)
+	av.add_child(color_row)
+	color_row.add_child(UI.label("Colour mode", 14, UI.TEXT, true))
+	color_row.add_child(UI.spacer())
+	var color_opt := OptionButton.new()
+	var color_labels := ["Default", "Colour-blind safe", "High contrast"]
+	for i in range(AppSettings.COLOR_MODES.size()):
+		color_opt.add_item(color_labels[i])
+	color_opt.select(maxi(0, AppSettings.COLOR_MODES.find(str(_app.color_mode))))
+	color_opt.custom_minimum_size = Vector2(190, 42)
+	color_opt.item_selected.connect(Callable(self, "_on_color_mode"))
+	color_row.add_child(color_opt)
+	av.add_child(UI.wrapped_label("Scales the whole interface for readability, disables non-essential match motion (goal flash, weather animation, celebrations) and switches the palette to a colour-blind-safe (blue/orange) or high-contrast theme.", 13, UI.MUTED))
 
 	var saves := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
 	left.add_child(saves)
@@ -135,6 +148,13 @@ func _on_reduced_motion() -> void:
 	var on: bool = bool(_app.toggle_reduced_motion())
 	if _motion_btn != null:
 		_motion_btn.text = "Reduced motion: ON" if on else "Reduced motion: OFF"
+
+
+func _on_color_mode(idx: int) -> void:
+	var mode: String = AppSettings.COLOR_MODES[clampi(idx, 0, AppSettings.COLOR_MODES.size() - 1)]
+	_app.apply_color_mode(mode)
+	# Rebuild so every control on this screen uses the new palette.
+	_app.show_settings()
 
 
 func _refresh_slots() -> void:

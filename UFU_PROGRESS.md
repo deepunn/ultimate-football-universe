@@ -2,9 +2,15 @@
 
 ## Current phase
 
-Phase 17 - richer set-piece choreography (short corners, indirect free kicks, penalty rebounds) on top of commentary variety, loans/free agents, goal replays, accessibility and persistent settings, promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.17.0, unreleased on main).
+Phase 18 - colour-blind and high-contrast palettes persisted with the other accessibility settings, on top of set-piece variety, commentary variety, loans/free agents, goal replays, accessibility and persistent settings, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.18.0, unreleased on main).
 
-## Completed in the latest iteration (v0.17.0 work)
+## Completed in the latest iteration (v0.18.0 work)
+
+- Colour modes: the design-system palette is now applied at runtime from the persisted setting - Default, Colour-blind safe (Okabe-Ito blue/orange instead of the green/red pair) and High contrast (black background, pure white text, brighter accents). The Settings accessibility panel has a colour-mode selector that applies and saves immediately and rebuilds the screen. The palette tokens live in `AppSettings.palette()` so the UI and tests share one source of truth.
+- `UI`'s palette constants became static vars with `UI.apply_palette(mode)`; helper defaults now resolve the current palette at call time.
+- 421 core checks + 142 UI checks pass.
+
+## Completed in the v0.17.0 iteration
 
 - More set-piece choreography in the positional engine: corners are sometimes played short to a teammate who comes to the ball (instead of always being crossed), free kicks in the attacking half can be indirect lay-offs to a better-placed shooter, and saved penalties now either rebound into open play (loose ball scramble) or are gathered by the keeper. Event data marks short corners, indirect free kicks and penalty rebounds.
 - Found and fixed while testing: the scripted red-card scenario's fixed seed no longer produced a sending-off after the new RNG draws; the scenario seed was updated (the engine behaviour itself was correct).
@@ -91,14 +97,14 @@ Phase 17 - richer set-piece choreography (short corners, indirect free kicks, pe
 1. Live in-play substitutions/instructions and richer match presentation.
 2. Dynamic events; media questions reacting to form and transfers.
 3. Expanded world: cup competitions and continental qualification, more leagues from the pipeline.
-4. Database editor, mod manager, audio (SFX + crowd ambience), colour-blind/high-contrast accessibility.
+4. Database editor, mod manager, audio (SFX + crowd ambience).
 5. Mobile narrow-layout pass (collapsible sidebar, table columns) guided by `MOBILE_UI_QA_REPORT.md`.
 6. Skeletal animation and richer player sprites in the 2D/3D match.
 
 ## Latest tests
 
-- `run_tests.gd`: 416 passed, 0 failed (~81 s).
-- `test_ui.gd`: 137 passed, 0 failed.
+- `run_tests.gd`: 421 passed, 0 failed (~81 s).
+- `test_ui.gd`: 142 passed, 0 failed.
 
 ## Known bugs
 

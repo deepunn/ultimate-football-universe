@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 16 - Richer set-piece choreography (short corners, indirect free kicks, penalty rebounds) on top of commentary variety, loans/free agents, goal replays, accessibility/persistent settings, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 17 - Colour modes (default / colour-blind safe / high contrast) persisted with the accessibility settings, on top of set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.17.0 (versionCode 17, unreleased)
+- **Version:** 0.18.0 (versionCode 18, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -43,13 +43,14 @@
 - [x] Free agents: career-level pool of unattached players fed by contract expiry at rollover and generated players, wage-only signings (no window needed), AI clubs sign from the pool too, pool persists in saves with old-save defaults
 - [x] Varied broadcast commentary (shared deterministic module) in the 2D and 3D match views
 - [x] Set-piece variety: short corners, indirect free-kick lay-offs and penalty rebounds (plus event markers), with the scripted red-card test seed refreshed
-- [x] Automated tests: 416 core checks + 137 UI flow checks, all headless (run in CI before export)
+- [x] Colour modes: default, colour-blind safe (blue/orange) and high-contrast palettes applied at runtime from the persisted setting
+- [x] Automated tests: 421 core checks + 142 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves
 - [x] Professional 2D broadcast match view (default) with player figures, numbers, run cycles, five camera modes; 3D kept as a toggle
 - [ ] Godot APK installed and launched on device (user action pending)
-- [ ] Live in-play management, more set-piece variety, cup competitions, editor, audio, colour-blind palette (see FEATURE_COMPLETION_MATRIX.md)
+- [ ] Live in-play management, cup competitions, editor, audio, skeletal animation (see FEATURE_COMPLETION_MATRIX.md)
 
 ## Honest scope statement
 

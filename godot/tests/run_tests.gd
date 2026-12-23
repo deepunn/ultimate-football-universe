@@ -893,6 +893,16 @@ func _test_app_settings() -> void:
 	_check(str(loaded["default_match_view"]) == "3d" and is_equal_approx(float(loaded["text_scale"]), 1.3) and bool(loaded["reduced_motion"]), "app settings roundtrip")
 	AppSettings.save_settings({"text_scale": 99.0}, path)
 	_check(float(AppSettings.load_settings(path)["text_scale"]) <= 1.5, "text scale is clamped on save and load")
+	var dflt: Dictionary = AppSettings.palette("default")
+	var cb: Dictionary = AppSettings.palette("colourblind")
+	var hc: Dictionary = AppSettings.palette("high_contrast")
+	_check(cb["red"] != dflt["red"] and cb["green_light"] != dflt["green_light"], "colour-blind palette replaces the red/green pair")
+	_check(hc["text"].get_luminance() - hc["bg"].get_luminance() > dflt["text"].get_luminance() - dflt["bg"].get_luminance(), "high-contrast palette increases text/background contrast")
+	_check(AppSettings.palette("nonsense") == dflt, "unknown colour mode falls back to the default palette")
+	AppSettings.save_settings({"color_mode": "high_contrast"}, path)
+	_check(str(AppSettings.load_settings(path)["color_mode"]) == "high_contrast", "colour mode roundtrips through settings")
+	AppSettings.save_settings({"color_mode": "bogus"}, path)
+	_check(str(AppSettings.load_settings(path)["color_mode"]) == "default", "invalid colour mode is stored as default")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 

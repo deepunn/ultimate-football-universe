@@ -69,3 +69,8 @@ Chronological log of autonomous development iterations. Details per session are 
 - Short corners, indirect free-kick lay-offs and penalty rebounds (with event markers) in the positional engine.
 - Refreshed the scripted red-card scenario seed after the RNG stream shifted.
 - Tests: 416 core / 137 UI.
+
+## Iteration 16 - colour modes (v0.18.0)
+- Runtime palette with three persisted colour modes (default, colour-blind safe, high contrast) in AppSettings + UI.apply_palette.
+- Settings selector applies immediately; accessibility matrix raised to 4.
+- Tests: 421 core / 142 UI.

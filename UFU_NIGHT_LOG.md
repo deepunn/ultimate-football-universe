@@ -122,3 +122,11 @@
 - Added `_add_event(extra)` to attach presentation fields without changing existing events; `_best_taker` accepts an exclude index.
 - Found and fixed: the scripted first-half red-card scenario used a fixed seed that no longer produced a red card after the new RNG draws - searched a new seed (47) with a fresh world per candidate and updated the test; no engine behaviour was wrong.
 - Tests: 416 core / 137 UI.
+
+## Iteration 17 - colour modes (v0.18.0 work)
+
+- Files: `scripts/core/app_settings.gd`, `scripts/ui/ui.gd`, `scripts/ui/app.gd`, `scripts/ui/settings_screen.gd`, tests.
+- The design-system palette moved from constants to static vars with `UI.apply_palette(mode)`; `AppSettings.palette()` is the single source of truth for the three modes (default, colour-blind safe with the Okabe-Ito blue/orange pair, high contrast).
+- The colour mode is loaded and applied at boot, saved with the other settings, and selectable in the Settings accessibility panel (the screen rebuilds so every control picks up the new palette).
+- Helper defaults (`label`, `panel`, `progress`, `hex_color`) resolve the current palette at call time instead of binding constants.
+- Tests: 421 core / 142 UI.

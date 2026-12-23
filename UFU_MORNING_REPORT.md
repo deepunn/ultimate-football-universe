@@ -108,3 +108,8 @@
 - Corners can be played short, free kicks can be laid off indirectly, and saved penalties can rebound into play instead of always dying.
 - Event data marks each variant; the scripted red-card test seed was refreshed.
 - Tests now 416 core + 137 UI. No release tagged; publishing needs your authorization.
+
+## Update - colour modes (v0.18.0 work)
+
+- New colour modes in Settings: Default, Colour-blind safe (blue/orange) and High contrast; applied at boot and saved with the other accessibility settings.
+- Tests now 421 core + 142 UI. No release tagged; publishing needs your authorization.

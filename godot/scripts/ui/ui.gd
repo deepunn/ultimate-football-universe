@@ -1,20 +1,40 @@
 extends RefCounted
 ## UFU design system: palette, typography and reusable control builders.
+## The palette is applied at boot from the persisted colour mode
+## (AppSettings) so colour-blind and high-contrast modes restyle every screen.
 
-const BG := Color("0E1116")
-const SURFACE := Color("161A21")
-const SURFACE2 := Color("1F242D")
-const SURFACE3 := Color("2A303C")
-const GOLD := Color("D4AF37")
-const GREEN := Color("2E7D32")
-const GREEN_LIGHT := Color("43A047")
-const TEXT := Color("E8EAED")
-const MUTED := Color("9AA3B2")
-const RED := Color("E53935")
-const OUTLINE := Color("3A4150")
+const AppSettings = preload("res://scripts/core/app_settings.gd")
+
+static var BG := Color("0E1116")
+static var SURFACE := Color("161A21")
+static var SURFACE2 := Color("1F242D")
+static var SURFACE3 := Color("2A303C")
+static var GOLD := Color("D4AF37")
+static var GREEN := Color("2E7D32")
+static var GREEN_LIGHT := Color("43A047")
+static var TEXT := Color("E8EAED")
+static var MUTED := Color("9AA3B2")
+static var RED := Color("E53935")
+static var OUTLINE := Color("3A4150")
 
 static var _bold_font: Font = null
 static var _regular_font: Font = null
+
+
+static func apply_palette(mode: String) -> void:
+	## Applies a colour mode ("default", "colourblind", "high_contrast").
+	var p: Dictionary = AppSettings.palette(mode)
+	BG = p["bg"]
+	SURFACE = p["surface"]
+	SURFACE2 = p["surface2"]
+	SURFACE3 = p["surface3"]
+	GOLD = p["gold"]
+	GREEN = p["green"]
+	GREEN_LIGHT = p["green_light"]
+	TEXT = p["text"]
+	MUTED = p["muted"]
+	RED = p["red"]
+	OUTLINE = p["outline"]
 
 
 static func bold_font() -> Font:
@@ -35,16 +55,16 @@ static func regular_font() -> Font:
 	return _regular_font
 
 
-static func label(text: String, size: int = 16, color: Color = TEXT, bold: bool = false) -> Label:
+static func label(text: String, size: int = 16, color = null, bold: bool = false) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_color", TEXT if color == null else color)
 	l.add_theme_font_override("font", bold_font() if bold else regular_font())
 	return l
 
 
-static func wrapped_label(text: String, size: int = 15, color: Color = TEXT) -> Label:
+static func wrapped_label(text: String, size: int = 15, color = null) -> Label:
 	var l := label(text, size, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return l
@@ -99,10 +119,10 @@ static func small_button(text: String, cb: Callable = Callable()) -> Button:
 	return b
 
 
-static func panel(bg: Color = SURFACE, radius: int = 14, pad: int = 16, border: Color = Color.TRANSPARENT) -> PanelContainer:
+static func panel(bg = null, radius: int = 14, pad: int = 16, border: Color = Color.TRANSPARENT) -> PanelContainer:
 	var p := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
+	sb.bg_color = SURFACE if bg == null else bg
 	sb.set_corner_radius_all(radius)
 	sb.border_color = border
 	sb.set_border_width_all(1 if border.a > 0.0 else 0)
@@ -133,7 +153,7 @@ static func spacer() -> Control:
 	return c
 
 
-static func progress(value: float, color: Color = GOLD, height: int = 10) -> ProgressBar:
+static func progress(value: float, color = null, height: int = 10) -> ProgressBar:
 	var pb := ProgressBar.new()
 	pb.min_value = 0
 	pb.max_value = 100
@@ -144,17 +164,17 @@ static func progress(value: float, color: Color = GOLD, height: int = 10) -> Pro
 	bg.bg_color = SURFACE3
 	bg.set_corner_radius_all(height / 2)
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = color
+	fill.bg_color = GOLD if color == null else color
 	fill.set_corner_radius_all(height / 2)
 	pb.add_theme_stylebox_override("background", bg)
 	pb.add_theme_stylebox_override("fill", fill)
 	return pb
 
 
-static func hex_color(hex: String, fallback: Color = GREEN) -> Color:
+static func hex_color(hex: String, fallback = null) -> Color:
 	if hex.is_valid_html_color():
 		return Color(hex)
-	return fallback
+	return GREEN if fallback == null else fallback
 
 
 static func money(value: int) -> String:

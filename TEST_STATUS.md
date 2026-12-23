@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.18.0 work (colour modes / accessibility)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (421 checks: adds colour-mode roundtrip/clamping, palette contrast and colour-blind invariants) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 421/421** (~81 s) |
+| UI smoke test (142 checks: adds colour-blind/high-contrast application, persistence and restore from the settings screen) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 142/142** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.17.0 work (set-piece variety)
 
 | Test | Command | Result |
