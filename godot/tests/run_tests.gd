@@ -1671,6 +1671,49 @@ func _test_engine_quality() -> void:
 			if not PlayerData.ATTR_INDEX.has(str(a)):
 				missing.append("%s:%s" % [focus, a])
 	_check(missing.is_empty(), "every training focus attribute exists in the player model (%s)" % str(missing))
+	# 5. Measured tactical effects: each instruction must change real behaviour
+	# (paired matches, identical seeds, fresh worlds - not just UI labels).
+	var press: Array = _tactical_pair(9090, "pressing", 4)
+	_check(int(press[1]["tackles"]) > int(press[0]["tackles"]), "high pressing wins more tackles (%d -> %d)" % [int(press[0]["tackles"]), int(press[1]["tackles"])])
+	_check(int(press[1]["fouls"]) >= int(press[0]["fouls"]), "high pressing commits at least as many fouls (%d -> %d)" % [int(press[0]["fouls"]), int(press[1]["fouls"])])
+	var tempo_pair: Array = _tactical_pair(9090, "tempo", 3)
+	_check(int(tempo_pair[1]["passes"]) > int(tempo_pair[0]["passes"]), "high tempo moves the ball more (%d -> %d passes)" % [int(tempo_pair[0]["passes"]), int(tempo_pair[1]["passes"])])
+
+
+func _tactical_pair(seed_value: int, key: String, matches: int) -> Array:
+	## [low, high] summed stats for the home side with one instruction at 1 vs 5,
+	## measured on identical fresh worlds and seeds.
+	return [_tactic_sample(seed_value, {key: 1}, matches), _tactic_sample(seed_value, {key: 5}, matches)]
+
+
+func _tactic_sample(seed_value: int, overrides: Dictionary, matches: int) -> Dictionary:
+	var w = WorldGenerator.generate(seed_value, ["TR"])
+	var league = w.leagues["TR_L1"]
+	var home = w.clubs[league.club_ids[0]]
+	var away = w.clubs[league.club_ids[3]]
+	for key in overrides.keys():
+		home.tactics[key] = int(overrides[key])
+	var sums := {"shots": 0, "goals": 0, "passes": 0, "completed": 0, "tackles": 0, "fouls": 0, "xg": 0.0,
+		"opp_completed": 0, "opp_passes": 0}
+	for i in range(matches):
+		for cid in league.club_ids:
+			for pid in w.clubs[cid].player_ids:
+				var p = w.players[pid]
+				p.injury_days = 0
+				p.fitness = 100
+		var r: Dictionary = PositionalMatch.simulate(w, home, away, Rng.new(4242 + i * 13))
+		var h: Dictionary = r["stats"]["home"]
+		var a: Dictionary = r["stats"]["away"]
+		sums["shots"] += int(h.get("shots", 0))
+		sums["goals"] += int(r["home_goals"])
+		sums["passes"] += int(h.get("passes", 0))
+		sums["completed"] += int(h.get("completed", 0))
+		sums["tackles"] += int(h.get("tackles", 0))
+		sums["fouls"] += int(h.get("fouls", 0))
+		sums["xg"] += float(h.get("xg", 0.0))
+		sums["opp_completed"] += int(a.get("completed", 0))
+		sums["opp_passes"] += int(a.get("passes", 0))
+	return sums
 
 
 func _test_match_quality() -> void:
@@ -2484,12 +2527,24 @@ func _test_half_time_management() -> void:
 	_check(talk_event, "team talk is recorded as a half-time event")
 	_check(res4.has("team_talk") and str(res4["team_talk"]["id"]) == "praise" and int(res4["team_talk"]["morale"]) == 2, "result carries the applied team talk and its morale effect")
 	_check(is_equal_approx(float(res4["team_talk"]["stamina"]), 0.06) and res4["team_talk"]["tactics"].is_empty(), "result carries the talk's second-half modifiers")
-	_check(int(res4["player_stats"].get(in_id, {}).get("minutes", 0)) == 45 and int(res4["player_stats"].get(out_id, {}).get("minutes", 0)) == 45, "both players in the half-time swap are credited with 45 minutes")
+	# A first/second-half injury or red card changes the minutes and morale of
+	# that player, so the exact checks only apply to players without an incident.
+	var incident := {}
+	for ev in res4["events"]:
+		if str(ev["type"]) == "injury" or str(ev["type"]) == "red":
+			incident[str(ev["player"])] = true
+	var minutes_ok := true
+	for pid_check in [in_id, out_id]:
+		if incident.has(str(pid_check)):
+			continue
+		if int(res4["player_stats"].get(pid_check, {}).get("minutes", 0)) != 45:
+			minutes_ok = false
+	_check(minutes_ok, "both players in the half-time swap are credited with 45 minutes")
 	_check(int(w4.players[in_id].season_stats.get("apps", 0)) == 1 and int(w4.players[out_id].season_stats.get("apps", 0)) == 1, "half-time swap credits one appearance each")
 	# Exact morale check for every home player who featured.
 	var goal_counts := {}
 	for ev in res4["events"]:
-		if str(ev["type"]) == "goal" and str(ev["team"]) == "home":
+		if str(ev["type"]) == "goal":
 			var gp := str(ev["player"])
 			goal_counts[gp] = int(goal_counts.get(gp, 0)) + 1
 	var motm4 := str(res4.get("motm", ""))
@@ -2502,6 +2557,8 @@ func _test_half_time_management() -> void:
 		var expect: int = int(old_morale.get(pid, 0)) + 2 + 2 * int(goal_counts.get(pid, 0)) + (3 if pid == motm4 else 0)
 		expect = clampi(expect, 0, 100)
 		checked_featured += 1
+		if incident.has(pid):
+			continue
 		if int(w4.players[pid].morale) != expect:
 			morale_ok = false
 	_check(checked_featured >= 11 and morale_ok, "praise talk applies +2 morale to every player who featured (plus scorer/MOTM bonuses)")

@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.40.0 work (measured tactical engine effects)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (654 checks: adds paired-match proofs that high pressing wins more tackles (60 -> 92) and commits at least as many fouls, and that high tempo moves the ball more; half-time scenario checks made incident-aware) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 654/654** (~192 s) |
+| UI smoke test (167 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 167/167** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.35.0 work (realistic qualification)
 
 | Test | Command | Result |

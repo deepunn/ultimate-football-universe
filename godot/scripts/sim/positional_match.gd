@@ -95,10 +95,11 @@ static func tactic_factors(tac: Dictionary) -> Dictionary:
 	## the shape. Neutral (3) is exactly 1.0 for width/stamina.
 	var tempo: int = clampi(int(tac.get("tempo", 3)), 1, 5)
 	var width: int = clampi(int(tac.get("width", 3)), 1, 5)
+	var press: int = clampi(int(tac.get("pressing", 3)), 1, 5)
 	return {
-		"decision": clampf(0.5 + float(tempo - 3) * 0.09, 0.25, 0.80),
+		"decision": clampf(0.5 + float(tempo - 3) * 0.075, 0.25, 0.70),
 		"width": clampf(1.0 + float(width - 3) * 0.09, 0.75, 1.25),
-		"stamina": clampf(1.0 + float(tempo - 3) * 0.10, 0.70, 1.30),
+		"stamina": clampf((1.0 + float(tempo - 3) * 0.06) * (1.0 + float(press - 3) * 0.05), 0.65, 1.35),
 	}
 
 
@@ -642,7 +643,7 @@ func _execute_sub(s: Dictionary) -> void:
 
 func _empty_stats() -> Dictionary:
 	return {"possession": 0, "shots": 0, "on_target": 0, "xg": 0.0, "fouls": 0, "corners": 0,
-		"yellow": 0, "red": 0, "passes": 0, "completed": 0, "interceptions": 0, "pass_accuracy": 0, "saves": 0}
+		"yellow": 0, "red": 0, "passes": 0, "completed": 0, "interceptions": 0, "pass_accuracy": 0, "saves": 0, "tackles": 0}
 
 
 func _base_for(slot: String, count: int) -> Vector2:
@@ -756,6 +757,8 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 				if nearest_d < 6.0:
 					target += (target - nearest_p).normalized() * (6.0 - nearest_d) * 0.6
 			else:
+				# Defensive line: higher mentality holds a higher line.
+				target.y += sign * (float(_team_tac(side).get("mentality", 3)) - 3.0) * 1.8
 				target.y -= sign * 4.0
 			if pl["role"] == "DEF" and _mark_cache.has(i):
 				target = target.lerp(_mark_cache[i], 0.55)
@@ -949,6 +952,7 @@ func _owner_decide(tick: int) -> void:
 		var shoot_p: float = (30.0 - goal_dist) / 30.0 * 0.24 * angle
 		shoot_p *= 0.6 + float(pl["p"].attr("finishing")) / 140.0
 		shoot_p *= 1.0 + (float(tac.get("mentality", 3)) - 3.0) * 0.10
+		shoot_p *= 1.0 + (float(tac.get("tempo", 3)) - 3.0) * 0.12
 		shoot_p *= clampf(1.15 - pressure * 0.25, 0.3, 1.2)
 		# Role matters: strikers are shooters, defenders usually recycle.
 		shoot_p *= 1.15 if pl["role"] == "ATT" else (0.85 if pl["role"] == "DEF" else 1.0)
@@ -995,7 +999,8 @@ func _pressure_on(idx: int) -> float:
 		if int(op["side"]) == int(pl["side"]) or _off(op):
 			continue
 		nearest = minf(nearest, Vector2(op["pos"]).distance_to(pos))
-	return clampf((8.0 - nearest) / 8.0, 0.0, 1.0)
+	var press: int = int(_team_tac(int(pl["side"])).get("pressing", 3))
+	return clampf((8.0 - nearest) / 8.0, 0.0, 1.0) * (0.72 + float(press) * 0.11)
 
 
 func _goal_angle(pos: Vector2, sign: float) -> float:
@@ -1028,6 +1033,7 @@ func _best_pass(idx: int, pressure: float, tac: Dictionary) -> Dictionary:
 			continue
 		var progress: float = (mpos.y - pos.y) * (1.0 if side == 0 else -1.0)
 		var score: float = progress * 0.06 - d * 0.012 + float(mate["p"].overall) * 0.02
+		score += progress * float(int(tac.get("tempo", 3)) - 3) * 0.012
 		score += (1.0 if mate["role"] == "ATT" else 0.0) * 0.35
 		score += (float(risk) - 3.0) * progress * 0.004
 		# Prefer receivers with space: closely marked teammates are often
@@ -1079,7 +1085,8 @@ func _pass(passer, opt: Dictionary) -> void:
 	target.y = clampf(target.y, -HALF_L + 1.0, HALF_L - 1.0)
 	var dist: float = Vector2(passer["pos"]).distance_to(target)
 	var acc: float = float(passer["p"].attr("passing")) * 0.5 + float(passer["p"].attr("vision")) * 0.3
-	var error: float = clampf(4.5 - acc * 0.05, 0.5, 3.0) * (0.7 + dist / 70.0) * float(_weather.get("pass_error", 1.0))
+	var pressured: float = _pressure_on(_owner) if _owner >= 0 else 0.0
+	var error: float = clampf(4.5 - acc * 0.05, 0.5, 3.0) * (0.7 + dist / 70.0) * float(_weather.get("pass_error", 1.0)) * (1.0 + pressured * 0.55)
 	var aim: Vector2 = target + Vector2(_rng.range_f(-error, error), _rng.range_f(-error, error))
 	var flight: float = clampf(dist / 16.0, 0.15, 2.0)
 	var speed: float = clampf(dist / flight, 8.0, 32.0)
@@ -1124,9 +1131,11 @@ func _try_tackles(tick: int) -> void:
 			continue
 		var def_skill: float = float(op["p"].attr("tackling")) * 0.5 + float(op["p"].attr("marking")) * 0.3 + float(op["p"].attr("anticipation")) * 0.2
 		var atk_skill: float = float(carrier["p"].attr("dribbling")) * 0.45 + float(carrier["p"].attr("ball_control")) * 0.35 + float(carrier["p"].attr("agility")) * 0.2
-		if _rng.chance(clampf(def_skill / (def_skill + atk_skill), 0.30, 0.78)):
+		var win_p: float = clampf(def_skill / (def_skill + atk_skill) + float(press - 3) * 0.03, 0.30, 0.80)
+		if _rng.chance(win_p):
 			# Defender wins the ball.
 			op["acts"]["tackles"] += 1
+			_stats["home" if int(op["side"]) == 0 else "away"]["tackles"] += 1
 			_owner = j
 			_last_kicker = j
 			_shot_active = false

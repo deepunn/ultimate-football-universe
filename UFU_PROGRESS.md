@@ -2,9 +2,18 @@
 
 ## Current phase
 
-Phase 35 - realistic continental qualification (country coefficients and rankings, country-specific slots, licensing) on top of the confederation split, continental quality pass, mod manager, database editor, continental club competitions, the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.35.0, unreleased on main).
+Phase 40 - measured tactical engine effects (measurement harness, pressing pressure/tackle success/stamina, tempo directness, defensive line, team tackle stats and regression tests proving the measured directions), on top of realistic continental qualification, the confederation split, continental quality, mod manager, database editor, continental competitions, long-career integration, engine deepening 2 and 1, the correctness pass, national cup, mobile layout, audio, colour modes, set pieces, commentary, loans/free agents, replays, promotion/relegation, weather, injuries, half-time management, boardroom/talks, media, transfers/scouting/youth, 2D broadcast, phone, training and finances (v0.40.0, unreleased on main).
 
-## Completed in the latest iteration (v0.35.0 work)
+## Completed in the latest iteration (v0.40.0 work)
+
+Engine/AI quality pass, first iteration (the user's bar: 10/10, measured, not just UI labels):
+- Measurement harness `tests/_measure_tactics.gd`: runs identical matches at instruction value 1 vs 5 and reports goals, shots, on target, xG, possession, passes and completion, opponent completion, tackles, fouls, corners and saves. Every engine change is measured with it.
+- Team stats now include tackles (pressing was invisible before); pressing drives the pressure a carrier feels, tackle success and stamina drain; pressure now increases pass error; tempo increases directness and shooting eagerness on top of the decision rate; mentality sets the defensive line height out of possession.
+- Measured over paired matches (documented values): pressing 1 -> 5 raises tackles from ~11 to ~25 and fouls ~9 to ~11 (regression test: 60 -> 92 tackles). Tempo 1 -> 5 raises passes (~249 -> ~321) but still lowers shot volume (~22 -> ~12) - a known remaining weakness. Mentality and width effects are small/noisy at 10 matches (width shows no significant match effect); passing risk barely moves completion. These gaps are tracked in NEXT_ACTIONS.md.
+- Fixed a latent engine fragility found while measuring: the harness reused a world across matches until injuries left a side below 11 players and the engine indexed past its player array. The harness now restores fitness/injuries between matches; the under-11 robustness gap is documented for the engine.
+- 2 new core checks (measured pressing and tempo effects). 654 core checks + 167 UI checks pass.
+
+## Completed in the v0.35.0 iteration
 
 - Country coefficients: continental results earn points per country (group win 2, draw 1, knockout tie won 1, champion +2), accumulated during the season and stored per country at the rollover with the last five seasons kept. The coefficient drives a country ranking inside each confederation.
 - Country-specific slots: every country with a top division is guaranteed one continental place; the remaining places are distributed round by round in coefficient order. Entrants come from each country's table-ordered club pool up to its slot count, so promotion, relegation and cup results feed back into the next season's field.

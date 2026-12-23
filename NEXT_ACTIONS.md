@@ -58,7 +58,7 @@ Each entry: goal, why here, risk, status. "Unlocks" lists what depends on it.
 
 ### Phase 2 - Engine depth (gameplay importance: highest; measure first with Phase 0)
 7. **Engine quality pass** - pass completion, fouls, penalties, shots on target, xG calibration (measured weaknesses). Risk: medium. Status: TODO.
-8. **Engine depth** - coordinated pressing, defensive lines/compactness, transitions, off-ball runs/rotations, third-man combinations, individual instructions, GK decision-making, adaptive opponent AI. Tactics must have measurable effects. Risk: high. Status: TODO.
+8. **Engine depth** - coordinated pressing, defensive lines/compactness, transitions, off-ball runs/rotations, third-man combinations, individual instructions, GK decision-making, adaptive opponent AI. Tactics must have measurable effects. Risk: high. Status: IN PROGRESS (v0.40.0 work: measurement harness `tests/_measure_tactics.gd`, tackles in team stats, pressing now drives pressure/tackle success/stamina, tempo directness, mentality defensive line). Remaining: tempo still reduces shot volume at the top end (measured 19 -> 10 shots), width shows no significant match effect, passing risk is weak, no individual instructions yet. Also open: the positional engine is fragile when a club can field fewer than 11 players (out-of-bounds in 22-slot loops) - harden or guarantee 11.
 
 ### Phase 3 - Management depth (big new systems, each independently shippable)
 9. **Staff and coaching** - staff entities (assistant, coaches, GK/fitness, scouts, sporting director, physio), attributes, contracts, recruitment/dismissal negotiation, effects on training/tactics/scouting/development. Risk: medium. Status: TODO.

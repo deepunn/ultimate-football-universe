@@ -2,7 +2,7 @@
 
 Policy: no small/public releases. Publish one big release when the major systems are complete, tested and the APK is built by CI. The user waived the physical-device verification gate on 2026-12-23 (device verification is still recommended). Publishing a GitHub Release/tag requires explicit user authorization.
 
-Current state: main at v0.35.0 work (unreleased); last published release v0.5.0. Version is 0.35.0 / versionCode 35.
+Current state: main at v0.40.0 work (unreleased); last published release v0.5.0. Version is 0.40.0 / versionCode 40.
 
 ## Before tagging a release
 

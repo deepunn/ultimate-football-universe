@@ -626,3 +626,24 @@ After the confederation split every country fed the same ordered pool, so a coun
 - Strong countries gradually earn more places and the ranking is visible in the Table tab panel.
 - Coefficients persist in the save with a `{}` default for older saves.
 - Preliminary rounds (entrants above group places) are still not modelled: slots exactly fill the competitions. Tracked in NEXT_ACTIONS.md.
+
+## ADR-033: Measured tactical effects instead of UI-only instructions
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+An external review scored the tactical simulation 4/10. The five instructions (mentality, pressing, tempo, width, passing risk) were wired into the positional engine, but a paired measurement (10 matches per setting, identical seeds, `tests/_measure_tactics.gd`) showed that pressing barely changed anything except fouls, tackles were not even tracked in the team stats, and tempo/width seemed to reduce shot volume. "Functional" is not the bar: every instruction must change real simulated behaviour and outcomes, provably.
+
+### Decision
+
+- `tests/_measure_tactics.gd` is the measurement harness: for each instruction it runs the same matches at value 1 and 5 and prints goals, shots, on target, xG, possession, passes and completion, opponent completion, tackles, fouls, corners and saves. Engine changes are measured with it before/after and the numbers are recorded in the progress docs.
+- Team stats now include tackles, so pressing can be measured directly (previously only the per-player acts counted).
+- Pressing affects the pressure a carrier feels (not just tackle attempts), tackle success, and stamina drain; tempo makes play more direct and more shot-happy on top of the decision rate; mentality shifts the defensive line out of possession as well as attacking runs.
+- Regression tests in the core suite assert the *measured direction* of each effect on paired matches, not the existence of a slider.
+
+### Consequences
+
+- The paired-match tests cost real suite time (each positional match is ~2.7 s); only the instructions with the strongest expected signal are asserted in CI, while the harness covers all five for manual measurement.
+- Further engine depth (transitions, compactness, roles, goalkeeper decisions, opponent reactions) continues in later iterations against the same harness.

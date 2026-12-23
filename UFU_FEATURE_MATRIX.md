@@ -2,7 +2,7 @@
 
 This file maps the master development prompt's feature areas to what actually exists in the codebase, with evidence and honest gaps. Levels match `FEATURE_COMPLETION_MATRIX.md`: 0 Not started, 1 Designed, 2 Basic, 3 Functional, 4 Integrated, 5 Tested and polished, 6 Production-ready.
 
-Last updated: 2026-12-23 (v0.35.0 work, unreleased).
+Last updated: 2026-12-23 (v0.40.0 work, unreleased).
 
 | Master prompt area | Level | Implemented (evidence) | Gaps / next |
 |---|---|---|---|
@@ -12,7 +12,7 @@ Last updated: 2026-12-23 (v0.35.0 work, unreleased).
 | 2D match presentation | 5 | Default broadcast top-down view from the timeline: markings, 22 figures with kits/numbers/run cycles, possession ring, ball height/shadow, 5 cameras, scoreboard, varied commentary ticker, interactive half-time pause, rain/snow/fog overlay, slow-motion goal replay | No full broadcast replay suite |
 | 3D match presentation | 5 | Stadium bowl, crowd MultiMesh, floodlights, ad boards, nets, procedural player figures, ball shadow, broadcast camera, celebrations, varied commentary ticker; driven by the real timeline | Procedural animation, not skeletal; device GPU performance unverified |
 | In-match management | 5 | Interactive half time in the live 2D/3D match: first-half stats/ratings, 5 team talks with previews, substitutions (GK rule, max 5, undo), formation + mentality/pressing/passing-risk changes, red-card carry-over, injury handling (INJURED rows, AI/assistant replacement); fatigue carry-over, ratings/MOTM, AI half-time responses, assistant auto-subs toggle | No live in-play (mid-half) user subs or instructions yet; no mid-half injury prompt |
-| Tactics | 5 | 4 formations, 5 sliders wired to engine multipliers and pass accuracy; in the positional engine mentality shapes runs/shots, pressing drives tackles, passing risk drives choices, tempo drives decision rate and stamina, width stretches the shape; projected best XI | No individual player instructions or set-piece taker assignment |
+| Tactics | 4 | 4 formations, 5 sliders wired to engine multipliers and pass accuracy; in the positional engine mentality shapes runs/shots and the defensive line, pressing drives pressure/tackle success/stamina, passing risk drives choices, tempo drives decision rate/directness/stamina, width stretches the shape; effects are measured by `tests/_measure_tactics.gd` and pinned by regression tests | Tempo still lowers shot volume at the top end; width has no significant match effect yet; no individual player instructions or set-piece taker assignment |
 | Transfers | 5 | Transfer windows (Jan/Jul/Aug), negotiated bids with fee/wage sliders and counter offers, wage demands, budget/wage/squad rules, AI-to-AI windows, season loans until rollover (no fee, wage covered, parent-club rules, auto-return), free-agent pool with wage-only signings and AI signings, old-save defaults | No installments or sell-on clauses; no loan fee/option-to-buy negotiation |
 | Scouting | 5 | 3 concurrent assignments, two-week reports with ability/potential ranges and confidence from scout quality | No shortlist/watchlist or opposition scouting |
 | Youth academy | 5 | Seasonal intake, weekly development, promote/release, facility multiplier, compact real-save safety | No U21/U19 league matches or individual training plans |
