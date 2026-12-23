@@ -817,6 +817,32 @@ func _test_continental() -> void:
 				order_ok = false
 			prev = int(pool_order[cid])
 	_check(order_ok, "league position order is respected in continental qualification")
+	# Country slots: every country gets one, the rest follow the coefficients.
+	var slots: Dictionary = Continental.country_slots(w, career, "UEFA")
+	var slot_total := 0
+	for cc in slots.keys():
+		slot_total += int(slots[cc])
+	_check(slot_total == Continental.comp_size(w, "UEFA") * Continental.comp_defs("UEFA").size(), "country slots fill every UEFA place exactly (%d)" % slot_total)
+	_check(int(slots.get("TR", 0)) >= 1, "every country with a top division gets at least one slot")
+	var w_s = WorldGenerator.generate(4242, ["TR"])
+	var c_s = Career.create_with_world("Slots", w_s.leagues["TR_L1"].club_ids[0], w_s)
+	c_s.country_coeffs = {"TR": [[2025, 100]]}
+	var slots_hi: Dictionary = Continental.country_slots(w_s, c_s, "UEFA")
+	c_s.country_coeffs = {"TR": [[2025, 0]]}
+	var slots_lo: Dictionary = Continental.country_slots(w_s, c_s, "UEFA")
+	_check(int(slots_hi["TR"]) >= int(slots_lo["TR"]), "a higher coefficient never reduces a country's slots")
+	_check(Continental.country_rank(c_s, "TR") == 1, "country rank is reported inside the confederation")
+	# Licensing: a club without a playable squad is skipped.
+	var w_l = WorldGenerator.generate(4242, ["TR"])
+	var c_l = Career.create_with_world("Licensing", w_l.leagues["TR_L1"].club_ids[0], w_l)
+	var banned: String = str(w_l.leagues["TR_L1"].standings()[1])
+	w_l.clubs[banned].player_ids = w_l.clubs[banned].player_ids.slice(0, 10)
+	Continental.start_season(w_l, c_l, Continental.standings_snapshot(w_l))
+	var banned_in := false
+	for entry in Continental.all_comps(c_l):
+		if entry["comp"]["teams"].has(banned):
+			banned_in = true
+	_check(not banned_in, "a club without a licensed squad is not entered")
 	# The national cup winner enters the second competition of their confederation.
 	var w2 = WorldGenerator.generate(4242, ["TR"])
 	var c2 = Career.create_with_world("Cup Winner", w2.leagues["TR_L1"].club_ids[0], w2)
@@ -958,11 +984,13 @@ func _test_continental() -> void:
 		played = true
 	_check(played, "a continental week was played")
 	# Persistence and old-save defaults.
+	c3.country_coeffs = {"TR": [[2026, 12]]}
 	SaveSystem.delete_slot(5)
 	SaveSystem.save_slot(5, c3.to_dict(), {"manager": "Group Tester"})
 	var loaded = Career.from_dict(SaveSystem.load_slot(5))
 	_check(int(loaded.continental.get("matchday", -1)) == int(c3.continental["matchday"]), "continental state persists in the save")
 	_check(loaded.continental_history.size() == c3.continental_history.size(), "continental history persists in the save")
+	_check(Continental.country_coefficient(loaded, "TR") == 12, "country coefficients persist in the save")
 	SaveSystem.delete_slot(5)
 	var old_d: Dictionary = c3.to_dict()
 	old_d.erase("continental")
@@ -987,6 +1015,7 @@ func _test_continental() -> void:
 			archived_ok = false
 	_check(archived_ok and archived_count > 0, "every winner is archived with its id")
 	_check(int(c6.continental.get("season", 0)) == w6.season and int(c6.continental.get("matchday", -1)) == 0, "the new continental season starts fresh")
+	_check(c6.country_coeffs.has("TR") and Continental.country_coefficient(c6, "TR") > 0, "continental results feed the country coefficient at rollover")
 	# The UI status line works for every state.
 	_check(Continental.user_status(c6) != "", "continental status text is available")
 	# Calendar reliability: one matchday per continental week, the league waits,

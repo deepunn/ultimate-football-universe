@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.35.0 work (realistic qualification)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (655 checks: adds country slot totals, guaranteed slot, coefficient ordering, country rank, licensing, coefficient persistence and rollover accumulation) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 655/655** (~144 s) |
+| UI smoke test (167 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 167/167** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.30.0 work (confederations)
 
 | Test | Command | Result |

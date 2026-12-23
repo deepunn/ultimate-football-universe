@@ -1458,6 +1458,9 @@ func _build_table() -> void:
 		var ucomp: Dictionary = Continental.user_competition(_career).get("comp", {})
 		ev.add_child(UI.label("Matchday %d of %d  ·  Prize earned %s" % [
 			int(cont.get("matchday", 0)), Continental.total_matchdays(cont), UI.money(int(ucomp.get("prize_earned", 0)))], 13, UI.MUTED))
+		var user_cc := str(_career.current_league().country_code)
+		ev.add_child(UI.label("Country coefficient: %s  ·  rank #%d  ·  %d pts" % [user_cc,
+			Continental.country_rank(_career, user_cc), Continental.country_coefficient(_career, user_cc)], 13, UI.MUTED))
 		var gi: int = Continental.user_group_index(_career)
 		if gi >= 0:
 			var gtable: Array = Continental.group_table(_career, uck, gi)

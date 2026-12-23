@@ -2,9 +2,17 @@
 
 ## Current phase
 
-Phase 30 - confederation architecture for continental competitions (UEFA / CONMEBOL / CONCACAF / AFC / CAF / OFC with separate competition sets, no cross-confederation entries, per-confederation field sizing and shared calendar), on top of the continental quality pass, mod manager, database editor, continental club competitions, the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.30.0, unreleased on main).
+Phase 35 - realistic continental qualification (country coefficients and rankings, country-specific slots, licensing) on top of the confederation split, continental quality pass, mod manager, database editor, continental club competitions, the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.35.0, unreleased on main).
 
-## Completed in the latest iteration (v0.30.0 work)
+## Completed in the latest iteration (v0.35.0 work)
+
+- Country coefficients: continental results earn points per country (group win 2, draw 1, knockout tie won 1, champion +2), accumulated during the season and stored per country at the rollover with the last five seasons kept. The coefficient drives a country ranking inside each confederation.
+- Country-specific slots: every country with a top division is guaranteed one continental place; the remaining places are distributed round by round in coefficient order. Entrants come from each country's table-ordered club pool up to its slot count, so promotion, relegation and cup results feed back into the next season's field.
+- Licensing: clubs without a playable squad (11+) or a stadium are not entered; their place passes to the next club.
+- The Table-tab continental panel shows the user country's coefficient and rank.
+- 7 new core checks (slot totals, guaranteed slot, coefficient ordering, rank reporting, licensing, coefficient persistence and rollover accumulation). 655 core checks + 167 UI checks pass.
+
+## Completed in the v0.30.0 iteration
 
 - Confederation architecture: countries map to UEFA, CONMEBOL, CONCACAF, AFC, CAF or OFC, and each confederation runs its own competition set (UEFA three, the others two, OFC one) with its own field size scaled to the number of its top divisions. Qualification is restricted to the confederation's leagues, so cross-confederation matches are impossible by construction, and the national cup winner enters their own confederation's second competition.
 - All confederations share one interleaved calendar (single matchday counter); confederations with a smaller bracket finish earlier, and confederations with no clubs in the world are skipped.

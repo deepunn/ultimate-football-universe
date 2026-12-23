@@ -161,11 +161,111 @@ static func _ordered_clubs(world, league, standings: Dictionary) -> Array:
 	return ids
 
 
+static func country_coefficient(career, country_code: String) -> int:
+	## Sum of the last stored seasons' continental points for a country.
+	var total := 0
+	for entry in career.country_coeffs.get(country_code, []):
+		if typeof(entry) == TYPE_ARRAY and entry.size() >= 2:
+			total += int(entry[1])
+		else:
+			total += int(entry)
+	return total
+
+
+static func _country_prestige(world, country_code: String) -> int:
+	var total := 0
+	var n := 0
+	for lid in world.league_order:
+		var lg = world.leagues[lid]
+		if str(lg.country_code) != country_code or int(lg.tier) != 1:
+			continue
+		for cid in lg.club_ids:
+			if world.clubs.has(cid):
+				total += int(world.clubs[cid].reputation)
+				n += 1
+	return total / maxi(1, n)
+
+
+static func ranked_countries(world, career, conf: String) -> Array:
+	## Country codes with a top division in the confederation, by coefficient
+	## (then club prestige, then code).
+	var codes := {}
+	for lg in conf_leagues(world, conf)[0]:
+		codes[str(lg.country_code)] = true
+	var out: Array = codes.keys()
+	out.sort_custom(func(a, b):
+		var ca := country_coefficient(career, str(a))
+		var cb := country_coefficient(career, str(b))
+		if ca != cb:
+			return ca > cb
+		var ra := _country_prestige(world, str(a))
+		var rb := _country_prestige(world, str(b))
+		if ra != rb:
+			return ra > rb
+		return str(a) < str(b))
+	return out
+
+
+static func country_slots(world, career, conf: String) -> Dictionary:
+	## Every country is guaranteed one slot; the remaining places are handed
+	## out round by round in coefficient order.
+	var ranked := ranked_countries(world, career, conf)
+	var slots := {}
+	if ranked.is_empty():
+		return slots
+	for cc in ranked:
+		slots[cc] = 1
+	var total: int = comp_size(world, conf) * comp_defs(conf).size()
+	var remaining: int = maxi(0, total - ranked.size())
+	var idx := 0
+	while remaining > 0:
+		var cc := str(ranked[idx % ranked.size()])
+		slots[cc] = int(slots[cc]) + 1
+		remaining -= 1
+		idx += 1
+	return slots
+
+
+static func country_rank(career, country_code: String) -> int:
+	## 1-based rank of a country inside its confederation.
+	var conf := "UEFA"
+	var lg = career.world.leagues.get(str(career.league_id))
+	if lg != null:
+		conf = confederation_of(str(lg.country_code))
+	var ranked: Array = ranked_countries(career.world, career, conf)
+	var pos := ranked.find(country_code)
+	return pos + 1 if pos >= 0 else 0
+
+
+static func _licensed(world, club_id: String) -> bool:
+	## Licensing: a club needs a playable squad and a stadium to enter.
+	var c = world.clubs.get(club_id)
+	if c == null:
+		return false
+	return c.player_ids.size() >= 11 and int(c.stadium_capacity) > 0
+
+
+static func _award_coeff(career, club_id: String, pts: int) -> void:
+	## Adds continental coefficient points to a club's country.
+	if pts <= 0:
+		return
+	var cl = career.world.clubs.get(club_id)
+	if cl == null:
+		return
+	var lg = career.world.leagues.get(str(cl.league_id))
+	if lg == null:
+		return
+	var cc := str(lg.country_code)
+	if not career.continental.has("coeff"):
+		career.continental["coeff"] = {}
+	career.continental["coeff"][cc] = int(career.continental["coeff"].get(cc, 0)) + pts
+
+
 static func qualify(world, career, standings: Dictionary = {}, conf: String = "UEFA") -> Dictionary:
-	## Splits one confederation's clubs into its competitions: top-division
-	## champions first (by league prestige), then the remaining top-division
-	## places in order, then lower divisions only if more clubs are needed.
-	## The national cup winner is pushed into the second competition.
+	## Splits one confederation's clubs into its competitions using country
+	## slots: each country enters its table-ordered clubs up to its slot count,
+	## round by round in coefficient order. The national cup winner is pushed
+	## into the second competition. Licensing rules skip ineligible clubs.
 	var defs: Array = comp_defs(conf)
 	if defs.is_empty():
 		return {}
@@ -174,60 +274,51 @@ static func qualify(world, career, standings: Dictionary = {}, conf: String = "U
 	var split: Array = conf_leagues(world, conf)
 	var top: Array = split[0]
 	var lower: Array = split[1]
-	var by_prestige := func(a, b):
-		var ra := _league_prestige(world, a)
-		var rb := _league_prestige(world, b)
-		if ra != rb:
-			return ra > rb
-		return str(a.id) < str(b.id)
-	top.sort_custom(by_prestige)
-	lower.sort_custom(by_prestige)
+	var ranked := ranked_countries(world, career, conf)
+	var slots := country_slots(world, career, conf)
+	# Per-country pool: every league of the country, top divisions first,
+	# each in table order.
+	var by_country := {}
+	for lg in top + lower:
+		var cc := str(lg.country_code)
+		if not by_country.has(cc):
+			by_country[cc] = []
+		by_country[cc].append_array(_ordered_clubs(world, lg, standings))
+	var max_slots := 0
+	for cc in ranked:
+		max_slots = maxi(max_slots, int(slots.get(cc, 0)))
 	var ordered: Array = []
 	var seen := {}
-	for lg in top:
-		var ids: Array = _ordered_clubs(world, lg, standings)
-		if not ids.is_empty():
-			var cid := str(ids[0])
-			if not seen.has(cid):
+	for rank in range(max_slots):
+		for cc in ranked:
+			if rank >= int(slots.get(cc, 0)):
+				continue
+			var pool: Array = by_country.get(cc, [])
+			for i in range(rank, pool.size()):
+				var cid := str(pool[i])
+				if seen.has(cid) or not _licensed(world, cid):
+					continue
 				ordered.append(cid)
 				seen[cid] = true
-	var rank := 1
+				break
+	# Tiny worlds: fill any remaining places from all remaining clubs.
 	var guard := 0
 	while ordered.size() < needed and guard < 400:
 		guard += 1
-		for lg in top:
-			if ordered.size() >= needed:
+		var added := false
+		for lg in top + lower:
+			for cid in _ordered_clubs(world, lg, standings):
+				var sid := str(cid)
+				if seen.has(sid) or not _licensed(world, sid):
+					continue
+				ordered.append(sid)
+				seen[sid] = true
+				added = true
 				break
-			var ids: Array = _ordered_clubs(world, lg, standings)
-			if rank < ids.size():
-				var cid := str(ids[rank])
-				if not seen.has(cid):
-					ordered.append(cid)
-					seen[cid] = true
-		rank += 1
-	for lg in lower:
-		if ordered.size() >= needed:
+			if added or ordered.size() >= needed:
+				break
+		if not added:
 			break
-		var ids: Array = _ordered_clubs(world, lg, standings)
-		if not ids.is_empty():
-			var cid := str(ids[0])
-			if not seen.has(cid):
-				ordered.append(cid)
-				seen[cid] = true
-	rank = 1
-	guard = 0
-	while ordered.size() < needed and guard < 400:
-		guard += 1
-		for lg in lower:
-			if ordered.size() >= needed:
-				break
-			var ids: Array = _ordered_clubs(world, lg, standings)
-			if rank < ids.size():
-				var cid := str(ids[rank])
-				if not seen.has(cid):
-					ordered.append(cid)
-					seen[cid] = true
-		rank += 1
 	var first: Array = ordered.slice(0, size)
 	var rest: Array = ordered.slice(size)
 	var cup_winner := cup_winner_id(career)
@@ -515,6 +606,8 @@ static func _play_group_matchday(world, career, comp: Dictionary, rng, user_resu
 				hg = int(sim.get("home_goals", 0))
 				ag = int(sim.get("away_goals", 0))
 			results.append({"home": home_id, "away": away_id, "hg": hg, "ag": ag})
+			_award_coeff(career, home_id, 2 if hg > ag else (1 if hg == ag else 0))
+			_award_coeff(career, away_id, 2 if ag > hg else (1 if hg == ag else 0))
 			if hg > ag:
 				_award(world, career, comp, home_id, PRIZE_GROUP_WIN)
 			elif ag > hg:
@@ -776,6 +869,7 @@ static func _play_ko_leg(world, career, comp: Dictionary, rng, user_result: Dict
 		var winner := _settle_tie(tie, away_goals, rng)
 		winners.append(winner)
 		_award(world, career, comp, winner, ko_prize)
+		_award_coeff(career, str(winner), 1)
 		if winner == user:
 			career.current_club().board_confidence = mini(100, int(career.current_club().board_confidence) + 2)
 		elif home_id == user or away_id == user:
@@ -786,6 +880,7 @@ static func _play_ko_leg(world, career, comp: Dictionary, rng, user_result: Dict
 	if winners.size() == 1:
 		comp["winner"] = str(winners[0])
 		_award(world, career, comp, str(winners[0]), PRIZE_CHAMPION)
+		_award_coeff(career, str(winners[0]), 2)
 		var champ = world.clubs.get(str(winners[0]))
 		lines.append("Continental: %s won the %s." % [champ.name if champ != null else str(winners[0]), comp["name"]])
 		if str(winners[0]) == user:
@@ -856,6 +951,19 @@ static func rollover(world, career, standings: Dictionary) -> Array:
 		career.continental_history.append(entry)
 		if career.continental_history.size() > 30:
 			career.continental_history = career.continental_history.slice(career.continental_history.size() - 30)
+	var coeff: Dictionary = career.continental.get("coeff", {})
+	for cc in coeff.keys():
+		if not career.country_coeffs.has(cc):
+			career.country_coeffs[cc] = []
+		career.country_coeffs[cc].append([int(career.continental.get("season", world.season)), int(coeff[cc])])
+		if career.country_coeffs[cc].size() > 5:
+			career.country_coeffs[cc] = career.country_coeffs[cc].slice(career.country_coeffs[cc].size() - 5)
+	if not coeff.is_empty():
+		var best_cc := ""
+		for cc in coeff.keys():
+			if best_cc == "" or int(coeff[cc]) > int(coeff[best_cc]):
+				best_cc = str(cc)
+		lines.append("Continental coefficient: %s earned the most points (%d)." % [best_cc, int(coeff[best_cc])])
 	for line in start_season(world, career, standings):
 		lines.append(str(line))
 	return lines

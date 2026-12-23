@@ -603,3 +603,26 @@ The continental competitions were one global Champions/Europa/Conference set, so
 - No cross-confederation matches are possible by construction (tested), and every top-division champion still enters their own confederation's competitions.
 - A world with only one country (tests, small saves) has one active confederation; the real database spans five.
 - The shared matchday means a small confederation's season ends early while others continue - no wasted matchdays for it.
+
+## ADR-032: Country coefficients, slots and licensing for continental entry
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+After the confederation split every country fed the same ordered pool, so a country with many strong clubs could not earn more places and there was no notion of eligibility. The roadmap asks for country coefficients and rankings, country-specific slots, licensing and qualification that reacts to league and cup results.
+
+### Decision
+
+- Coefficient points are earned by club results in every continental competition: 2 per group win, 1 per group draw, 1 per knockout tie won and 2 extra for lifting a trophy. Points are credited to the club's country and accumulated in `career.continental.coeff` during the season, then appended to `career.country_coeffs[country_code]` at the rollover (last five seasons kept, older seasons decay out of the sum).
+- `country_slots` gives every country with a top division one guaranteed slot and distributes the remaining places of the confederation round by round in coefficient order (club prestige and country code break ties). The seeded career starts from club prestige, so season one is sensible without coefficients.
+- Entrants per country are taken from its table-ordered club pool (top divisions first) up to its slot count, round by round across countries, preserving "champion first, then position order".
+- Licensing: a club enters only if it has at least 11 players and a stadium capacity above zero; an ineligible club's place passes to the next club in its country's pool.
+- Promotion/relegation and cup results feed back naturally because the pool comes from the current season's standings snapshot and `cup_history`.
+
+### Consequences
+
+- Strong countries gradually earn more places and the ranking is visible in the Table tab panel.
+- Coefficients persist in the save with a `{}` default for older saves.
+- Preliminary rounds (entrants above group places) are still not modelled: slots exactly fill the competitions. Tracked in NEXT_ACTIONS.md.
