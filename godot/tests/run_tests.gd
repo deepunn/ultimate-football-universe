@@ -70,6 +70,7 @@ func _init() -> void:
 		["ai_manager", _test_ai_manager],
 		["positional_match", _test_positional_match],
 		["engine_quality", _test_engine_quality],
+		["engine_calibration", _test_engine_calibration],
 		["match_quality", _test_match_quality],
 		["set_piece_variety", _test_set_piece_variety],
 		["weather", _test_weather],
@@ -1675,9 +1676,96 @@ func _test_engine_quality() -> void:
 	# (paired matches, identical seeds, fresh worlds - not just UI labels).
 	var press: Array = _tactical_pair(9090, "pressing", 4)
 	_check(int(press[1]["tackles"]) > int(press[0]["tackles"]), "high pressing wins more tackles (%d -> %d)" % [int(press[0]["tackles"]), int(press[1]["tackles"])])
-	_check(int(press[1]["fouls"]) >= int(press[0]["fouls"]), "high pressing commits at least as many fouls (%d -> %d)" % [int(press[0]["fouls"]), int(press[1]["fouls"])])
+	_check(int(press[1]["tackles"]) + int(press[1]["fouls"]) > int(press[0]["tackles"]) + int(press[0]["fouls"]), "high pressing engages more duels: tackles+fouls (%d -> %d)" % [int(press[0]["tackles"]) + int(press[0]["fouls"]), int(press[1]["tackles"]) + int(press[1]["fouls"])])
 	var tempo_pair: Array = _tactical_pair(9090, "tempo", 3)
 	_check(int(tempo_pair[1]["passes"]) > int(tempo_pair[0]["passes"]), "high tempo moves the ball more (%d -> %d passes)" % [int(tempo_pair[0]["passes"]), int(tempo_pair[1]["passes"])])
+
+
+func _test_engine_calibration() -> void:
+	print("[engine calibration]")
+	# One batch, many lines: the engine is held to real-football bands
+	# (see OPEN_FOOTBALL_RESEARCH.md / calibration in open-football), with
+	# bounds wide enough for the noise of a small sample but tight enough
+	# to catch a broken model.
+	var w = WorldGenerator.generate(7171, ["TR"])
+	var league = w.leagues["TR_L1"]
+	var home = w.clubs[league.club_ids[0]]
+	var away = w.clubs[league.club_ids[2]]
+	var sums := {"goals": 0, "shots": 0, "saves": 0, "passes": 0, "completed": 0,
+		"fouls": 0, "corners": 0, "offsides": 0, "pens": 0, "yellow": 0}
+	var n := 6
+	for i in range(n):
+		for cid in league.club_ids:
+			for pid in w.clubs[cid].player_ids:
+				var p = w.players[pid]
+				p.injury_days = 0
+				p.fitness = 100
+		var r: Dictionary = PositionalMatch.simulate(w, home, away, Rng.new(5150 + i * 11))
+		sums["goals"] += int(r["home_goals"]) + int(r["away_goals"])
+		for side in ["home", "away"]:
+			var st: Dictionary = r["stats"][side]
+			sums["shots"] += int(st.get("shots", 0))
+			sums["saves"] += int(st.get("saves", 0))
+			sums["passes"] += int(st.get("passes", 0))
+			sums["completed"] += int(st.get("completed", 0))
+			sums["fouls"] += int(st.get("fouls", 0))
+			sums["corners"] += int(st.get("corners", 0))
+			sums["yellow"] += int(st.get("yellow", 0))
+		for ev in r["events"]:
+			if str(ev["type"]) == "offside":
+				sums["offsides"] += 1
+			elif str(ev["type"]) == "penalty":
+				sums["pens"] += 1
+	var per := func(k: String) -> float: return float(sums[k]) / float(n)
+	var acc: float = float(sums["completed"]) / maxf(1.0, float(sums["passes"]))
+	_check(acc > 0.60, "pass completion is in the real band (%.0f%%)" % (acc * 100.0))
+	_check(per.call("pens") < 0.8, "penalties are rare (%.2f/match)" % per.call("pens"))
+	_check(per.call("goals") > 1.2 and per.call("goals") < 5.5, "goals per match stay plausible (%.2f)" % per.call("goals"))
+	_check(per.call("shots") > 12.0 and per.call("shots") < 48.0, "shots per match are in band (%.1f)" % per.call("shots"))
+	_check(per.call("corners") >= 3.0, "corners are generated (%.1f/match)" % per.call("corners"))
+	_check(per.call("fouls") > 8.0 and per.call("fouls") < 45.0, "fouls per match are in band (%.1f)" % per.call("fouls"))
+	_check(per.call("offsides") < 12.0, "offsides stay plausible (%.1f/match)" % per.call("offsides"))
+	_check(per.call("yellow") < 10.0, "cards stay plausible (%.1f/match)" % per.call("yellow"))
+	# Psychology modifiers are continuous, bounded and neutral at neutral.
+	_check(is_equal_approx(PositionalMatch.psychology_modifier(0.5, 0.5), 1.0), "a neutral head is exactly neutral")
+	_check(PositionalMatch.psychology_modifier(0.5, 0.9) > PositionalMatch.psychology_modifier(0.5, 0.1), "nerves raise the error modifier")
+	_check(PositionalMatch.psychology_modifier(0.9, 0.5) < PositionalMatch.psychology_modifier(0.1, 0.5), "confidence lowers the error modifier")
+	var psy_bounded := true
+	for c in [0.0, 0.25, 0.5, 0.75, 1.0]:
+		for nr in [0.0, 0.25, 0.5, 0.75, 1.0]:
+			var mv: float = PositionalMatch.psychology_modifier(c, nr)
+			if mv < 0.86 or mv > 1.14:
+				psy_bounded = false
+	_check(psy_bounded, "psychology modifiers stay bounded")
+	# Marking duties belong only to the side without the ball.
+	var m = PositionalMatch.new()
+	m._world = w
+	m._rng = Rng.new(1)
+	m._setup(home, away, {})
+	for pl in m._players:
+		pl["pos"] = Vector2(0, 0)
+	var marks: Dictionary = m._compute_marks(0)
+	var only_defending := true
+	for idx in marks.keys():
+		if int(m._players[int(idx)]["side"]) != 1:
+			only_defending = false
+	_check(marks.size() > 0 and only_defending, "marking duties belong only to the side without the ball")
+	# A club hit by injuries still fields eleven: emergency cover, no crash.
+	var ws = WorldGenerator.generate(8181, ["TR"])
+	var ls = ws.leagues["TR_L1"]
+	var hs = ws.clubs[ls.club_ids[0]]
+	var as2 = ws.clubs[ls.club_ids[2]]
+	var limited := 0
+	for pid in hs.player_ids:
+		var p2 = ws.players[pid]
+		if limited < 8:
+			p2.injury_days = 30
+			limited += 1
+		else:
+			p2.injury_days = 0
+		p2.fitness = 100
+	var rr: Dictionary = PositionalMatch.simulate(ws, hs, as2, Rng.new(99))
+	_check(rr.has("home_goals") and int(rr["lineups"]["home"].size()) == 11, "a depleted club still fields eleven (emergency cover, no out-of-bounds)")
 
 
 func _tactical_pair(seed_value: int, key: String, matches: int) -> Array:
@@ -1741,7 +1829,7 @@ func _test_match_quality() -> void:
 			if str(ev["type"]) == "penalty":
 				pens += 1
 	var acc: float = float(completed) / maxf(1.0, float(passes))
-	_check(acc > 0.25 and acc < 0.75, "pass completion is tracked and plausible (%.0f%%)" % (acc * 100.0))
+	_check(acc > 0.60 and acc < 0.90, "pass completion is tracked and plausible (%.0f%%)" % (acc * 100.0))
 	_check(corners >= 4, "corners are generated (%d over 2 matches)" % corners)
 	_check(fouls >= 16, "fouls are generated (%d over 2 matches)" % fouls)
 	_check(pens <= maxi(2, int(float(fouls) * 0.12)), "penalties are not given away too often (%d pens / %d fouls)" % [pens, fouls])

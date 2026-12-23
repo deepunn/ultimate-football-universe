@@ -1,5 +1,15 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.60.0 work (research + engine calibration)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (674 checks: adds the calibration batch bounds, psychology neutrality/monotonicity/bounds, marking duties by possession, depleted-club emergency cover; re-pins pressing and pass completion; the engine now holds all nine real-football calibration lines in band over 20 matches) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 674/674** (~236 s) |
+| UI smoke test (167 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 167/167** |
+| Match calibration harness (developer tool) | `godot --headless --path godot --script res://tests/_measure_match.gd` | 9/9 lines in band (seed 2026, 20 matches) |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.40.0 work (measured tactical engine effects)
 
 | Test | Command | Result |

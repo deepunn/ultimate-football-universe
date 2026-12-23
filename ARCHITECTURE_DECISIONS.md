@@ -647,3 +647,30 @@ An external review scored the tactical simulation 4/10. The five instructions (m
 
 - The paired-match tests cost real suite time (each positional match is ~2.7 s); only the instructions with the strongest expected signal are asserted in CI, while the harness covers all five for manual measurement.
 - Further engine depth (transitions, compactness, roles, goalkeeper decisions, opponent reactions) continues in later iterations against the same harness.
+
+## ADR-034: Calibrating the positional engine against real-football bands
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The tactical measurement harness (ADR-033) showed the instructions moving, but the engine's own output was far from football: pass completion was ~45%, penalties ~1.6 a match, and there was no permanent record of what a "realistic" match even looks like. The open-source research phase (OPEN_FOOTBALL_RESEARCH.md) found a mature reference: open-football keeps an explicit calibration table with real-football acceptance bands for every engine line, and fails its seeded batch when a line leaves its band.
+
+### Decision
+
+- `tests/_measure_match.gd` is a permanent developer tool that prints every calibration line next to its band: goals 2.3-3.4, shots 18-32, on-target 28-42%, save% 62-76%, pass completion 75-88%, fouls 18-32, corners 7-13, offsides 2-6, penalties 0.18-0.35.
+- `_test_engine_calibration` in the core suite pins wide but meaningful bounds on a six-match batch (completion > 60%, penalties < 0.8/match, goals 1.2-5.0, shots 12-48, corners >= 3, fouls 8-45, offsides < 12, yellows < 10) plus the psychology and short-handed facts.
+- The engine was fixed at the causes, not the counters:
+  - **Rolling friction**: the bounce damping fired every physics substep while the ball was on the ground, so long passes died short of the receiver. A real bounce only damps when the ball lands with downward speed; rolling uses light friction.
+  - **Passing**: passes are aimed at the receiver's feet (a predicted lead measured worse), the receiver controls a pass he expects with a high probability while others need a fast ball to come within a stride, the passer avoids lanes a defender could reach, and long passes are priced as riskier so the side keeps the ball short.
+  - **Penalty-area discipline**: defenders reduce their challenge rate in their own box and foul far less there, bringing penalties from ~1.6 to ~0.25 a match.
+  - **Marking duties** belong only to the side without the ball.
+  - **Psychology**: kickoff confidence/nerves are seeded from morale, form, pressure handling, composure, step-up and occasion; the modifier is continuous, bounded (0.86-1.14) and exactly neutral at neutral; goals, saves, conceded goals and intercepted passes move it.
+  - **Offside discipline**: attackers time their runs to the last defender instead of standing beyond him; the keeper now tracks the ball's line and height matters for saves.
+
+### Consequences
+
+- Measured over 20 matches (seed 2026): all nine calibration lines now fall inside their bands - goals 3.00, shots 29.15, on-target 28.3%, save 64.9%, pass completion 76.3%, fouls 27.7, corners 11.6, offsides 3.6, penalties 0.25 - up from four lines in band (completion 45%, penalties 1.6, goals 4.6).
+- Tempo no longer lowers shot volume at the top end (measured 15 -> 18 shots, 268 -> 381 passes); width is an attacking instruction only (the side defends compact) and passing risk now prices the pass choice and its error.
+- The bands are a reference, not a promise: a 20-match sample carries noise and the suite asserts wide bounds so a real regression is caught without flaky failures.

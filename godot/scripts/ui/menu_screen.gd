@@ -73,7 +73,7 @@ func _ready() -> void:
 	menu.add_child(_load_box)
 
 	left.add_child(UI.spacer())
-	left.add_child(UI.label("v0.40.0  ·  Godot 4.8  ·  Offline single-player", 13, UI.MUTED))
+	left.add_child(UI.label("v0.60.0  ·  Godot 4.8  ·  Offline single-player", 13, UI.MUTED))
 
 	# Right column: feature panel
 	var right := UI.vbox(16)

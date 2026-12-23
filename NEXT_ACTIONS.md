@@ -58,7 +58,7 @@ Each entry: goal, why here, risk, status. "Unlocks" lists what depends on it.
 
 ### Phase 2 - Engine depth (gameplay importance: highest; measure first with Phase 0)
 7. **Engine quality pass** - pass completion, fouls, penalties, shots on target, xG calibration (measured weaknesses). Risk: medium. Status: TODO.
-8. **Engine depth** - coordinated pressing, defensive lines/compactness, transitions, off-ball runs/rotations, third-man combinations, individual instructions, GK decision-making, adaptive opponent AI. Tactics must have measurable effects. Risk: high. Status: IN PROGRESS (v0.40.0 work: measurement harness `tests/_measure_tactics.gd`, tackles in team stats, pressing now drives pressure/tackle success/stamina, tempo directness, mentality defensive line). Remaining: tempo still reduces shot volume at the top end (measured 19 -> 10 shots), width shows no significant match effect, passing risk is weak, no individual instructions yet. Also open: the positional engine is fragile when a club can field fewer than 11 players (out-of-bounds in 22-slot loops) - harden or guarantee 11.
+8. **Engine depth** - coordinated pressing, defensive lines/compactness, transitions, off-ball runs/rotations, third-man combinations, individual instructions, GK decision-making, adaptive opponent AI. Tactics must have measurable effects. Risk: high. Status: IN PROGRESS (v0.60.0 work: calibration harness `tests/_measure_match.gd` and all nine real-football lines in band; ball rolling physics fixed; passing model rebuilt; penalty-area discipline; marking duties by possession; kickoff psychology; offside-line discipline; keeper height; tempo no longer inverts shots; width is attacking-only). Remaining: individual instructions, richer GK distribution choices, coach stance review points, more off-ball run types, and further band tightening. The under-11 fragility is fixed by emergency cover + guaranteed 22 slots.
 
 ### Phase 3 - Management depth (big new systems, each independently shippable)
 9. **Staff and coaching** - staff entities (assistant, coaches, GK/fitness, scouts, sporting director, physio), attributes, contracts, recruitment/dismissal negotiation, effects on training/tactics/scouting/development. Risk: medium. Status: TODO.
@@ -95,3 +95,29 @@ Each entry: goal, why here, risk, status. "Unlocks" lists what depends on it.
 
 - On-device APK verification needs the user (shared storage not mounted in PRoot; `pm install` forbidden).
 - Publishing a GitHub release requires explicit user authorization.
+
+## Added 2026-12-23 (after v0.40.0)
+
+### Open-source research & integration phase - DONE in v0.60.0
+- Full report in `OPEN_FOOTBALL_RESEARCH.md`, plan in `UFU_INTEGRATION_ROADMAP.md`, long-term AI in `UFU_VIDEO_LEARNING_RESEARCH.md` + `UFU_SELF_LEARNING_AI_ROADMAP.md`.
+- Both projects were cloned and inspected at source level (module trees, architecture specs, engine code, calibration tables, test strategy). Findings categorised: adaptable / reimplement for UFU / idea only / not suitable.
+- Licence facts to keep: open-football is Apache-2.0 (attribution required if code is ever reused); openfootmanager is GPLv3 - its code must never be copied into UFU, ideas only.
+- The first integration (Phase A1-A3) is the v0.60.0 engine calibration.
+
+Original research brief (kept for traceability):
+- Research https://github.com/ZOXEXIVO/open-football (actual source, tests, architecture, licence - not just the README): match simulation, player decision AI, ball physics, tactics, manager/opponent AI, off-ball movement, transfers/scouting/valuation, development/training, economy, world simulation, performance, statistical realism, automated testing.
+- Research https://github.com/openfootmanager/openfootmanager separately for management systems, data models, career mechanics and technical structure. Never mix the two projects; never copy their UI/visual design.
+- Compare every system with UFU's source and categorise findings: (1) directly adaptable, (2) must be reimplemented for UFU, (3) idea/algorithm reference only, (4) not suitable.
+- Integration rules: keep Godot/GDScript, saves and identity; evaluate Rust/GDExtension/IPC technically if relevant; Android APK and mobile performance are mandatory; prototype + performance comparison + correctness tests before integrating; no replacement of working systems without a rollback path; respect Apache-2.0 notices and attribution.
+- Deliverables: `OPEN_FOOTBALL_RESEARCH.md` and `UFU_INTEGRATION_ROADMAP.md` in the repo, then merge into this plan and continue.
+
+### UFU self-learning football AI - video learning system (LONG-TERM, after the core roadmap)
+- Goal: extract football knowledge from real matches/tactical analyses/movements/coaching content (YouTube via permitted API access, user-provided videos, licensed datasets only - respect copyright and platform terms), evaluate ideas in simulation and improve the simulation over time.
+- CV extraction research: player/ball positions, run paths, pass/shot events, distances, team shape, pressing, space creation, off-ball runs, defensive line, GK positioning, transitions - temporal multi-frame analysis, explicit handling of camera angle, overlap, occlusion and image quality.
+- Learning research (honest suitability evaluation, dataset first, never feed raw extracts into the game): supervised, imitation, behaviour cloning, RL, offline RL, self-play, multi-agent RL, trajectory prediction, tracking, tactical pattern recognition. Generalise football logic, don't copy.
+- Targets: decisions, off-ball runs, coordination, pressing/defensive organisation, positioning, opponent prediction, GK decisions, transitions, manager changes, adaptive behaviour - attributes/roles/physical state still shape outcomes.
+- Evaluation: thousands of controlled scenarios (e.g. high press vs build-up), success by decision quality, shot selection, turnovers, pressing success, defensive integrity, movement quality, tactical fit and statistical closeness - not just goals.
+- Mandatory safe pipeline: collect -> validate -> learn -> train -> simulation tests -> compare with previous model -> performance/realism evaluation -> controlled version -> regression tests -> safe integration; rollback always possible, previous model stays.
+- Infrastructure: dataset/model versioning, validation against low-quality/repeated data, trend tracking, error detection, scenario generation.
+- Technical: keep Godot/GDScript runtime and Android APK; training/analysis outside the runtime (PC/separate environment), Python only for external research/training; measure model size, latency, RAM, CPU/GPU. Never train inside the game.
+- Deliverables: `UFU_VIDEO_LEARNING_RESEARCH.md` and `UFU_SELF_LEARNING_AI_ROADMAP.md`; inspect existing UFU code first; prototype and measure before any integration; never replace the current match engine.

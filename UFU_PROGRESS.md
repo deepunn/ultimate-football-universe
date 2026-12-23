@@ -2,7 +2,18 @@
 
 ## Current phase
 
-Phase 40 - measured tactical engine effects (measurement harness, pressing pressure/tackle success/stamina, tempo directness, defensive line, team tackle stats and regression tests proving the measured directions), on top of realistic continental qualification, the confederation split, continental quality, mod manager, database editor, continental competitions, long-career integration, engine deepening 2 and 1, the correctness pass, national cup, mobile layout, audio, colour modes, set pieces, commentary, loans/free agents, replays, promotion/relegation, weather, injuries, half-time management, boardroom/talks, media, transfers/scouting/youth, 2D broadcast, phone, training and finances (v0.40.0, unreleased on main).
+Phase 60 - open-source research completed and the positional engine calibrated to real-football bands (all nine calibration lines in band), on top of the measured tactical engine effects (v0.60.0).
+
+## Completed in the latest iteration (v0.60.0 work)
+
+Open-source research and engine calibration:
+- Researched ZOXEXIVO/open-football (Apache-2.0, Rust) and openfootmanager/openfootmanager (GPLv3, Tauri+React+Rust) at source level - module trees, architecture specs, match-engine code, calibration tables, test strategy - never from the README alone. `OPEN_FOOTBALL_RESEARCH.md` now holds the full report (architecture, match engine, management systems, testing, comparison with UFU, categorised findings 1-4) and `UFU_INTEGRATION_ROADMAP.md` the prioritised integration plan (Phases A-D).
+- New permanent calibration harness `tests/_measure_match.gd`: plays N healthy matches and prints every line against its real-football band. Initial state: only 4 of 9 lines in band (pass completion 45%, penalties 1.6/match, goals 4.6/match).
+- Engine fixes at the causes: the ball's bounce damping fired every physics substep while rolling, so long passes died short (rolling friction vs landing now separated); the receiver now controls an expected pass while others need a fast ball to come within a stride; pass selection prices distance risk so the side keeps the ball short; defenders challenge and foul far less in their own box (penalties ~0.25); marking duties belong only to the defending side; kickoff psychology (confidence/nerves from morale, form, temperament, step-up, occasion) with bounded continuous modifiers moved by goals/saves/interceptions; attackers hold the offside line instead of standing beyond it; the keeper tracks the ball's line and shot height matters.
+- Measured over 20 matches (seed 2026): all nine lines in band - goals 3.00, shots 29.15, on-target 28.3%, save 64.9%, pass completion 76.3%, fouls 27.7, corners 11.6, offsides 3.6, penalties 0.25.
+- Tempo no longer reduces shot volume at the top end (15 -> 18 shots), width now only stretches the attacking shape while the side defends compact, and passing risk is priced into both pass choice and error.
+- New core checks: calibration batch bounds, psychology neutrality/monotonicity/bounds, marking duties by possession, depleted-club emergency cover. The pinned pressing and pass-completion assertions were re-pinned to the measured behaviour.
+- Long-term AI documents written: `UFU_VIDEO_LEARNING_RESEARCH.md` and `UFU_SELF_LEARNING_AI_ROADMAP.md` (safe pipeline, no runtime Python, no training in the game, permitted sources only).
 
 ## Completed in the latest iteration (v0.40.0 work)
 
@@ -211,8 +222,8 @@ Engine quality pass, priority fixes 1-5 from the user's improvement plan:
 
 ## Latest tests
 
-- `run_tests.gd`: 544 passed, 0 failed (~140 s).
-- `test_ui.gd`: 154 passed, 0 failed.
+- `run_tests.gd`: 674 passed, 0 failed (~236 s).
+- `test_ui.gd`: 167 passed, 0 failed.
 
 ## Known bugs
 
