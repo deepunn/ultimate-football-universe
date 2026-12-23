@@ -2,9 +2,14 @@
 
 ## Current phase
 
-Phase 15 - loans and free agents (wage-only free-agent pool, season loans that return at rollover) on top of goal replays, accessibility and persistent settings, promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.15.0, unreleased on main).
+Phase 16 - varied broadcast commentary shared by the 2D and 3D match views, on top of loans/free agents, goal replays, accessibility and persistent settings, promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.16.0, unreleased on main).
 
-## Completed in the latest iteration (v0.15.0 work)
+## Completed in the latest iteration (v0.16.0 work)
+
+- Commentary variety: a new deterministic `scripts/core/commentary.gd` turns engine events into varied broadcast lines (goals with the running score, saves, misses, cards, offsides, corners, free kicks, penalties, injuries, substitutions, half time) with a stable per-event pick, shared by the 2D and 3D match views instead of their fixed strings. Unknown events fall back to the engine text.
+- 407 core checks + 137 UI checks pass.
+
+## Completed in the v0.15.0 iteration
 
 - Free agents: a career-level pool of unattached players (`career.free_agent_ids`) seeded at career start, fed by contract expiry at the season rollover (deterministic policy: veterans leave, young/key players and small squads renew, capped so the pool stays bounded) and topped up with generated players. Signing costs wage only (no fee), needs no transfer window, respects the squad limit and wage budget, and never duplicates a player into a club. AI clubs also sign free agents in the weekly market block and at preseason. The pool persists in saves; old saves load with an empty default and get a seeded pool.
 - Loans: take a player from another club until the end of the season - no transfer fee, the borrowing club covers the full wage (same wage-budget rule as transfers), parent-club key-player and squad-size rules, max 5 loans. The loanee joins the squad, can be selected/trained/played, is marked "ON LOAN from X" in the squad and profile, cannot be sold, and returns to the parent club at the next season rollover. Loan state lives on Career (`loans`) with safe defaults for older saves.
@@ -77,7 +82,7 @@ Phase 15 - loans and free agents (wage-only free-agent pool, season loans that r
 
 ## Remaining backlog (priority order)
 
-1. Live in-play substitutions/instructions and richer 2D presentation: commentary variety; more set-piece choreography (short corners, indirect free kicks, penalty rebounds).
+1. Live in-play substitutions/instructions and richer 2D presentation: more set-piece choreography (short corners, indirect free kicks, penalty rebounds).
 2. Dynamic events; media questions reacting to form and transfers.
 3. Expanded world: cup competitions and continental qualification, more leagues from the pipeline.
 4. Database editor, mod manager, audio (SFX + crowd ambience), colour-blind/high-contrast accessibility.
@@ -86,8 +91,8 @@ Phase 15 - loans and free agents (wage-only free-agent pool, season loans that r
 
 ## Latest tests
 
-- `run_tests.gd`: 401 passed, 0 failed (~73 s).
-- `test_ui.gd`: 136 passed, 0 failed.
+- `run_tests.gd`: 407 passed, 0 failed (~73 s).
+- `test_ui.gd`: 137 passed, 0 failed.
 
 ## Known bugs
 

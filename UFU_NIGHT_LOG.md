@@ -107,3 +107,10 @@
 - Transfer tab gained a loan summary, a free-agent list with SIGN and a LOAN button next to BID; the squad list/profile mark loanees and block selling them. Free agents were removed from the paid market.
 - Kept the compact real-world save intact: free agents are stored as unattached players (club 65535/extras) and loans as a career-level dict.
 - Tests: 401 core / 136 UI (new core checks for pool seeding/roundtrip, wage limits, no duplication, loan rules, save/load, expiry policy and rollover return; new UI checks for free-agent signing outside the window, LOAN status and the closed window).
+
+## Iteration 15 - commentary variety (v0.16.0 work)
+
+- Files: `scripts/core/commentary.gd` (new), `scripts/ui/match_2d.gd`, `scripts/ui/match_3d.gd`, tests.
+- The fixed per-event strings in both match views were replaced by one deterministic commentary module: goals keep the running score, saves/misses/cards/offsides/corners/free kicks/penalties/injuries/subs get varied phrasings picked by a stable event hash; unknown events fall back to the engine text.
+- Goal-specific presentation state (replay, flash, celebration, scorer) stays in the views; only the text is shared.
+- Tests: 407 core / 137 UI.

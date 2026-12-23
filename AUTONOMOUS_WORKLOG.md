@@ -60,3 +60,7 @@ Chronological log of autonomous development iterations. Details per session are 
 - `free_agents.gd`: bounded unattached-player pool seeded at career start, contract-expiry releases at rollover (deterministic renew/release), wage-only signings (no window), AI signings; persisted in saves with old-save defaults.
 - UI: loan summary, free-agent SIGN list, LOAN button, ON LOAN markers, no selling loanees, free agents removed from the paid market.
 - Tests: 401 core / 136 UI.
+
+## Iteration 14 - commentary variety (v0.16.0)
+- `commentary.gd`: deterministic, varied broadcast lines for every match event, shared by the 2D and 3D views; goals carry the running score.
+- Tests: 407 core / 137 UI.

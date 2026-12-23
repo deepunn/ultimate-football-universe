@@ -79,3 +79,8 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 - Loans/free agents add no per-match cost: the pool and loan maps are career-level dictionaries; AI free-agent signings run only in the every-four-rounds market block and preseason (bounded by `max_deals` and a pool of at most 48 players). Contract expiry is one pass over the world at rollover (920 clubs / ~24k players in the real world), alongside the existing aging pass.
 - Save impact: `loans` (max 5 entries) and `free_agent_ids` (at most 48 ids) - a few hundred bytes; the compact real-world player columns already carry free agents as unattached players.
 - Core suite: 401 checks in ~73 s. UI suite: 136 checks. World/matchday/save timings were not re-measured this iteration.
+
+## v0.16.0 checks
+
+- Commentary is a pure string function per event (one hash and a template pick); no per-tick cost, no RNG draws, and both match views already process events one by one during playback.
+- Core suite: 407 checks in ~73 s. UI suite: 137 checks.

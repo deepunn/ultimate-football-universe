@@ -97,3 +97,8 @@
 - Loans: borrow a player until the end of the season, no fee, wage covered by your club, returns automatically at the next season rollover; shown in the transfer tab, squad and profile.
 - Free agents: a persistent pool of unattached players (contract expiries at rollover plus generated players), signable for wage only even outside the window; AI clubs sign them too.
 - Tests now 401 core + 136 UI. No release tagged; publishing needs your authorization.
+
+## Update - commentary variety (v0.16.0 work)
+
+- The 2D and 3D match views now use a shared deterministic commentary module with varied lines for goals (with the running score), saves, misses, cards, offsides, corners, free kicks, penalties, injuries and substitutions.
+- Tests now 407 core + 137 UI. No release tagged; publishing needs your authorization.

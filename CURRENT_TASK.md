@@ -1,15 +1,14 @@
 # CURRENT TASK
 
-**Task:** v0.15.0 - loans and free agents. 401 core + 136 UI tests pass on main (unreleased).
+**Task:** v0.16.0 - commentary variety. 407 core + 137 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
-- Loans: take a player from another club until the end of the season (no fee, borrowing club covers the wage, parent key-player/min-squad rules, max 5). The loanee joins the squad and can play, is marked "ON LOAN from X", cannot be sold, and returns to the parent at the next season rollover. `career.loans` persists with safe defaults for older saves.
-- Free agents: persistent unattached-player pool (`career.free_agent_ids`), seeded at career start, fed by contract expiry at rollover (deterministic renew/release) and generated players, wage-only signings (no transfer window needed), AI clubs also sign them. No player is duplicated into a club; the pool survives save/load and older saves get a seeded pool.
-- Transfer tab: loan summary, free-agent SIGN list, LOAN button next to BID; free agents removed from the paid market.
-- Tests: 401 core + 136 UI. Docs updated (UFU_PROGRESS, UFU_TEST_REPORT, TEST_STATUS, PROJECT_STATUS, UFU_FEATURE_MATRIX, UFU_NIGHT_LOG, AUTONOMOUS_WORKLOG, UFU_MORNING_REPORT, ARCHITECTURE_DECISIONS ADR-022).
+- Shared deterministic commentary module (`scripts/core/commentary.gd`) used by both the 2D and 3D match views: goals keep the running score, saves/misses/cards/offsides/corners/free kicks/penalties/injuries/substitutions/half time get varied phrasings chosen by a stable event hash, unknown events fall back to the engine text.
+- Goal presentation state (replay, flash, celebration, scorer) stays in the views; only the text moved to the shared module.
+- Tests: 407 core + 137 UI. Docs updated.
 
 **Next (agent):**
-- Live in-play substitutions/instructions; commentary variety; more set-piece choreography.
+- More set-piece choreography (short corners, indirect free kicks, penalty rebounds); live in-play substitutions/instructions.
 - Cup/continental competitions, dynamic events, database editor/mods, audio, colour-blind palette, mobile narrow-layout pass, skeletal animation.
 
 **Next (user):**

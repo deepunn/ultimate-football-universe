@@ -8,6 +8,7 @@ signal finished
 signal halted
 
 const UI = preload("res://scripts/ui/ui.gd")
+const Commentary = preload("res://scripts/core/commentary.gd")
 
 const PITCH_L := 105.0
 const PITCH_W := 68.0
@@ -228,43 +229,20 @@ func _apply_event(ev: Dictionary) -> void:
 				_home_goals += 1
 			else:
 				_away_goals += 1
-			last_event_text = "GOAL!  %s  %d-%d  (%d')" % [pname, _home_goals, _away_goals, last_event_minute]
 			_last_goal_minute = float(last_event_minute)
 			_replay_pending = 0.0 if reduced_motion else 3.0
 			_celebrate = 2.8
 			_goal_flash = 0.0 if reduced_motion else 2.2
 			_scorer_name = pname
 			_scorer_idx = _rig_index_for(str(ev.get("player", "")), team)
-		"save":
-			last_event_text = "%d'  Save!  %s" % [last_event_minute, pname]
-		"miss":
-			last_event_text = "%d'  Off target  %s" % [last_event_minute, pname]
-		"yellow":
-			last_event_text = "%d'  Yellow card  %s" % [last_event_minute, pname]
-		"red":
-			last_event_text = "%d'  RED CARD  %s" % [last_event_minute, pname]
-		"offside":
-			last_event_text = "%d'  Offside" % last_event_minute
-		"corner":
-			last_event_text = "%d'  Corner  %s" % [last_event_minute, pname]
-		"freekick":
-			last_event_text = "%d'  Free kick  %s" % [last_event_minute, pname]
-		"penalty":
-			last_event_text = "%d'  PENALTY!  %s" % [last_event_minute, pname]
-		"injury":
-			last_event_text = "%d'  Injury  %s" % [last_event_minute, pname]
 		"sub":
-			last_event_text = "%d'  %s" % [last_event_minute, str(ev.get("text", "Substitution"))]
 			var out_id := str(ev.get("out", ""))
 			var in_id := str(ev.get("player", ""))
 			var line: Array = _home_lineup if team == "home" else _away_lineup
 			var li := line.find(out_id)
 			if li >= 0 and in_id != "":
 				line[li] = in_id
-		"half":
-			last_event_text = "Half time"
-		_:
-			last_event_text = "%d'  %s" % [last_event_minute, str(ev.get("text", ""))]
+	last_event_text = Commentary.line(ev, _world, str(_result.get("home_name", "Home")), str(_result.get("away_name", "Away")), _home_goals, _away_goals)
 
 
 func _rig_index_for(player_id: String, team: String) -> int:

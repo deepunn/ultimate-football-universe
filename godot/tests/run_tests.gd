@@ -26,6 +26,7 @@ const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
 const TeamTalk = preload("res://scripts/core/team_talk.gd")
+const Commentary = preload("res://scripts/core/commentary.gd")
 
 var _passed := 0
 var _failed := 0
@@ -59,6 +60,7 @@ func _init() -> void:
 	_test_ai_manager()
 	_test_positional_match()
 	_test_weather()
+	_test_commentary()
 	_test_app_settings()
 	_test_match_depth()
 	_test_half_time_management()
@@ -805,6 +807,35 @@ func _test_positional_match() -> void:
 	_check(avg > 0.5 and avg < 6.0, "average goals per match is plausible (0.5..6.0)")
 	_check(float(total_shots) / float(n) > 4.0, "shots are generated")
 	_check(total_corners > 0, "corners are awarded in the positional engine (%d over %d matches)" % [total_corners, n])
+
+
+func _test_commentary() -> void:
+	print("[commentary]")
+	var w = WorldGenerator.generate(5150, ["TR"])
+	var club = w.clubs[w.leagues["TR_L1"].club_ids[0]]
+	var pid: String = club.player_ids[0]
+	var p = w.players[pid]
+	var ev := {"type": "save", "team": "home", "player": pid, "minute": 12, "text": ""}
+	var a: String = Commentary.line(ev, w, "Home FC", "Away FC", 0, 0)
+	var b: String = Commentary.line(ev.duplicate(true), w, "Home FC", "Away FC", 0, 0)
+	_check(a == b and a != "", "commentary is deterministic for the same event")
+	_check(a.contains(p.short_name()), "commentary names the player")
+	var variants := {}
+	for i in range(12):
+		var e2: Dictionary = ev.duplicate(true)
+		e2["minute"] = 10 + i
+		variants[Commentary.line(e2, w, "Home FC", "Away FC", 0, 0)] = true
+	_check(variants.size() >= 2, "repeated events get varied commentary (%d variants)" % variants.size())
+	var goal: String = Commentary.line({"type": "goal", "team": "away", "player": pid, "minute": 33, "text": ""}, w, "Home FC", "Away FC", 1, 2)
+	_check(goal.contains("GOAL") and goal.contains("1-2"), "goal commentary carries the running score")
+	var covered := true
+	for kind in Commentary.KINDS:
+		var e3 := {"type": kind, "team": "home", "player": pid, "minute": 45, "text": "sub text"}
+		if Commentary.line(e3, w, "Home FC", "Away FC", 0, 0) == "":
+			covered = false
+	_check(covered, "every commentary kind produces a line")
+	var unknown: String = Commentary.line({"type": "mystery", "team": "home", "player": "", "minute": 7, "text": "Odd event"}, w, "Home FC", "Away FC", 0, 0)
+	_check(unknown.contains("Odd event"), "unknown events fall back to the engine text")
 
 
 func _test_app_settings() -> void:

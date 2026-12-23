@@ -12,6 +12,7 @@ const PITCH_WIDTH := 68.0
 const HALF_LENGTH := 52.5
 const HALF_WIDTH := 34.0
 const MATCH_DURATION := 24.0  # real seconds for 90 minutes
+const Commentary = preload("res://scripts/core/commentary.gd")
 
 const SKIN_TONES := ["F1C7A3", "E0AC7E", "C68863", "8D5524", "5C3317", "F5D0B0"]
 const HAIR_COLORS := ["1A1A1A", "2B1B0E", "4A2C17", "6B4A2A", "C9A227", "111111"]
@@ -797,52 +798,24 @@ func _apply_event(ev: Dictionary) -> void:
 	var team: String = str(ev.get("team", "home"))
 	last_event_minute = int(ev.get("minute", 0))
 	last_event_team = team
-	var pname := ""
-	if _world != null:
-		var p = _world.players.get(ev.get("player", ""))
-		if p != null:
-			pname = p.short_name()
 	match str(ev["type"]):
 		"goal":
 			if team == "home":
 				_home_goals += 1
 			else:
 				_away_goals += 1
-			last_event_text = "GOAL!  %s  %d-%d  (%d')" % [pname, _home_goals, _away_goals, last_event_minute]
 			_last_goal_minute = float(last_event_minute)
 			_replay_pending = 0.0 if reduced_motion else 3.0
 			_celebrate_timer = 0.0 if reduced_motion else 2.6
 			_scorer_rig = _rig_for_player(str(ev.get("player", "")), team)
-		"save":
-			last_event_text = "%d'  Save!  %s" % [last_event_minute, pname]
-		"miss":
-			last_event_text = "%d'  Off target  %s" % [last_event_minute, pname]
-		"yellow":
-			last_event_text = "%d'  Yellow card  %s" % [last_event_minute, pname]
-		"red":
-			last_event_text = "%d'  RED CARD  %s" % [last_event_minute, pname]
-		"offside":
-			last_event_text = "%d'  Offside" % last_event_minute
-		"corner":
-			last_event_text = "%d'  Corner  %s" % [last_event_minute, pname]
-		"freekick":
-			last_event_text = "%d'  Free kick  %s" % [last_event_minute, pname]
-		"penalty":
-			last_event_text = "%d'  PENALTY!  %s" % [last_event_minute, pname]
-		"injury":
-			last_event_text = "%d'  Injury  %s" % [last_event_minute, pname]
 		"sub":
-			last_event_text = "%d'  %s" % [last_event_minute, str(ev.get("text", "Substitution"))]
 			var out_id := str(ev.get("out", ""))
 			var in_id := str(ev.get("player", ""))
 			var line: Array = _home_lineup if team == "home" else _away_lineup
 			var li := line.find(out_id)
 			if li >= 0 and in_id != "":
 				line[li] = in_id
-		"half":
-			last_event_text = "Half time"
-		_:
-			last_event_text = "%d'  %s" % [last_event_minute, str(ev.get("text", ""))]
+	last_event_text = Commentary.line(ev, _world, str(_result.get("home_name", "Home")), str(_result.get("away_name", "Away")), _home_goals, _away_goals)
 
 
 func _rig_for_player(player_id: String, team: String):

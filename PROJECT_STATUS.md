@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 14 - Loans and free agents (wage-only free-agent pool, season loans) on top of goal replays, accessibility/persistent settings, promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 15 - Commentary variety shared by the 2D/3D match views, on top of loans/free agents, goal replays, accessibility/persistent settings, promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.15.0 (versionCode 15, unreleased)
+- **Version:** 0.16.0 (versionCode 16, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -41,7 +41,8 @@
 - [x] Slow-motion goal replay in the 2D and 3D match views with score-aware goal commentary
 - [x] Loans: take a player from another club until the end of the season (no fee, borrowing club covers the wage, squad/wage/parent-club rules), LOAN button + status in the squad/profile, loan state saved on the career and returned automatically at the season rollover
 - [x] Free agents: career-level pool of unattached players fed by contract expiry at rollover and generated players, wage-only signings (no window needed), AI clubs sign from the pool too, pool persists in saves with old-save defaults
-- [x] Automated tests: 401 core checks + 136 UI flow checks, all headless (run in CI before export)
+- [x] Varied broadcast commentary (shared deterministic module) in the 2D and 3D match views
+- [x] Automated tests: 407 core checks + 137 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves

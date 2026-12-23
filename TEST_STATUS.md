@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.16.0 work (commentary variety)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (407 checks: adds commentary determinism, player naming, phrasing variety, goal score line, all kinds, fallback) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 407/407** (~73 s) |
+| UI smoke test (137 checks: adds the commentary ticker check in the live match) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 137/137** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.15.0 work (loans and free agents)
 
 | Test | Command | Result |
