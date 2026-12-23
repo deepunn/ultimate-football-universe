@@ -113,6 +113,7 @@ func _make_view(mode: String) -> void:
 		_match.setup(_app.career.world, _result)
 		_match.finished.connect(Callable(self, "_on_finished"))
 		_match.halted.connect(Callable(self, "_on_match_halted"))
+	_match.reduced_motion = bool(_app.reduced_motion)
 	if old_minute > 0.0:
 		_match._minute = old_minute
 	if _is_interactive():

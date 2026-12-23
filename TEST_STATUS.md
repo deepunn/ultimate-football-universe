@@ -1,5 +1,15 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.13.0 work (accessibility, persistent settings)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (372 checks: previous areas plus settings defaults/roundtrip/clamping) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 372/372** (~71 s) |
+| UI smoke test (119 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 119/119** |
+| Local rendered visual check | `xvfb-run ... res://tests/_shot.gd` | PASS: 27 screenshots incl. the accessibility panel |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.12.0 work (promotion/relegation)
 
 | Test | Command | Result |

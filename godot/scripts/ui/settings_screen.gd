@@ -9,6 +9,7 @@ const PitchBackdrop = preload("res://scripts/ui/pitch_backdrop.gd")
 var _app
 var _view_opt: OptionButton
 var _slots_box: VBoxContainer
+var _motion_btn: Button
 
 
 func build(app) -> Control:
@@ -35,7 +36,7 @@ func _ready() -> void:
 	header.add_child(UI.button("BACK", Callable(self, "_on_back"), false, 44))
 	header.add_child(UI.label("SETTINGS", 30, UI.GOLD, true))
 	header.add_child(UI.spacer())
-	header.add_child(UI.label("v0.12.0  ·  Godot 4.8  ·  Offline single-player", 14, UI.MUTED))
+	header.add_child(UI.label("v0.13.0  ·  Godot 4.8  ·  Offline single-player", 14, UI.MUTED))
 
 	var body := UI.hbox(20)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -58,6 +59,31 @@ func _ready() -> void:
 	_view_opt.item_selected.connect(Callable(self, "_on_view_selected"))
 	pv.add_child(_view_opt)
 	pv.add_child(UI.wrapped_label("The 2D view is a full broadcast presentation drawn from the match simulation. The 3D stadium view is still available inside every match.", 13, UI.MUTED))
+
+	var acc := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	left.add_child(acc)
+	var av := UI.vbox(10)
+	acc.add_child(av)
+	av.add_child(UI.label("ACCESSIBILITY", 12, UI.MUTED, true))
+	var scale_row := UI.hbox(10)
+	av.add_child(scale_row)
+	scale_row.add_child(UI.label("Interface & text scale", 14, UI.TEXT, true))
+	scale_row.add_child(UI.spacer())
+	var scale_opt := OptionButton.new()
+	var scales := [0.9, 1.0, 1.15, 1.3]
+	for v in scales:
+		scale_opt.add_item("%d%%" % int(round(float(v) * 100.0)))
+	var sel: int = 0
+	for i in range(scales.size()):
+		if is_equal_approx(float(scales[i]), float(_app.text_scale)):
+			sel = i
+	scale_opt.select(sel)
+	scale_opt.custom_minimum_size = Vector2(120, 42)
+	scale_opt.item_selected.connect(Callable(self, "_on_text_scale"))
+	scale_row.add_child(scale_opt)
+	_motion_btn = UI.button("Reduced motion: ON" if _app.reduced_motion else "Reduced motion: OFF", Callable(self, "_on_reduced_motion"), false, 42)
+	av.add_child(_motion_btn)
+	av.add_child(UI.wrapped_label("Scales the whole interface for readability and disables non-essential match motion (goal flash, weather animation, celebrations).", 13, UI.MUTED))
 
 	var saves := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
 	left.add_child(saves)
@@ -96,6 +122,19 @@ func _ready() -> void:
 
 func _on_view_selected(idx: int) -> void:
 	_app.default_match_view = "2d" if idx == 0 else "3d"
+	_app.save_app_settings()
+
+
+func _on_text_scale(idx: int) -> void:
+	var scales := [0.9, 1.0, 1.15, 1.3]
+	_app.apply_text_scale(float(scales[clampi(idx, 0, scales.size() - 1)]))
+	_app.save_app_settings()
+
+
+func _on_reduced_motion() -> void:
+	var on: bool = bool(_app.toggle_reduced_motion())
+	if _motion_btn != null:
+		_motion_btn.text = "Reduced motion: ON" if on else "Reduced motion: OFF"
 
 
 func _refresh_slots() -> void:

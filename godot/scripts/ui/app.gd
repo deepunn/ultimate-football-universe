@@ -11,21 +11,44 @@ const CareerScreen = preload("res://scripts/ui/career_screen.gd")
 const MatchScreen = preload("res://scripts/ui/match_screen.gd")
 const PhoneScreen = preload("res://scripts/ui/phone_screen.gd")
 const SettingsScreen = preload("res://scripts/ui/settings_screen.gd")
+const AppSettings = preload("res://scripts/core/app_settings.gd")
 
 var career = null
 var world_preview = null
 var preview_seed := 0
 var current_screen: Control = null
 var default_match_view := "2d"
+var text_scale := 1.0
+var reduced_motion := false
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var st: Dictionary = AppSettings.load_settings()
+	default_match_view = str(st.get("default_match_view", "2d"))
+	text_scale = float(st.get("text_scale", 1.0))
+	reduced_motion = bool(st.get("reduced_motion", false))
+	get_window().content_scale_factor = text_scale
 	var bg := ColorRect.new()
 	bg.color = UI.BG
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	show_menu()
+
+
+func save_app_settings() -> void:
+	AppSettings.save_settings({"default_match_view": default_match_view, "text_scale": text_scale, "reduced_motion": reduced_motion})
+
+
+func apply_text_scale(v: float) -> void:
+	text_scale = clampf(v, 0.9, 1.5)
+	get_window().content_scale_factor = text_scale
+
+
+func toggle_reduced_motion() -> bool:
+	reduced_motion = not reduced_motion
+	save_app_settings()
+	return reduced_motion
 
 
 func _set_screen(screen: Control) -> void:

@@ -2,9 +2,16 @@
 
 ## Current phase
 
-Phase 12 - promotion and relegation between divisions with the manager's league following the club, on top of set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.12.0, unreleased on main).
+Phase 13 - accessibility and persistent settings (UI/text scale, reduced motion) on top of promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.13.0, unreleased on main).
 
-## Completed in the latest iteration (v0.12.0 work)
+## Completed in the latest iteration (v0.13.0 work)
+
+- Persistent app settings (`scripts/core/app_settings.gd`): ConfigFile in `user://settings.cfg` for default match view, interface scale and reduced motion; loaded at boot and applied to the window content scale.
+- Accessibility panel in Settings: interface & text scale (90/100/115/130%) and a reduced-motion toggle. Reduced motion disables the 2D goal flash, freezes weather particle animation and skips 3D goal celebrations.
+- Settings now survive restarts (previously the match-view choice was session-only).
+- 372 core checks + 119 UI checks pass; the settings screen was re-rendered and inspected.
+
+## Completed in the v0.12.0 iteration
 
 - Promotion/relegation at every season rollover: within each multi-division country the bottom three of a division swap with the top three of the division below (based on the final table), club league ids are updated and division sizes are preserved.
 - Unfinished lower-division seasons are completed with the statistical engine before the rollover, so every table is final (lower divisions can have more rounds than the user's league).
@@ -65,7 +72,7 @@ Phase 12 - promotion and relegation between divisions with the manager's league 
 
 ## Latest tests
 
-- `run_tests.gd`: 369 passed, 0 failed (~72 s).
+- `run_tests.gd`: 372 passed, 0 failed (~71 s).
 - `test_ui.gd`: 119 passed, 0 failed.
 
 ## Known bugs

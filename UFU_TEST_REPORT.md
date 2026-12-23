@@ -2,13 +2,13 @@
 
 Consolidated test evidence. Detailed per-release history is in `TEST_STATUS.md`; visual checks are in `VISUAL_QA_REPORT.md`; mobile limits are in `MOBILE_UI_QA_REPORT.md`.
 
-Last run: 2026-12-23, v0.12.0 work (unreleased).
+Last run: 2026-12-23, v0.13.0 work (unreleased).
 
 ## Automated suites
 
 | Suite | Command | Result | Time |
 |---|---|---|---|
-| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **369 passed, 0 failed** | ~72 s |
+| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **372 passed, 0 failed** | ~71 s |
 | UI flow (`tests/test_ui.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/test_ui.gd` | **119 passed, 0 failed** | not separately timed |
 | Main scene boot | `godot --headless --path godot --quit-after 3` | PASS, no errors | <5 s |
 | Rendered screenshots (`tests/_shot.gd`) | `xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --rendering-driver opengl3 --resolution 1280x800 --script res://tests/_shot.gd` | 27 PNGs written, inspected | ~1-2 min |
@@ -16,7 +16,7 @@ Last run: 2026-12-23, v0.12.0 work (unreleased).
 
 Run core and UI suites sequentially: both use `user://saves` and would race on slot files.
 
-## Core coverage (369 checks)
+## Core coverage (372 checks)
 
 - RNG determinism, name generation, world generation (fictional and real), real database integrity.
 - Player/club data: attributes, overall/potential, value/wage, contracts, best XI, formations.
@@ -33,6 +33,7 @@ Run core and UI suites sequentially: both use `user://saves` and would race on s
 - Set pieces and weather: corner stat/event invariants, corner/free-kick takers are outfield players, penalty events name the taker, weather determinism and field ranges, weather changes the simulation while staying deterministic, weather carried in the result.
 - In-match injuries: injury recorded with days, minutes stop at the injury, slot listed at half time, AI replaces the injured player, user half-time substitution works, no second-half involvement either way, recovery time applied.
 - Promotion/relegation: direct swap of bottom/top clubs with bookkeeping, division sizes preserved, league membership union unchanged across a real season rollover, user league follows the club.
+- App settings: defaults without a file, ConfigFile roundtrip, clamping of the text scale.
 - AI manager: tactics selection, in-match adaptation, AI transfers, academy repair, weekly refresh.
 
 ## UI coverage (119 checks)
@@ -48,4 +49,4 @@ Boot -> new career -> dashboard -> squad -> player profile -> player talk (held 
 - No on-device (Android tablet) test run: PRoot cannot install APKs; requires the user.
 - No phone-width or portrait layout tests.
 - No automated performance regression test; numbers are measured manually (see `UFU_PERFORMANCE_REPORT.md`).
-- No CI run recorded yet for the v0.12.0 commit; CI runs core + UI tests before export on push/tag.
+- No CI run recorded yet for the v0.13.0 commit; CI runs core + UI tests before export on push/tag.

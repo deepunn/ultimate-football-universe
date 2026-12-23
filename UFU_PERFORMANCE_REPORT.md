@@ -63,3 +63,9 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 
 - Promotion/relegation runs once per season rollover: finishing any lower divisions that still had rounds left costs a few hundred fast statistical matches (sub-second to ~1 s for the real world) and happens only at season end. No per-match cost.
 - Core suite: 369 checks in ~72 s. UI suite: 119 checks.
+
+## v0.13.0 checks
+
+- Settings persistence is a small ConfigFile read at boot and a write when a setting changes; no per-frame cost.
+- `content_scale_factor` scales the final canvas, so UI layout logic is unchanged; the default 100% keeps the existing rendering cost.
+- Core suite: 372 checks in ~71 s. UI suite: 119 checks.

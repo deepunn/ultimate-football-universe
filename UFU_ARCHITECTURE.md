@@ -1,6 +1,6 @@
 # UFU ARCHITECTURE
 
-Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-020); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
+Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-021); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
 
 ## Stack
 
@@ -26,6 +26,7 @@ scripts/core/               pure logic, no scene dependencies
   talks.gd                  player conversations, relationships, promises, transfer requests
   team_talk.gd              half-time team talks: options, preview effects, post-match morale
   weather.gd                deterministic match weather + engine modifiers
+  app_settings.gd           persistent UI scale / reduced motion / match view
 scripts/data/               world model
   player.gd, club.gd, league.gd, names.gd
   world.gd                  world container + compact real-world serialization
@@ -79,13 +80,14 @@ tests/                      headless suites and developer helpers
 
 ## UI architecture
 
+- `AppSettings` stores UI preferences in `user://settings.cfg` (ConfigFile); `App` loads them at boot, applies `content_scale_factor` and passes reduced motion to the match views.
 - `App` owns the current screen and career; screens are plain `Control` trees built in code with the `UI` helper library (dark/gold palette, panels, buttons, labels, progress bars, wrapped labels).
 - `CareerScreen` has a fixed top bar (club, date, budget, phone/save/menu), a 10-item sidebar (Dashboard, Squad, Tactics, Transfers, Youth Academy, Training, Finances, Boardroom, League Table, Media & Press), a scrollable content area and a bottom "PLAY NEXT MATCH" button.
 - `MatchScreen` hosts the 2D/3D view, scoreboard, ticker, controls, ratings panel and full-time summary.
 
 ## Testing architecture
 
-- `tests/run_tests.gd`: headless core checks (369) using slots 4-7.
+- `tests/run_tests.gd`: headless core checks (372) using slots 4-7.
 - `tests/test_ui.gd`: headless full-flow UI checks (119) driving the real `main.tscn` with slot 1.
 - `tests/_shot.gd`: Xvfb screenshot harness (27 shots) driving the real UI; `_shot_match.gd` captures the 3D view (5 shots); both clean slot 1 before and after.
 - Run suites sequentially (shared `user://saves`).

@@ -2,7 +2,7 @@
 
 This file maps the master development prompt's feature areas to what actually exists in the codebase, with evidence and honest gaps. Levels match `FEATURE_COMPLETION_MATRIX.md`: 0 Not started, 1 Designed, 2 Basic, 3 Functional, 4 Integrated, 5 Tested and polished, 6 Production-ready.
 
-Last updated: 2026-12-23 (v0.12.0 work, unreleased).
+Last updated: 2026-12-23 (v0.13.0 work, unreleased).
 
 | Master prompt area | Level | Implemented (evidence) | Gaps / next |
 |---|---|---|---|
@@ -26,11 +26,11 @@ Last updated: 2026-12-23 (v0.12.0 work, unreleased).
 | Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format, autosave after matches; new state persists with old-save defaults | No cloud sync (offline by design) |
 | Database editor / mods | 0 | Not started | Planned: JSON world overrides + mod folder + in-game editor |
 | Audio | 0 | Not started | Planned: SFX + crowd ambience + settings |
-| UI / UX | 4 | Dark/gold design system, 10-tab career shell, responsive containers, 40-54 px touch targets, 23 verified screenshots at 1280x800 | Phone-width layout, collapsible sidebar, safe areas, touch scrolling unverified |
-| Accessibility | 0 | Not started | Planned: text scale, colour-blind palette, reduced motion |
+| UI / UX | 4 | Dark/gold design system, 10-tab career shell, responsive containers, 40-54 px touch targets, 27 verified screenshots at 1280x800 | Phone-width layout, collapsible sidebar, safe areas, touch scrolling unverified |
+| Accessibility | 2 | Interface & text scale (90-130%) and reduced motion (goal flash, weather animation, 3D celebrations); settings persist | No colour-blind palette or high-contrast theme yet; screen-reader support not feasible in this stack |
 | Performance | 4 | Measured world build ~2.1-2.6 s, matchday ~1.1 s, save ~1 MB / 0.1-0.2 s, positional match ~1.4 s; 2D default view | No on-device profiling; world build/load CPU-bound |
 | Android delivery | 4 | CI builds signed arm64 debug APK, verified by aapt/apksigner; v0.5.0 published | On-device install/launch still needs the user; big release pending |
 
 ## Honest summary
 
-The game is a working, tested football management game with a real-world database, a positional match simulation, 2D/3D match views, transfers/scouting/youth/media/boardroom/player-talk systems and a working phone. It is not yet the full studio-scale product described in the master prompt: live in-play management, more set-piece variety, loans/free agents, cup competitions, editor/mods, audio, accessibility and phone-width UI polish remain on the backlog.
+The game is a working, tested football management game with a real-world database, a positional match simulation, 2D/3D match views, transfers/scouting/youth/media/boardroom/player-talk systems and a working phone. It is not yet the full studio-scale product described in the master prompt: live in-play management, more set-piece variety, loans/free agents, cup competitions, editor/mods, audio, colour-blind/high-contrast accessibility and phone-width UI polish remain on the backlog.

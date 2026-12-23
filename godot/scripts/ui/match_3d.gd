@@ -48,6 +48,7 @@ var _away_short := Color("3A0B0B")
 var _home_gk_color := Color("F9A825")
 var _away_gk_color := Color("00ACC1")
 var _celebrate_timer := 0.0
+var reduced_motion := false
 var _scorer_rig = null
 var _last_event_side := ""
 var _mat_cache := {}
@@ -787,7 +788,7 @@ func _apply_event(ev: Dictionary) -> void:
 			else:
 				_away_goals += 1
 			last_event_text = "GOAL!  %s  (%d')" % [pname, last_event_minute]
-			_celebrate_timer = 2.6
+			_celebrate_timer = 0.0 if reduced_motion else 2.6
 			_scorer_rig = _rig_for_player(str(ev.get("player", "")), team)
 		"save":
 			last_event_text = "%d'  Save!  %s" % [last_event_minute, pname]

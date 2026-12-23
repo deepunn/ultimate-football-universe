@@ -80,3 +80,9 @@
 
 - Season rollovers now promote and relegate between divisions of the same country (3 up / 3 down), finish incomplete lower-division seasons first, and move the manager's league with their club.
 - Tests now 369 core + 119 UI. No release tagged; publishing needs your authorization.
+
+## Update - accessibility and persistent settings (v0.13.0 work)
+
+- Settings now persist (match view, UI/text scale 90-130%, reduced motion) and apply at boot.
+- Reduced motion turns off the 2D goal flash, weather particle animation and 3D goal celebrations.
+- Tests now 372 core + 119 UI. No release tagged; publishing needs your authorization.

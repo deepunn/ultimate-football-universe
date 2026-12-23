@@ -29,6 +29,7 @@ var _finished := false
 var _pause_at := -1.0
 var _paused := false
 var _halted_sent := false
+var reduced_motion := false
 var _home_goals := 0
 var _away_goals := 0
 
@@ -207,7 +208,7 @@ func _apply_event(ev: Dictionary) -> void:
 				_away_goals += 1
 			last_event_text = "GOAL!  %s  (%d')" % [pname, last_event_minute]
 			_celebrate = 2.8
-			_goal_flash = 2.2
+			_goal_flash = 0.0 if reduced_motion else 2.2
 			_scorer_name = pname
 			_scorer_idx = _rig_index_for(str(ev.get("player", "")), team)
 		"save":
@@ -469,17 +470,18 @@ func _draw_weather() -> void:
 	var rain: float = float(w.get("rain", 0.0))
 	var snow: float = float(w.get("snow", 0.0))
 	var fog: float = float(w.get("fog", 0.0))
+	var t: float = 0.0 if reduced_motion else _time
 	if rain > 0.0:
 		var drops: int = int(110.0 * rain)
 		for i in range(drops):
-			var x: float = fmod(float(i) * 137.5 + _time * 60.0, size.x)
-			var y: float = fmod(float(i) * 71.3 + _time * 380.0, size.y)
+			var x: float = fmod(float(i) * 137.5 + t * 60.0, size.x)
+			var y: float = fmod(float(i) * 71.3 + t * 380.0, size.y)
 			draw_line(Vector2(x, y), Vector2(x - 4.0, y + 14.0), Color(0.72, 0.82, 0.95, 0.30 * rain + 0.08), 1.5)
 	if snow > 0.0:
 		var flakes: int = int(90.0 * snow)
 		for i in range(flakes):
-			var x2: float = fmod(float(i) * 97.1 + sin(_time * 0.8 + float(i)) * 24.0 + size.x, size.x)
-			var y2: float = fmod(float(i) * 53.7 + _time * 70.0, size.y)
+			var x2: float = fmod(float(i) * 97.1 + sin(t * 0.8 + float(i)) * 24.0 + size.x, size.x)
+			var y2: float = fmod(float(i) * 53.7 + t * 70.0, size.y)
 			draw_circle(Vector2(x2, y2), 1.8, Color(0.95, 0.97, 1.0, 0.45 * snow))
 	if fog > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.82, 0.86, 0.90, 0.10 * fog))

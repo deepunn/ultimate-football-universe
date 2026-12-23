@@ -4,7 +4,7 @@
 2. Live in-play substitutions/instructions and richer 2D presentation: replays, commentary variety; more set-piece choreography (short corners, indirect free kicks, penalty rebounds).
 3. Loans and free agents; dynamic events; media questions reacting to form and transfers.
 4. Expanded world: cup competitions and continental qualification, more leagues from the pipeline; optimization pass for positional match and world round.
-5. Editor/mod manager, audio pass (SFX + crowd ambience), accessibility settings.
+5. Editor/mod manager, audio pass (SFX + crowd ambience), colour-blind palette / high-contrast accessibility.
 6. Mobile narrow-layout pass (collapsible sidebar, table columns) guided by `MOBILE_UI_QA_REPORT.md`.
 
 ## Blocked

@@ -82,3 +82,11 @@
 - `Career.start_next_season` re-points `league_id` at the club's new division and announces promotion/relegation.
 - Found and fixed: lower divisions can have more rounds than the user's league, so their tables were partial at rollover - they are now completed with the statistical engine before the swap.
 - Tests: 369 core / 119 UI.
+
+## Iteration 12 - accessibility and persistent settings
+
+- Files: `scripts/core/app_settings.gd` (new), `scripts/ui/app.gd`, `scripts/ui/settings_screen.gd`, `scripts/ui/match_screen.gd`, `scripts/ui/match_2d.gd`, `scripts/ui/match_3d.gd`, tests.
+- ConfigFile-backed settings (`user://settings.cfg`) for match view, UI/text scale and reduced motion, loaded at boot.
+- Settings screen gained an ACCESSIBILITY panel; reduced motion disables the goal flash, weather animation and 3D celebrations.
+- Fixed: the match-view preference was session-only and was lost on restart.
+- Tests: 372 core / 119 UI. Screenshot 15 re-rendered with the accessibility panel.

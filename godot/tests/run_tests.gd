@@ -13,6 +13,7 @@ const Transfers = preload("res://scripts/core/transfers.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
 const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const Weather = preload("res://scripts/core/weather.gd")
+const AppSettings = preload("res://scripts/core/app_settings.gd")
 const Training = preload("res://scripts/core/training.gd")
 const InMatchAI = preload("res://scripts/sim/in_match_ai.gd")
 const ClubData = preload("res://scripts/data/club.gd")
@@ -55,6 +56,7 @@ func _init() -> void:
 	_test_ai_manager()
 	_test_positional_match()
 	_test_weather()
+	_test_app_settings()
 	_test_match_depth()
 	_test_half_time_management()
 	_test_training_and_finances()
@@ -670,6 +672,19 @@ func _test_positional_match() -> void:
 	_check(avg > 0.5 and avg < 6.0, "average goals per match is plausible (0.5..6.0)")
 	_check(float(total_shots) / float(n) > 4.0, "shots are generated")
 	_check(total_corners > 0, "corners are awarded in the positional engine (%d over %d matches)" % [total_corners, n])
+
+
+func _test_app_settings() -> void:
+	print("[app settings]")
+	var path := "user://test_app_settings.cfg"
+	var def: Dictionary = AppSettings.load_settings(path)
+	_check(float(def["text_scale"]) == 1.0 and str(def["default_match_view"]) == "2d" and bool(def["reduced_motion"]) == false, "app settings default when no file exists")
+	AppSettings.save_settings({"default_match_view": "3d", "text_scale": 1.3, "reduced_motion": true}, path)
+	var loaded: Dictionary = AppSettings.load_settings(path)
+	_check(str(loaded["default_match_view"]) == "3d" and is_equal_approx(float(loaded["text_scale"]), 1.3) and bool(loaded["reduced_motion"]), "app settings roundtrip")
+	AppSettings.save_settings({"text_scale": 99.0}, path)
+	_check(float(AppSettings.load_settings(path)["text_scale"]) <= 1.5, "text scale is clamped on save and load")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 func _test_weather() -> void:

@@ -1,15 +1,17 @@
 # CURRENT TASK
 
-**Task:** v0.12.0 - promotion/relegation between divisions. 369 core + 119 UI tests pass on main (unreleased).
+**Task:** v0.13.0 - accessibility (UI/text scale, reduced motion) and persistent app settings. 372 core + 119 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
-- `scripts/sim/league_sim.gd`: `promote_relegate` (3 up / 3 down between adjacent tiers per country, club league ids updated), `advance_season` finishes any incomplete lower-division seasons before the swap.
-- `scripts/core/career.gd`: the manager's league follows their club after the rollover, promotion/relegation news line, board expectations use the new division.
-- Tests: 369 core + 119 UI.
+- `scripts/core/app_settings.gd`: ConfigFile persistence in user://settings.cfg (match view, text scale, reduced motion) with clamping.
+- `scripts/ui/app.gd`: loads settings at boot, applies content scale, saves on change.
+- `scripts/ui/settings_screen.gd`: ACCESSIBILITY panel (interface & text scale, reduced motion).
+- `scripts/ui/match_2d.gd`, `match_3d.gd`, `match_screen.gd`: reduced motion disables goal flash, weather animation and 3D celebrations.
+- Tests: 372 core + 119 UI. Screenshot 15 re-rendered.
 
 **Next (agent):**
-- Live in-play substitutions/instructions, replays/commentary, more set-piece variety.
-- Loans/free agents, cup competitions, editor/mods, audio, accessibility, mobile narrow-layout pass.
+- Colour-blind palette / high-contrast option.
+- Live in-play management, replays/commentary, more set-piece variety, loans/free agents, cup competitions, editor/mods, audio, mobile narrow-layout pass.
 
 **Next (user):**
 - Install the latest APK on the tablet when convenient and verify on-device launch; authorize a release when ready.

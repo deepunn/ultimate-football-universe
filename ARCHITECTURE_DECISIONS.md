@@ -365,3 +365,24 @@ The world had multiple divisions per country (TR_L1/TR_L2, EN 4 levels, ...) but
 - The user's club can be promoted or relegated at the end of each season, changing its league, schedule and board target.
 - Promotion/relegation is deterministic from the season's tables; no extra state is persisted (the world's club list and club league ids are already saved).
 - Cup competitions and continental qualification are still missing and remain separate work.
+
+## ADR-021: Persistent app settings and accessibility
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+UI preferences were in-memory only (the match view reset on every launch) and there was no accessibility support. The master prompt asks for text scaling and reduced motion.
+
+### Decision
+
+- `scripts/core/app_settings.gd` stores `default_match_view`, `text_scale` (clamped 0.9-1.5) and `reduced_motion` in `user://settings.cfg` via ConfigFile. It is deliberately separate from career saves: preferences apply to the whole app, not a career.
+- `App` loads settings at boot, applies `get_window().content_scale_factor` for the UI scale and passes `reduced_motion` to the match views. The Settings screen edits and immediately saves them.
+- Reduced motion suppresses the 2D goal flash, freezes weather particle animation and skips 3D celebration camera work; it does not change simulation results.
+
+### Consequences
+
+- Preferences survive restarts and are shared across careers.
+- Scaling is a final canvas transform: layout logic and tests are unaffected, but very large scales on small screens may require scrolling (the screens already scroll).
+- A colour-blind palette and high-contrast theme are still open.

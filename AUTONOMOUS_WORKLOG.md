@@ -45,3 +45,8 @@ Chronological log of autonomous development iterations. Details per session are 
 - `LeagueSim.promote_relegate`: 3-up/3-down between adjacent tiers per country, club league ids updated, sizes preserved.
 - `advance_season` completes unfinished lower-division seasons before the swap; the career's league follows the user's club and the news announces promotion/relegation.
 - Tests: 369 core / 119 UI.
+
+## Iteration 11 - accessibility & persistent settings (v0.13.0)
+- `app_settings.gd`: ConfigFile persistence for match view, text scale and reduced motion.
+- Settings ACCESSIBILITY panel; reduced motion wired into 2D/3D match effects.
+- Tests: 372 core / 119 UI.
