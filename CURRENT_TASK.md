@@ -1,17 +1,16 @@
 # CURRENT TASK
 
-**Task:** v0.14.0 - accessibility (UI/text scale, reduced motion) and persistent app settings. 372 core + 121 UI tests pass on main (unreleased).
+**Task:** v0.14.0 - goal replays and broadcast polish. 372 core + 121 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
-- `scripts/core/app_settings.gd`: ConfigFile persistence in user://settings.cfg (match view, text scale, reduced motion) with clamping.
-- `scripts/ui/app.gd`: loads settings at boot, applies content scale, saves on change.
-- `scripts/ui/settings_screen.gd`: ACCESSIBILITY panel (interface & text scale, reduced motion).
-- `scripts/ui/match_2d.gd`, `match_3d.gd`, `match_screen.gd`: reduced motion disables goal flash, weather animation and 3D celebrations.
-- Tests: 372 core + 119 UI. Screenshot 15 re-rendered.
+- Goal replay in 2D/3D: REPLAY button enabled after a goal, slow-motion rewind to the last goal, return to the live minute, no effect on the result; replay-safe skip/half-time/resume; first-half goals replayable after the break.
+- Automatic slow-motion replay after goals (disabled by reduced motion).
+- Score-aware goal lines and ticker lines for corners, free kicks, penalties and injuries.
+- Tests: 372 core + 121 UI. Docs updated (UFU_PROGRESS, UFU_TEST_REPORT, TEST_STATUS, PROJECT_STATUS, UFU_FEATURE_MATRIX, UFU_NIGHT_LOG, AUTONOMOUS_WORKLOG, UFU_MORNING_REPORT).
 
 **Next (agent):**
-- Colour-blind palette / high-contrast option.
-- Live in-play management, replays/commentary, more set-piece variety, loans/free agents, cup competitions, editor/mods, audio, mobile narrow-layout pass.
+- Live in-play substitutions/instructions; commentary variety; more set-piece choreography.
+- Loans/free agents, cup competitions, editor/mods, audio, colour-blind palette, mobile narrow-layout pass, skeletal animation.
 
 **Next (user):**
-- Install the latest APK on the tablet when convenient and verify on-device launch; authorize a release when ready.
+- Install the latest APK on the tablet when convenient and verify on-device launch; authorize the big release when the remaining systems are complete.
