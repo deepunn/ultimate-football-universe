@@ -79,6 +79,8 @@ var _protection_until := -1
 var _half_start := 0
 var _player_stats := {}
 var _sub_log: Array = []
+var _set_piece := ""
+var _set_piece_taker := -1
 
 
 static func simulate(world, home, away, rng, plans_in: Dictionary = {}) -> Dictionary:
@@ -826,6 +828,9 @@ func _owner_decide(tick: int) -> void:
 		if _pause <= 0:
 			_gk_distribute(pl)
 		return
+	if _set_piece != "" and _owner == _set_piece_taker:
+		_execute_set_piece()
+		return
 	if _tick_now < _protection_until and int(pl["side"]) == _protection_side:
 		_pass(pl, _short_pass(_owner))
 		return
@@ -1030,7 +1035,7 @@ func _foul(fouler, victim) -> void:
 	if penalty:
 		_penalty(victim, side)
 	else:
-		_restart(pos, victim["side"], _owner)
+		_free_kick(victim, pos)
 
 
 func _penalty(victim, defending_side: int) -> void:
@@ -1050,9 +1055,15 @@ func _penalty(victim, defending_side: int) -> void:
 	var spot := Vector2(0, HALF_L - 11.0 if atk_side == 0 else -HALF_L + 11.0)
 	var gk_idx := _gk_index(defending_side)
 	var taker = _players[taker_idx]
-	var score_chance := 0.76 + (float(taker["p"].attr("composure")) - 70.0) * 0.002
+	var score_chance := 0.74 + (float(taker["p"].attr("finishing")) - 70.0) * 0.0015 + (float(taker["p"].attr("composure")) - 70.0) * 0.002
 	if gk_idx >= 0:
 		score_chance -= (float(_players[gk_idx]["p"].attr("reflexes")) - 70.0) * 0.002
+	_add_event("penalty", atk_side, taker_idx, "%d'  Penalty!  %s" % [_minute, taker["p"].short_name()], spot.x, spot.y)
+	var pst: Dictionary = _stats["home" if atk_side == 0 else "away"]
+	pst["shots"] += 1
+	pst["on_target"] += 1
+	pst["xg"] += 0.76
+	taker["acts"]["shots"] += 1
 	if _rng.chance(clampf(score_chance, 0.55, 0.9)):
 		if atk_side == 0:
 			_home_goals += 1
@@ -1070,6 +1081,158 @@ func _penalty(victim, defending_side: int) -> void:
 		_owner = gk_idx if gk_idx >= 0 else _nearest_player(spot, defending_side)
 		_ball["pos"] = Vector3(spot.x, BALL_R, spot.y)
 		_ball["vel"] = Vector3.ZERO
+
+
+func _best_taker(side: int, attrs: Array) -> int:
+	var best := -1
+	var best_score := -1.0
+	for i in range(22):
+		var pl = _players[i]
+		if int(pl["side"]) != side or pl["sent_off"] or pl["role"] == "GK":
+			continue
+		var score := 0.0
+		for a in attrs:
+			score += float(pl["p"].attr(str(a)))
+		score *= clampf(float(pl["stamina"]), 0.5, 1.0)
+		if score > best_score:
+			best_score = score
+			best = i
+	return best
+
+
+func _arrange_box(attacking_side: int, count: int, exclude: int = -1) -> void:
+	## Places attackers in the box for a cross and defenders goal-side of them.
+	var sign := 1.0 if attacking_side == 0 else -1.0
+	var goal_y := sign * HALF_L
+	var att: Array = []
+	var dfn: Array = []
+	for i in range(22):
+		if i == exclude:
+			continue
+		var pl = _players[i]
+		if pl["sent_off"] or pl["role"] == "GK":
+			continue
+		if int(pl["side"]) == attacking_side:
+			att.append([float(pl["p"].attr("heading")) + float(pl["p"].attr("jumping")) * 0.8 + float(pl["p"].attr("strength")) * 0.4, i])
+		else:
+			dfn.append([float(pl["p"].attr("marking")) + float(pl["p"].attr("heading")) * 0.6, i])
+	att.sort_custom(func(a, b): return a[0] > b[0])
+	dfn.sort_custom(func(a, b): return a[0] > b[0])
+	var xs := [-6.5, 0.0, 6.5, -3.5, 3.5]
+	var ys := [5.5, 7.5, 6.0, 10.5, 9.0]
+	for k in range(mini(count, att.size())):
+		_players[int(att[k][1])]["pos"] = Vector2(float(xs[k]), goal_y - sign * float(ys[k]))
+	for k in range(mini(count, dfn.size())):
+		_players[int(dfn[k][1])]["pos"] = Vector2(float(xs[k]) * 0.9, goal_y - sign * (float(ys[k]) - 1.4))
+
+
+func _corner(attacking_side: int, spot: Vector2) -> void:
+	_stats["home" if attacking_side == 0 else "away"]["corners"] += 1
+	var taker := _best_taker(attacking_side, ["crossing", "technique", "passing"])
+	if taker < 0:
+		return
+	_arrange_box(attacking_side, 5, taker)
+	_restart(spot, attacking_side, taker)
+	_add_event("corner", attacking_side, taker, "%d'  Corner  %s" % [_minute, _players[taker]["p"].short_name()], spot.x, spot.y)
+	_set_piece = "corner"
+	_set_piece_taker = taker
+
+
+func _free_kick(victim, pos: Vector2) -> void:
+	var side: int = victim["side"]
+	var taker := _best_taker(side, ["shooting", "technique", "passing"])
+	if taker < 0:
+		_restart(pos, side)
+		return
+	var sign := 1.0 if side == 0 else -1.0
+	var goal := Vector2(0, sign * HALF_L)
+	var dist: float = pos.distance_to(goal)
+	var angle: float = _goal_angle(pos, sign)
+	_restart(pos, side, taker)
+	if dist < 32.0 and angle > 0.15 and pos.y * sign > -10.0:
+		_set_piece = "freekick_shot"
+		_set_piece_taker = taker
+	elif pos.y * sign > 0.0:
+		_set_piece = "freekick_cross"
+		_set_piece_taker = taker
+
+
+func _execute_set_piece() -> void:
+	var kind := _set_piece
+	var taker := _set_piece_taker
+	_set_piece = ""
+	_set_piece_taker = -1
+	if taker < 0 or taker >= 22:
+		return
+	var pl = _players[taker]
+	pl["pos"] = Vector2(_ball["pos"].x, _ball["pos"].z)
+	var pp: Vector2 = pl["pos"]
+	match kind:
+		"corner":
+			_cross_into_box(taker)
+		"freekick_shot":
+			_add_event("freekick", int(pl["side"]), taker, "%d'  Free kick  %s" % [_minute, pl["p"].short_name()], pp.x, pp.y)
+			_arrange_wall(pl, 3)
+			_shoot(pl, true)
+		"freekick_cross":
+			_add_event("freekick", int(pl["side"]), taker, "%d'  Free kick  %s" % [_minute, pl["p"].short_name()], pp.x, pp.y)
+			_arrange_box(int(pl["side"]), 4, taker)
+			_cross_into_box(taker)
+
+
+func _cross_into_box(taker_idx: int) -> void:
+	var pl = _players[taker_idx]
+	var side: int = pl["side"]
+	var sign := 1.0 if side == 0 else -1.0
+	var goal_y := sign * HALF_L
+	var from: Vector3 = _ball["pos"]
+	var cross_skill: float = float(pl["p"].attr("crossing")) * 0.6 + float(pl["p"].attr("technique")) * 0.25 + float(pl["p"].attr("passing")) * 0.15
+	var err: float = clampf((80.0 - cross_skill) * 0.10, 0.0, 3.5)
+	var target := Vector3(_rng.range_f(-4.0, 4.0) + _rng.range_f(-err, err), _rng.range_f(1.8, 3.2), goal_y - sign * _rng.range_f(5.0, 8.5))
+	var dir: Vector3 = (target - from).normalized()
+	var speed: float = 16.0 + cross_skill * 0.08
+	_ball["vel"] = dir * speed + Vector3(0, 2.5, 0)
+	_owner = -1
+	_last_kicker = taker_idx
+	_kick_tick = _tick_now
+	_passer = taker_idx
+	_last_pass_tick = _tick_now
+	_last_pass_receiver = -1
+	_shot_active = false
+
+
+func _arrange_wall(shooter, count: int) -> void:
+	## Lines defenders up 9.15 m from the ball, between it and the goal.
+	var from := Vector2(_ball["pos"].x, _ball["pos"].z)
+	var sign := 1.0 if int(shooter["side"]) == 0 else -1.0
+	var goal := Vector2(0, sign * HALF_L)
+	var dir := (goal - from).normalized()
+	if dir.length() < 0.1:
+		return
+	var perp := Vector2(-dir.y, dir.x)
+	var cand: Array = []
+	for i in range(22):
+		var op = _players[i]
+		if int(op["side"]) == int(shooter["side"]) or op["sent_off"] or op["role"] == "GK":
+			continue
+		cand.append([(Vector2(op["pos"]) as Vector2).distance_to(from), i])
+	cand.sort_custom(func(a, b): return a[0] < b[0])
+	var n: int = mini(count, cand.size())
+	for k in range(n):
+		var off: float = (float(k) - (float(n) - 1.0) * 0.5) * 1.0
+		_players[int(cand[k][1])]["pos"] = from + dir * 9.15 + perp * off
+
+
+func _wall_count(shooter) -> int:
+	var from: Vector2 = shooter["pos"]
+	var n := 0
+	for i in range(22):
+		var op = _players[i]
+		if int(op["side"]) == int(shooter["side"]) or op["sent_off"] or op["role"] == "GK":
+			continue
+		if (Vector2(op["pos"]) as Vector2).distance_to(from) < 9.6:
+			n += 1
+	return n
 
 
 func _is_offside(receiver) -> bool:
@@ -1092,17 +1255,23 @@ func _is_offside(receiver) -> bool:
 	return rpos.y * sign > line + 0.5
 
 
-func _shoot(pl) -> void:
+func _shoot(pl, fk: bool = false) -> void:
 	var side: int = pl["side"]
 	var sign := 1.0 if side == 0 else -1.0
 	var pos: Vector2 = pl["pos"]
 	var goal_x: float = _rng.range_f(-GOAL_HALF_W * 0.95, GOAL_HALF_W * 0.95)
 	var goal_y: float = _rng.range_f(0.2, GOAL_H)
 	var target := Vector3(goal_x, goal_y, sign * HALF_L)
-	var skill: float = float(pl["p"].attr("finishing")) * 0.5 + float(pl["p"].attr("shooting")) * 0.25 + float(pl["p"].attr("composure")) * 0.25
+	var skill: float
+	if fk:
+		skill = float(pl["p"].attr("shooting")) * 0.45 + float(pl["p"].attr("technique")) * 0.35 + float(pl["p"].attr("composure")) * 0.20
+	else:
+		skill = float(pl["p"].attr("finishing")) * 0.5 + float(pl["p"].attr("shooting")) * 0.25 + float(pl["p"].attr("composure")) * 0.25
 	var dist: float = pos.distance_to(Vector2(0, sign * HALF_L))
 	var spread: float = clampf(13.0 - skill * 0.10, 3.0, 11.0) * (0.6 + dist / 25.0)
 	spread *= clampf(1.25 - _pressure_on(_players.find(pl)) * 0.35, 0.6, 1.3)
+	if fk:
+		spread *= 1.0 + float(_wall_count(pl)) * 0.10
 	target.x += _rng.range_f(-spread, spread)
 	target.y += _rng.range_f(-spread * 0.5, spread * 0.5)
 	var from := Vector2(_ball["pos"].x, _ball["pos"].z)
@@ -1115,7 +1284,7 @@ func _shoot(pl) -> void:
 	_shot_by = int(_last_kicker)
 	_shot_active = true
 	_shot_saved = false
-	_shot_xg = _estimate_xg(pos, sign)
+	_shot_xg = _estimate_xg(pos, sign) * (0.6 if fk else 1.0)
 	pl["acts"]["shots"] += 1
 	var st: Dictionary = _stats["home" if side == 0 else "away"]
 	st["shots"] += 1
@@ -1227,13 +1396,8 @@ func _goal_kick(attacking_home: bool) -> void:
 	var gk_idx := _gk_index(defending_side)
 	var corner: bool = _last_kicker >= 0 and int(_players[_last_kicker]["side"]) == defending_side
 	if corner:
-		_stats["home" if 1 - defending_side == 0 else "away"]["corners"] += 1
 		var spot := Vector2(-HALF_W + 1.0 if _ball["pos"].x < 0 else HALF_W - 1.0, HALF_L - 1.0 if attacking_home else -HALF_L + 1.0)
-		var taker := _nearest_player(spot, 1 - defending_side)
-		_restart(spot, 1 - defending_side, taker)
-		# Corner: cross toward the box.
-		_ball["vel"] = Vector3(-spot.x * 0.4, 6.0, (-spot.y) * 0.35)
-		_owner = -1
+		_corner(1 - defending_side, spot)
 	elif gk_idx >= 0:
 		_owner = gk_idx
 		_ball["pos"] = Vector3(_players[gk_idx]["pos"].x, BALL_R, _players[gk_idx]["pos"].y)
@@ -1264,6 +1428,8 @@ func _restart(spot: Vector2, side: int, taker_idx: int = -1) -> void:
 
 
 func _reset_kickoff(side: int) -> void:
+	_set_piece = ""
+	_set_piece_taker = -1
 	for i in range(22):
 		var pl = _players[i]
 		var b: Vector2 = pl["base"]

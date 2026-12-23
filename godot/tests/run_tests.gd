@@ -599,6 +599,24 @@ func _test_positional_match() -> void:
 		if ev["type"] == "goal":
 			goal_events += 1
 	_check(goal_events == int(r1["home_goals"]) + int(r1["away_goals"]), "goal events match the scoreline")
+	var corner_events := 0
+	var fk_events := 0
+	var pen_events := 0
+	for ev in r1["events"]:
+		var etype: String = str(ev.get("type", ""))
+		var pid: String = str(ev.get("player", ""))
+		if etype == "corner":
+			corner_events += 1
+			_check(w.players.has(pid) and str(w.players[pid].position) != "GK", "corner taker is an outfield player")
+			_check(absf(float(ev["x"])) > 20.0 and (float(ev["z"]) < 4.0 or float(ev["z"]) > 101.0), "corner event is taken from a corner")
+		elif etype == "freekick":
+			fk_events += 1
+			_check(w.players.has(pid) and str(w.players[pid].position) != "GK", "free-kick taker is an outfield player")
+		elif etype == "penalty":
+			pen_events += 1
+			_check(pid != "", "penalty event names the taker")
+	print("    set pieces: %d corners, %d free kicks, %d penalties" % [corner_events, fk_events, pen_events])
+	_check(corner_events == int(r1["stats"]["home"]["corners"]) + int(r1["stats"]["away"]["corners"]), "corner stat matches corner events (%d)" % corner_events)
 	var tl: Dictionary = r1["timeline"]
 	var rec: int = int(tl["record_every"])
 	_check(tl["players"].size() == (5400 / rec) * 44, "timeline has a position frame per recorded tick")
@@ -606,15 +624,18 @@ func _test_positional_match() -> void:
 	_check(rec > 0 and int(tl["dt"]) == 1, "timeline metadata is usable by the presentation")
 	var total_goals := 0
 	var total_shots := 0
+	var total_corners := 0
 	var n := 4
 	for i in range(n):
 		var r = PositionalMatch.simulate(w, home, away, Rng.new(9000 + i))
 		total_goals += int(r["home_goals"]) + int(r["away_goals"])
 		total_shots += int(r["stats"]["home"]["shots"]) + int(r["stats"]["away"]["shots"])
+		total_corners += int(r["stats"]["home"]["corners"]) + int(r["stats"]["away"]["corners"])
 	var avg: float = float(total_goals) / float(n)
 	print("    avg goals %.2f, avg shots %.1f over %d positional sims" % [avg, float(total_shots) / float(n), n])
 	_check(avg > 0.5 and avg < 6.0, "average goals per match is plausible (0.5..6.0)")
 	_check(float(total_shots) / float(n) > 4.0, "shots are generated")
+	_check(total_corners > 0, "corners are awarded in the positional engine (%d over %d matches)" % [total_corners, n])
 
 
 func _test_training_and_finances() -> void:
@@ -1416,7 +1437,7 @@ func _test_half_time_management() -> void:
 	var lr = wr.leagues["TR_L1"]
 	var hr = wr.clubs[lr.club_ids[0]]
 	var ar = wr.clubs[lr.club_ids[1]]
-	var sr: Dictionary = PositionalMatch.start_match(wr, hr, ar, Rng.new(18), {"away": {"ai": false}})
+	var sr: Dictionary = PositionalMatch.start_match(wr, hr, ar, Rng.new(30), {"away": {"ai": false}})
 	var r1r: Dictionary = sr["r1"]
 	var red_pid := ""
 	var red_minute := 0
