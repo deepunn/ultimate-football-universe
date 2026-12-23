@@ -40,3 +40,8 @@ Chronological log of autonomous development iterations. Details per session are 
 - In-match injuries: parked player, frozen minutes, recovery days, AI half-time replacement, user INJURED rows.
 - Fixed the free-kick taker bug and re-found the deterministic red-card seed after RNG shifts.
 - Tests: 360 core / 119 UI. Screenshot 27 plus regenerated match shots.
+
+## Iteration 10 - promotion/relegation (v0.12.0)
+- `LeagueSim.promote_relegate`: 3-up/3-down between adjacent tiers per country, club league ids updated, sizes preserved.
+- `advance_season` completes unfinished lower-division seasons before the swap; the career's league follows the user's club and the news announces promotion/relegation.
+- Tests: 369 core / 119 UI.

@@ -74,3 +74,11 @@
 - Injuries: tackle/foul injuries, player parked and finalized at the injury minute, recovery days applied at full time, AI/assistant half-time replacement, INJURED rows in the user's half-time panel.
 - Bugs found and fixed: weather was initially attached to the per-side plan instead of the half plan, so no modifier reached the engine (caught by the "weather changes the match" test); the red-card test seed shifted because the new set-piece RNG draws changed the match stream (re-found seed 30).
 - Tests: 360 core / 119 UI. Screenshots 27 (weather) plus the regenerated match and 3D shots.
+
+## Iteration 11 - promotion and relegation
+
+- Files: `scripts/sim/league_sim.gd`, `scripts/core/career.gd`, tests.
+- `LeagueSim.promote_relegate` swaps the bottom three of each division with the top three of the division below in the same country, updating club league ids; `advance_season` first completes any lower divisions with rounds left so tables are final.
+- `Career.start_next_season` re-points `league_id` at the club's new division and announces promotion/relegation.
+- Found and fixed: lower divisions can have more rounds than the user's league, so their tables were partial at rollover - they are now completed with the statistical engine before the swap.
+- Tests: 369 core / 119 UI.

@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 11 - Set pieces, weather and in-match injuries on top of interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 12 - Promotion/relegation between divisions on top of set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.11.0 (versionCode 11, unreleased)
+- **Version:** 0.12.0 (versionCode 12, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -36,13 +36,14 @@
 - [x] Real set pieces: corner routines with box arrangement, free kicks with a dedicated taker and wall, penalty events with shot/xG
 - [x] Deterministic weather (8 conditions) with real match modifiers, HUD conditions and a 2D rain/snow/fog overlay
 - [x] In-match injuries with recovery days, half-time AI replacement and INJURED rows for the manager
-- [x] Automated tests: 360 core checks + 119 UI flow checks, all headless (run in CI before export)
+- [x] Promotion/relegation between divisions at every season rollover, with the manager's league following the club
+- [x] Automated tests: 369 core checks + 119 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves
 - [x] Professional 2D broadcast match view (default) with player figures, numbers, run cycles, five camera modes; 3D kept as a toggle
 - [ ] Godot APK installed and launched on device (user action pending)
-- [ ] Live in-play management, more set-piece variety, loans/free agents, editor, audio, expanded world (see FEATURE_COMPLETION_MATRIX.md)
+- [ ] Live in-play management, more set-piece variety, loans/free agents, cup competitions, editor, audio (see FEATURE_COMPLETION_MATRIX.md)
 
 ## Honest scope statement
 

@@ -2,9 +2,16 @@
 
 ## Current phase
 
-Phase 11 - real set pieces (corners, free kicks with a wall, penalties), deterministic weather with real match effects and 2D presentation, and in-match injuries with recovery times and half-time replacement, on top of interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.11.0, unreleased on main).
+Phase 12 - promotion and relegation between divisions with the manager's league following the club, on top of set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.12.0, unreleased on main).
 
-## Completed in the latest iteration (v0.11.0 work)
+## Completed in the latest iteration (v0.12.0 work)
+
+- Promotion/relegation at every season rollover: within each multi-division country the bottom three of a division swap with the top three of the division below (based on the final table), club league ids are updated and division sizes are preserved.
+- Unfinished lower-division seasons are completed with the statistical engine before the rollover, so every table is final (lower divisions can have more rounds than the user's league).
+- The user's career league follows their club; promotion/relegation is announced in the news, and board expectations use the new division.
+- 369 core checks + 119 UI checks pass.
+
+## Completed in the v0.11.0 iteration
 
 - Set pieces in the positional engine: free kicks are awarded to the fouled side with a dedicated taker (a wrong-taker bug was fixed), direct free kicks use set-piece skill and a real 9.15 m wall, corners run a real routine (best crosser, attackers and markers arranged in the box, a crossed ball), and penalties now emit an event and count as a shot/on target/xG.
 - Weather (`scripts/core/weather.gd`): deterministic from seed + home city + date, eight conditions (clear, cloudy, rain, heavy rain, snow, wind, fog, heat) with temperature and wind. Real modifiers for passing error, ball control, stamina drain, shot spread and ball drift are consumed by the engine; the match HUD shows the conditions and the 2D view draws rain/snow/fog. Weather travels in the match result and `last_match`.
@@ -58,7 +65,7 @@ Phase 11 - real set pieces (corners, free kicks with a wall, penalties), determi
 
 ## Latest tests
 
-- `run_tests.gd`: 360 passed, 0 failed (~70 s).
+- `run_tests.gd`: 369 passed, 0 failed (~72 s).
 - `test_ui.gd`: 119 passed, 0 failed.
 
 ## Known bugs

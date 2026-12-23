@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.12.0 work (promotion/relegation)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (369 checks: previous areas plus promotion/relegation swaps, sizes, union across a real rollover, user league follows the club) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 369/369** (~72 s) |
+| UI smoke test (119 checks: full career flow incl. next season) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 119/119** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.11.0 work (set pieces, weather, in-match injuries)
 
 | Test | Command | Result |

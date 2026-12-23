@@ -58,3 +58,8 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 - Set pieces, weather and injuries add no extra simulation pass: they are computed inside the existing two-half positional match. Weather consumes no RNG draws (it is derived from seed + city + date), so determinism is unchanged; injuries consume draws like any other in-match event.
 - Core suite: 360 checks in ~70 s (the two injury scenarios add two full matches). UI suite: 119 checks. Screenshot harness: 27 shots (2D) + 5 (3D).
 - World/matchday/save timings were not re-measured this iteration; the extra per-tick work is a handful of dictionary lookups and a wind vector add.
+
+## v0.12.0 checks
+
+- Promotion/relegation runs once per season rollover: finishing any lower divisions that still had rounds left costs a few hundred fast statistical matches (sub-second to ~1 s for the real world) and happens only at season end. No per-match cost.
+- Core suite: 369 checks in ~72 s. UI suite: 119 checks.

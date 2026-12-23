@@ -498,7 +498,14 @@ func start_next_season() -> void:
 	var review: Dictionary = Media.review_objective(self, final_table, user_pos)
 	season_archive.append({"season": world.season, "champion": champion, "user_position": user_pos,
 		"objective_met": bool(review["met"]), "objective_target": int(review["target_pos"])})
+	var previous_league_id: String = league_id
+	var previous_tier: int = int(current_league().tier)
+	var previous_name: String = str(current_league().name)
 	LeagueSim.advance_season(world, Rng.new(world.seed_value + world.season * 104729))
+	for lid in world.league_order:
+		if world.leagues[lid].club_ids.has(club_id):
+			league_id = lid
+			break
 	date_year = world.season
 	date_month = 8
 	date_day = 1
@@ -507,6 +514,11 @@ func start_next_season() -> void:
 	board_request_round = -10
 	player_promises = {}
 	transfer_requests = {}
+	if league_id != previous_league_id:
+		if int(current_league().tier) < previous_tier:
+			_add_news("PROMOTED! %s will play in %s next season." % [current_club().name, current_league().name])
+		else:
+			_add_news("Relegated. %s will play in %s next season." % [current_club().name, current_league().name])
 	_add_news("Season %s begins. %s finished %s last season." % [season_label(), current_club().name, _ordinal(user_pos)])
 	_add_news("Champion of the previous season: %s." % champion)
 	_add_news(str(review["text"]))

@@ -2,7 +2,7 @@
 
 This file maps the master development prompt's feature areas to what actually exists in the codebase, with evidence and honest gaps. Levels match `FEATURE_COMPLETION_MATRIX.md`: 0 Not started, 1 Designed, 2 Basic, 3 Functional, 4 Integrated, 5 Tested and polished, 6 Production-ready.
 
-Last updated: 2026-12-23 (v0.11.0 work, unreleased).
+Last updated: 2026-12-23 (v0.12.0 work, unreleased).
 
 | Master prompt area | Level | Implemented (evidence) | Gaps / next |
 |---|---|---|---|
@@ -22,7 +22,7 @@ Last updated: 2026-12-23 (v0.11.0 work, unreleased).
 | Media & social | 4 | Pre-match press conferences (3x3 deterministic, real effects), press history, phone news, social posts with consequences | No reactive media after transfers/form, no pundit/commentary layer |
 | Economy & finances | 4 | Weekly club income/expenses, club ledger, personal salary/living costs, finances screen, stadium matchday bonus | No sponsorships negotiation, ticket pricing, or transfer installments |
 | In-game phone | 4 | 8 working apps (messages, news, bank, calendar, contacts, social, table, settings) reading real career data | No email/media app, no interactive transfer offers on phone |
-| World simulation | 4 | All 53 leagues play each matchday, standings, AI managers (tactics, adaptation, transfers, academy repair), season rollover with aging/development/contracts | No promotion/relegation, no cup competitions, no continental tournaments |
+| World simulation | 5 | All 53 leagues play each matchday, standings, AI managers (tactics, adaptation, transfers, academy repair), season rollover with aging/development/contracts, promotion/relegation between divisions (career league follows the club) | No cup competitions, no continental tournaments |
 | Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format, autosave after matches; new state persists with old-save defaults | No cloud sync (offline by design) |
 | Database editor / mods | 0 | Not started | Planned: JSON world overrides + mod folder + in-game editor |
 | Audio | 0 | Not started | Planned: SFX + crowd ambience + settings |
@@ -33,4 +33,4 @@ Last updated: 2026-12-23 (v0.11.0 work, unreleased).
 
 ## Honest summary
 
-The game is a working, tested football management game with a real-world database, a positional match simulation, 2D/3D match views, transfers/scouting/youth/media/boardroom/player-talk systems and a working phone. It is not yet the full studio-scale product described in the master prompt: live in-play management, more set-piece variety, loans/free agents, cups and promotion/relegation, editor/mods, audio, accessibility and phone-width UI polish remain on the backlog.
+The game is a working, tested football management game with a real-world database, a positional match simulation, 2D/3D match views, transfers/scouting/youth/media/boardroom/player-talk systems and a working phone. It is not yet the full studio-scale product described in the master prompt: live in-play management, more set-piece variety, loans/free agents, cup competitions, editor/mods, audio, accessibility and phone-width UI polish remain on the backlog.

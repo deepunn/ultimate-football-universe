@@ -75,3 +75,8 @@
 - Deterministic weather (8 conditions from seed + city + date) with real effects on passing, control, stamina, shooting and ball drift, shown in the HUD and drawn in 2D.
 - In-match injuries: players leave the pitch, minutes stop, recovery time is applied at full time, the AI replaces them at half time and the user sees INJURED rows in the half-time panel.
 - Tests now 360 core + 119 UI. Screenshot 27 (weather). No release tagged; publishing needs your authorization.
+
+## Update - promotion and relegation (v0.12.0 work)
+
+- Season rollovers now promote and relegate between divisions of the same country (3 up / 3 down), finish incomplete lower-division seasons first, and move the manager's league with their club.
+- Tests now 369 core + 119 UI. No release tagged; publishing needs your authorization.

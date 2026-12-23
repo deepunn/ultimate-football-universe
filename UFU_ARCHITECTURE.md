@@ -1,6 +1,6 @@
 # UFU ARCHITECTURE
 
-Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-019); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
+Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-020); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
 
 ## Stack
 
@@ -53,7 +53,7 @@ tests/                      headless suites and developer helpers
 1. **World:** `WorldGenerator.generate_real(seed, countries)` parses `res://data/world_real.json` (shipped real database) and builds clubs, players, leagues and fixtures deterministically; `generate` builds a fictional world. Attributes, form, finances and values are derived from the seed.
 2. **Career:** `Career.create_with_world(manager, club_id, world)` initializes backroom state (scout quality, youth intake), facilities, board/talk state and the first league round.
 3. **Match week:** `Career.play_next_match(use_positional)` runs the user's match (positional engine by default, or statistical), simulates all other leagues, applies the weekly hooks in order: training (with training-facility multiplier), scouting/youth (with youth-facility multiplier), squad care (talks/promises/transfer requests + medical recovery), finances (with stadium multiplier), then advances the date and round. `MatchScreen` runs the same simulation for the user's match and calls back into `Career` to apply results.
-4. **Season rollover:** `Career.start_next_season` runs the board objective review, ages/develops players, counts down contracts, regenerates fixtures, resets per-season state (press round, promises, transfer requests, board cooldown) and triggers the youth intake.
+4. **Season rollover:** `Career.start_next_season` runs the board objective review, then `LeagueSim.advance_season` finishes any incomplete lower-division seasons, promotes/relegates between divisions of the same country, ages/develops players, counts down contracts and regenerates fixtures. The career updates `league_id` to the user's club's new division, resets per-season state (press round, promises, transfer requests, board cooldown) and triggers the youth intake.
 5. **Saves:** `Career.to_dict()` is stored by `SaveSystem`. For real-world careers the world is saved compactly (`World._to_real_dict`: packed columns per player, club state arrays, extra runtime players) and the shipped database is re-read on load. New career-level state is stored as named keys in the career dict with defaults on load, so older saves keep working.
 
 ## Match simulation
@@ -85,7 +85,7 @@ tests/                      headless suites and developer helpers
 
 ## Testing architecture
 
-- `tests/run_tests.gd`: headless core checks (360) using slots 4-7.
+- `tests/run_tests.gd`: headless core checks (369) using slots 4-7.
 - `tests/test_ui.gd`: headless full-flow UI checks (119) driving the real `main.tscn` with slot 1.
 - `tests/_shot.gd`: Xvfb screenshot harness (27 shots) driving the real UI; `_shot_match.gd` captures the 3D view (5 shots); both clean slot 1 before and after.
 - Run suites sequentially (shared `user://saves`).

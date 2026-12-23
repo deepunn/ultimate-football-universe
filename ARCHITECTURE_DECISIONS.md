@@ -344,3 +344,24 @@ The match had generic restarts (a corner was a blind ball velocity, a free kick 
 - Weather is presentation plus modifiers for the user's match; AI-vs-AI statistical fixtures ignore it.
 - An unreplaced injured player leaves the team a man short for the rest of the half/second half; the half-time panel warns the manager.
 - New event types (`corner`, `freekick`, `penalty`, `injury`) flow through the existing event list, so replay and ticker need no special casing (the 2D view only styles cards).
+
+## ADR-020: Promotion and relegation between divisions
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The world had multiple divisions per country (TR_L1/TR_L2, EN 4 levels, ...) but clubs never moved between them, so the football world was static across seasons and a manager could never be promoted.
+
+### Decision
+
+- `LeagueSim.promote_relegate(world)` groups leagues by `country_code`, sorts by `tier` and swaps the bottom three of each division with the top three of the next one down, using final standings. Club `league_id` fields are updated; team counts per division are unchanged.
+- `advance_season` first finishes any league that still has rounds left with the statistical engine. Lower divisions can have more clubs/rounds than the user's league, so without this a promotion decision would use a partial table.
+- `Career.start_next_season` re-points `league_id` to the user's club's new division and publishes a promotion/relegation news line; board expectations then use the new division.
+
+### Consequences
+
+- The user's club can be promoted or relegated at the end of each season, changing its league, schedule and board target.
+- Promotion/relegation is deterministic from the season's tables; no extra state is persisted (the world's club list and club league ids are already saved).
+- Cup competitions and continental qualification are still missing and remain separate work.

@@ -46,6 +46,7 @@ func _init() -> void:
 	_test_league_sim()
 	_test_career_and_save()
 	_test_season_rollover()
+	_test_promotion_relegation()
 	_test_tactics()
 	_test_transfers()
 	_test_windows_scouting_youth()
@@ -297,12 +298,43 @@ func _test_season_rollover() -> void:
 	_check(career.season_over(), "season completes after all rounds")
 	_check(guard == 30, "season took 30 matchdays")
 	var season_before: int = w.season
+	var tr1_before: Array = w.leagues["TR_L1"].club_ids.duplicate()
+	var tr2_before: Array = w.leagues["TR_L2"].club_ids.duplicate()
 	career.start_next_season()
 	_check(w.season == season_before + 1, "world season incremented")
 	_check(career.current_league().round_index == 0, "new season starts at round 0")
 	_check(w.players[w.clubs[club_id].player_ids[0]].age == age_before + 1, "players aged by one year")
 	_check(career.season_archive.size() == 1, "season archived")
 	_check(not career.next_fixture().is_empty(), "new season has fixtures")
+	_check(w.leagues["TR_L1"].club_ids.size() == tr1_before.size() and w.leagues["TR_L2"].club_ids.size() == tr2_before.size(), "promotion/relegation keeps division sizes")
+	var union_before: Array = tr1_before + tr2_before
+	var union_after: Array = w.leagues["TR_L1"].club_ids + w.leagues["TR_L2"].club_ids
+	union_before.sort()
+	union_after.sort()
+	_check(union_before == union_after, "promotion/relegation only moves clubs between divisions")
+	_check(w.leagues["TR_L1"].club_ids != tr1_before, "clubs actually moved between divisions")
+	_check(career.current_league().club_ids.has(club_id), "the user's league follows their club after promotion/relegation")
+
+
+func _test_promotion_relegation() -> void:
+	print("[promotion / relegation]")
+	var w = WorldGenerator.generate(4242, ["TR"])
+	var upper = w.leagues["TR_L1"]
+	var lower = w.leagues["TR_L2"]
+	for cid in upper.club_ids:
+		upper.table[cid]["pts"] = 10
+	var bottom: String = str(upper.club_ids[upper.club_ids.size() - 1])
+	upper.table[bottom]["pts"] = 0
+	for cid in lower.club_ids:
+		lower.table[cid]["pts"] = 0
+	var top: String = str(lower.club_ids[0])
+	lower.table[top]["pts"] = 20
+	var moves: Array = LeagueSim.promote_relegate(w)
+	_check(not moves.is_empty(), "promotion/relegation reports the moves")
+	_check(lower.club_ids.has(bottom) and not upper.club_ids.has(bottom), "the bottom club is relegated")
+	_check(upper.club_ids.has(top) and not lower.club_ids.has(top), "the top club is promoted")
+	_check(str(w.clubs[bottom].league_id) == str(lower.id) and str(w.clubs[top].league_id) == str(upper.id), "club league ids follow the moves")
+	_check(upper.club_ids.size() == 16 and lower.club_ids.size() == 16, "division sizes are preserved")
 
 
 func _test_tactics() -> void:

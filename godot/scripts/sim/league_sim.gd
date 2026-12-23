@@ -95,6 +95,15 @@ static func simulate_round(world, league, rng, user_result: Dictionary = {}) -> 
 
 static func advance_season(world, rng) -> void:
 	## Ages players, applies development/decline, resets morale, starts new seasons.
+	# Lower divisions can have more rounds than the user's league: finish them
+	# so every table is final before promotion/relegation.
+	for lid in world.league_order:
+		var lg = world.leagues[lid]
+		var guard := 0
+		while not lg.is_season_over() and guard < 200:
+			simulate_round(world, lg, Rng.new(world.seed_value * 97 + lg.season * 131 + lg.round_index * 7919 + hash(lid)))
+			guard += 1
+	promote_relegate(world)
 	world.season += 1
 	for pid in world.players.keys():
 		var p = world.players[pid]
@@ -117,6 +126,50 @@ static func advance_season(world, rng) -> void:
 		p.recompute_value()
 	for lid in world.league_order:
 		start_season(world, world.leagues[lid], Rng.new(fixture_seed(world.seed_value, world.season, lid)))
+
+
+static func promote_relegate(world) -> Array:
+	## Swaps the bottom three of each division with the top three of the
+	## division below it, within the same country. Returns the moves made.
+	var by_country := {}
+	for lid in world.league_order:
+		var lg = world.leagues[lid]
+		if not by_country.has(lg.country_code):
+			by_country[lg.country_code] = []
+		by_country[lg.country_code].append(lg)
+	var moves: Array = []
+	for cc in by_country.keys():
+		var leagues: Array = by_country[cc]
+		if leagues.size() < 2:
+			continue
+		leagues.sort_custom(func(a, b):
+			if int(a.tier) != int(b.tier):
+				return int(a.tier) < int(b.tier)
+			return str(a.id) < str(b.id))
+		for k in range(leagues.size() - 1):
+			var upper = leagues[k]
+			var lower = leagues[k + 1]
+			if int(lower.tier) <= int(upper.tier):
+				continue
+			var n: int = mini(3, mini(upper.club_ids.size() / 2, lower.club_ids.size() / 2))
+			if n <= 0:
+				continue
+			var final_up: Array = upper.standings()
+			var final_low: Array = lower.standings()
+			var down: Array = final_up.slice(final_up.size() - n)
+			var up: Array = final_low.slice(0, n)
+			for cid in down:
+				upper.club_ids.erase(cid)
+				lower.club_ids.append(cid)
+				if world.clubs.has(cid):
+					world.clubs[cid].league_id = lower.id
+			for cid in up:
+				lower.club_ids.erase(cid)
+				upper.club_ids.append(cid)
+				if world.clubs.has(cid):
+					world.clubs[cid].league_id = upper.id
+			moves.append({"country": cc, "from": upper.id, "to": lower.id, "relegated": down, "promoted": up})
+	return moves
 
 
 static func _grow_player(p, points: int, rng) -> void:

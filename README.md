@@ -35,7 +35,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 |---|---|---|
 | ![Boardroom](docs/screenshots/21_boardroom.png) | ![Player talk](docs/screenshots/23_player_talk.png) | ![Media](docs/screenshots/19_media.png) |
 
-## What works today (v0.11.0)
+## What works today (v0.12.0)
 
 - **Real football world database:** 39 countries, 53 leagues, 920 clubs and 23,753 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
@@ -50,7 +50,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **Set pieces and match conditions:** corner routines with attackers/defenders arranged in the box, free kicks with a dedicated taker and a real wall, penalty events, and deterministic weather from the date and home city (rain, snow, wind, fog, heat) that changes passing error, ball control, stamina, shooting and ball drift. The 2D view draws the rain/snow/fog and the HUD shows the conditions.
 - **In-match injuries:** players can be injured in tackles or fouls, leave the pitch immediately, keep the minutes they played, receive a recovery time (days), and are replaced by the AI/assistant at half time or flagged as INJURED for you to substitute.
 - **Interactive half time:** the live 2D/3D match pauses at 45' with first-half score, stats and player ratings. Pick one of five team talks (with previews), make up to five substitutions (GK-for-GK only, undo), switch formation or change mentality/pressing/passing risk, then start the second half. Sent-off players cannot continue or be substituted.
-- **League simulation:** every league plays a double round-robin sized to its club count, all 53 leagues advance each matchday, standings, season rollover with aging, growth/decline, contract countdown and new fixtures.
+- **League simulation:** every league plays a double round-robin sized to its club count, all 53 leagues advance each matchday, standings, season rollover with aging, growth/decline, contract countdown and new fixtures. Multi-division countries have real promotion and relegation (bottom three of a division swap with the top three below); the manager's league follows their club.
 - **In-game smartphone:** Messages (threads from real season news), News, Bank (personal balance and transactions), Calendar (next fixtures), Contacts (board, agent, journalist, supporters), Social (post with consequences, follower count, club feed), League table and Settings (match view, save management).
 - **Training:** eight weekly focus areas that develop attributes, drain or restore fitness, risk injuries and move morale - applied every match week with a report.
 - **Finances:** weekly club income (sponsors, broadcast, matchday) and expenses (wages, stadium), a club ledger, personal salary and living costs with transaction history.
