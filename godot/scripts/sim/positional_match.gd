@@ -642,7 +642,7 @@ func _execute_sub(s: Dictionary) -> void:
 
 func _empty_stats() -> Dictionary:
 	return {"possession": 0, "shots": 0, "on_target": 0, "xg": 0.0, "fouls": 0, "corners": 0,
-		"yellow": 0, "red": 0, "passes": 0, "completed": 0, "pass_accuracy": 0, "saves": 0}
+		"yellow": 0, "red": 0, "passes": 0, "completed": 0, "interceptions": 0, "pass_accuracy": 0, "saves": 0}
 
 
 func _base_for(slot: String, count: int) -> Vector2:
@@ -706,6 +706,11 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 		cand.sort_custom(func(a, b): return a[0] < b[0])
 		for k in range(mini(2, cand.size())):
 			chasers[side].append(int(cand[k][1]))
+	# The intended receiver of a pass also moves toward the ball.
+	if _owner < 0 and _last_pass_receiver >= 0 and _tick_now - _last_pass_tick <= 20:
+		var rp = _players[_last_pass_receiver]
+		if not _off(rp) and not chasers[int(rp["side"])].has(_last_pass_receiver):
+			chasers[int(rp["side"])].append(_last_pass_receiver)
 	if tick - _mark_cache_tick >= 3:
 		_mark_cache_tick = tick
 		_mark_cache = _compute_marks()
@@ -855,6 +860,9 @@ func _try_pickup() -> bool:
 		if i == _last_kicker and _tick_now - _kick_tick < 3:
 			continue
 		var reach: float = 2.6 if pl["role"] == "GK" else 1.5
+		# The intended receiver attacks the ball while it travels.
+		if i == _last_pass_receiver and _owner < 0:
+			reach += 1.0
 		var d: float = (pl["pos"] as Vector2).distance_to(Vector2(bp.x, bp.z))
 		if d < reach and (best < 0 or d < best_d):
 			best_d = d
@@ -876,12 +884,16 @@ func _try_pickup() -> bool:
 		_add_event("offside", side, best, "%d'  Offside  %s" % [_minute, pl["p"].short_name()])
 		_restart(pl["pos"], 1 - side)
 		return false
-	# A pass reaching its intended receiver counts as completed.
-	if best == _last_pass_receiver and _tick_now - _last_pass_tick <= 8:
-		var key := "home" if int(_players[_last_kicker]["side"]) == 0 else "away"
-		_stats[key]["completed"] += 1
-		if _passer >= 0 and _passer < 22:
+	# The first player to touch a pass decides its outcome: a teammate means
+	# completed, an opponent means intercepted. (Counting only the intended
+	# receiver used to under-report completions badly.)
+	if _passer >= 0 and _last_kicker == _passer:
+		var key := "home" if int(_players[_passer]["side"]) == 0 else "away"
+		if int(pl["side"]) == int(_players[_passer]["side"]):
+			_stats[key]["completed"] += 1
 			_players[_passer]["acts"]["pass_ok"] += 1
+		else:
+			_stats[key]["interceptions"] += 1
 	_owner = best
 	_last_kicker = best
 	if _shot_active:
@@ -1002,6 +1014,17 @@ func _best_pass(idx: int, pressure: float, tac: Dictionary) -> Dictionary:
 		var score: float = progress * 0.06 - d * 0.012 + float(mate["p"].overall) * 0.02
 		score += (1.0 if mate["role"] == "ATT" else 0.0) * 0.35
 		score += (float(risk) - 3.0) * progress * 0.004
+		# Prefer receivers with space: closely marked teammates are often
+		# intercepted, so the passer should look for the open man.
+		var crowding := 0.0
+		for k in range(22):
+			var op = _players[k]
+			if int(op["side"]) == side or _off(op):
+				continue
+			var od: float = mpos.distance_to(op["pos"])
+			if od < 4.0:
+				crowding += 4.0 - od
+		score -= crowding * 0.10
 		if score > best_score:
 			best_score = score
 			best = {"idx": j, "score": score}
@@ -1028,7 +1051,7 @@ func _lane_open(from: Vector2, to: Vector2, side: int) -> bool:
 		if along < 0.5 or along > length - 0.5:
 			continue
 		var perp: float = absf(rel.cross(dir))
-		if perp < 1.6:
+		if perp < 2.2:
 			return false
 	return true
 
@@ -1040,7 +1063,7 @@ func _pass(passer, opt: Dictionary) -> void:
 	target.y = clampf(target.y, -HALF_L + 1.0, HALF_L - 1.0)
 	var dist: float = Vector2(passer["pos"]).distance_to(target)
 	var acc: float = float(passer["p"].attr("passing")) * 0.5 + float(passer["p"].attr("vision")) * 0.3
-	var error: float = clampf(6.0 - acc * 0.05, 0.8, 5.0) * (0.6 + dist / 40.0) * float(_weather.get("pass_error", 1.0))
+	var error: float = clampf(4.5 - acc * 0.05, 0.5, 3.0) * (0.7 + dist / 70.0) * float(_weather.get("pass_error", 1.0))
 	var aim: Vector2 = target + Vector2(_rng.range_f(-error, error), _rng.range_f(-error, error))
 	var flight: float = clampf(dist / 16.0, 0.15, 2.0)
 	var speed: float = clampf(dist / flight, 8.0, 32.0)
@@ -1075,7 +1098,13 @@ func _try_tackles(tick: int) -> void:
 		if d > 2.4:
 			continue
 		var press: int = int(_team_tac(int(op["side"])).get("pressing", 3))
-		if not _rng.chance(0.22 + float(press) * 0.035):
+		# Defenders are careful inside their own box (no cheap penalties).
+		var sign_def := 1.0 if int(op["side"]) == 0 else -1.0
+		var in_own_box: bool = (op["pos"] as Vector2).distance_to(Vector2(0, -sign_def * HALF_L)) < 16.5
+		var attempt: float = 0.22 + float(press) * 0.035
+		if in_own_box:
+			attempt *= 0.45
+		if not _rng.chance(attempt):
 			continue
 		var def_skill: float = float(op["p"].attr("tackling")) * 0.5 + float(op["p"].attr("marking")) * 0.3 + float(op["p"].attr("anticipation")) * 0.2
 		var atk_skill: float = float(carrier["p"].attr("dribbling")) * 0.45 + float(carrier["p"].attr("ball_control")) * 0.35 + float(carrier["p"].attr("agility")) * 0.2
@@ -1087,7 +1116,7 @@ func _try_tackles(tick: int) -> void:
 			_shot_active = false
 			if _rng.chance(0.02):
 				_injure_random(carrier)
-		elif _rng.chance(0.24):
+		elif _rng.chance(0.60):
 			_foul(op, carrier)
 		return
 
@@ -1099,7 +1128,7 @@ func _foul(fouler, victim) -> void:
 	var pos: Vector2 = victim["pos"]
 	var sign := 1.0 if side == 0 else -1.0
 	var own_goal := Vector2(0, -sign * HALF_L)
-	var penalty: bool = pos.distance_to(own_goal) < 16.5 and absf(pos.x) < 20.16
+	var penalty: bool = pos.distance_to(own_goal) < 13.0 and absf(pos.x) < 20.16
 	if _rng.chance(0.07 if penalty else 0.20):
 		fouler["yellow"] = int(fouler["yellow"]) + 1
 		st["yellow"] += 1
@@ -1406,7 +1435,7 @@ func _shoot(pl, fk: bool = false) -> void:
 	else:
 		skill = float(pl["p"].attr("finishing")) * 0.5 + float(pl["p"].attr("shooting")) * 0.25 + float(pl["p"].attr("composure")) * 0.25
 	var dist: float = pos.distance_to(Vector2(0, sign * HALF_L))
-	var spread: float = clampf(13.0 - skill * 0.10, 3.0, 11.0) * (0.6 + dist / 25.0)
+	var spread: float = clampf(13.0 - skill * 0.10, 3.0, 11.0) * (0.55 + dist / 34.0)
 	spread *= clampf(1.25 - _pressure_on(_players.find(pl)) * 0.35, 0.6, 1.3)
 	if fk:
 		spread *= 1.0 + float(_wall_count(pl)) * 0.10
@@ -1436,7 +1465,7 @@ func _estimate_xg(pos: Vector2, sign: float) -> float:
 	var goal := Vector2(0, sign * HALF_L)
 	var d: float = pos.distance_to(goal)
 	var angle: float = _goal_angle(pos, sign)
-	return clampf(0.35 * exp(-d / 16.0) * angle, 0.01, 0.5)
+	return clampf(0.22 * exp(-d / 16.0) * angle, 0.01, 0.5)
 
 
 func _gk_distribute(gk) -> void:
@@ -1487,6 +1516,13 @@ func _resolve_goal_line() -> void:
 			_add_event("miss", attack_side, _shot_by, "%d'  Off target  %s" % [_minute, shooter["p"].short_name()], bp.x, bp.z)
 			_shot_active = false
 			_shot_by = -1
+			# A quarter of off-target shots are deflected behind for a corner.
+			if _rng.chance(0.25):
+				var def_idx: int = _nearest_player(Vector2(bp.x, clampf(bp.z, -HALF_L, HALF_L)), 1 - attack_side)
+				if def_idx >= 0:
+					_last_kicker = def_idx
+					_goal_kick(scoring_home)
+					return
 		_goal_kick(scoring_home)
 		return
 	# Goalkeeper save check (once per shot).
@@ -1502,6 +1538,11 @@ func _resolve_goal_line() -> void:
 				_stats["home" if 1 - attack_side == 0 else "away"]["saves"] += 1
 				gk["acts"]["saves"] += 1
 				_add_event("save", 1 - attack_side, gk_idx, "%d'  Save!  %s" % [_minute, gk["p"].short_name()], bp.x, bp.z)
+				if _rng.chance(0.5):
+					# Parried behind: a corner instead of a clean catch.
+					var spot := Vector2(-HALF_W + 1.0 if bp.x < 0 else HALF_W - 1.0, HALF_L - 1.0 if scoring_home else -HALF_L + 1.0)
+					_corner(1 - attack_side, spot)
+					return
 				_ball["vel"] = Vector3(_rng.range_f(-6, 6), 2.0, -bp.z * 0.12)
 				_ball["pos"].z = clampf(bp.z, -HALF_L + 0.3, HALF_L - 0.3)
 				_shot_active = false

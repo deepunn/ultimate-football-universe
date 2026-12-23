@@ -20,9 +20,10 @@ User direction (2026-12-23): engine and simulation quality first, then remaining
 - Make the opponent AI change tactics in response to in-match developments.
 
 ### Measured weaknesses to fix during the engine work
-- Positional engine corners (~2/match) and fouls (~9/match) are far below real football (~10 corners, ~22 fouls); penalties (~0.75/match) are far above (~0.25).
-- Pass completion is under-counted (only the intended receiver counts as completed); the pass error model is also generous.
-- xG in the positional engine (~3.8) runs well above actual goals (~2.7).
+- ~~Corners and fouls far below real football; penalties far above.~~ Addressed in v0.23.0 (~8 corners, ~17 fouls, ~0.45 penalties per match over 20 matches). Still short of ~10 corners / ~22 fouls and above ~0.25 penalties.
+- Pass completion is now counted correctly and is ~44% (real ~75-85%): the engine still has too many interceptions.
+- Shots on target ~26% (real ~33%); xG is now calibrated against goals.
+- No off-ball run variety, role-specific behaviour or mid-half opponent AI reaction yet.
 
 ### After the engine work
 - Continental competitions, database editor, mod manager, live in-play management, skeletal animation.

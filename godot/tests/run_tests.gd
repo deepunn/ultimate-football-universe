@@ -63,6 +63,7 @@ func _init() -> void:
 	_test_ai_manager()
 	_test_positional_match()
 	_test_engine_quality()
+	_test_match_quality()
 	_test_set_piece_variety()
 	_test_weather()
 	_test_commentary()
@@ -1141,6 +1142,45 @@ func _test_engine_quality() -> void:
 	_check(missing.is_empty(), "every training focus attribute exists in the player model (%s)" % str(missing))
 
 
+func _test_match_quality() -> void:
+	print("[match quality]")
+	var w = WorldGenerator.generate(3030, ["TR"])
+	var l = w.leagues["TR_L1"]
+	var home = w.clubs[l.club_ids[0]]
+	var away = w.clubs[l.club_ids[1]]
+	var goals := 0
+	var xg := 0.0
+	var passes := 0
+	var completed := 0
+	var corners := 0
+	var fouls := 0
+	var pens := 0
+	for i in range(2):
+		var r = PositionalMatch.simulate(w, home, away, Rng.new(700 + i))
+		goals += int(r["home_goals"]) + int(r["away_goals"])
+		corners += int(r["stats"]["home"]["corners"]) + int(r["stats"]["away"]["corners"])
+		fouls += int(r["stats"]["home"]["fouls"]) + int(r["stats"]["away"]["fouls"])
+		xg += float(r["stats"]["home"]["xg"]) + float(r["stats"]["away"]["xg"])
+		passes += int(r["stats"]["home"]["passes"]) + int(r["stats"]["away"]["passes"])
+		completed += int(r["stats"]["home"]["completed"]) + int(r["stats"]["away"]["completed"])
+		for ev in r["events"]:
+			if str(ev["type"]) == "penalty":
+				pens += 1
+	var acc: float = float(completed) / maxf(1.0, float(passes))
+	_check(acc > 0.25 and acc < 0.75, "pass completion is tracked and plausible (%.0f%%)" % (acc * 100.0))
+	_check(corners >= 4, "corners are generated (%d over 2 matches)" % corners)
+	_check(fouls >= 16, "fouls are generated (%d over 2 matches)" % fouls)
+	_check(pens <= maxi(2, int(float(fouls) * 0.12)), "penalties are not given away too often (%d pens / %d fouls)" % [pens, fouls])
+	_check(xg > 0.0 and xg > float(goals) * 0.4 and xg < float(goals) * 1.8 + 1.0, "xG is calibrated against goals (xG %.2f vs %d goals)" % [xg, goals])
+	var m = PositionalMatch.new()
+	m._world = w
+	m._rng = Rng.new(1)
+	m._setup(home, away, {})
+	var near: float = m._estimate_xg(Vector2(0, PositionalMatch.HALF_L - 8.0), 1)
+	var far: float = m._estimate_xg(Vector2(0, PositionalMatch.HALF_L - 35.0), 1)
+	_check(near > far and near <= 0.5 and far >= 0.01, "xG falls with distance (near %.2f, far %.2f)" % [near, far])
+
+
 func _test_weather() -> void:
 	print("[weather]")
 	var w = WorldGenerator.generate(2468, ["TR"])
@@ -1977,7 +2017,7 @@ func _test_half_time_management() -> void:
 	var lr = wr.leagues["TR_L1"]
 	var hr = wr.clubs[lr.club_ids[0]]
 	var ar = wr.clubs[lr.club_ids[1]]
-	var sr: Dictionary = PositionalMatch.start_match(wr, hr, ar, Rng.new(47), {"away": {"ai": false}})
+	var sr: Dictionary = PositionalMatch.start_match(wr, hr, ar, Rng.new(4), {"away": {"ai": false}})
 	var r1r: Dictionary = sr["r1"]
 	var red_pid := ""
 	var red_minute := 0
@@ -2024,7 +2064,7 @@ func _test_half_time_management() -> void:
 	var li = wi.leagues["TR_L1"]
 	var hi = wi.clubs[li.club_ids[0]]
 	var aic = wi.clubs[li.club_ids[1]]
-	var si: Dictionary = PositionalMatch.start_match(wi, hi, aic, Rng.new(1), {"away": {"ai": false}})
+	var si: Dictionary = PositionalMatch.start_match(wi, hi, aic, Rng.new(2), {"away": {"ai": false}})
 	var r1i: Dictionary = si["r1"]
 	var inj_pid := ""
 	var inj_minute := 0
@@ -2063,7 +2103,7 @@ func _test_half_time_management() -> void:
 	# Without a substitution the injured player stays off and the team plays short.
 	var wi2 = WorldGenerator.generate(777, ["TR"])
 	var li2 = wi2.leagues["TR_L1"]
-	var si2: Dictionary = PositionalMatch.start_match(wi2, wi2.clubs[li2.club_ids[0]], wi2.clubs[li2.club_ids[1]], Rng.new(1), {"away": {"ai": false}})
+	var si2: Dictionary = PositionalMatch.start_match(wi2, wi2.clubs[li2.club_ids[0]], wi2.clubs[li2.club_ids[1]], Rng.new(2), {"away": {"ai": false}})
 	var inj_res2: Dictionary = PositionalMatch.finish_match(si2, {"side": "away"})
 	var inj_late2 := 0
 	for ev in inj_res2["events"]:

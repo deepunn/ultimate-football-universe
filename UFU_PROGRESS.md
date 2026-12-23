@@ -2,9 +2,20 @@
 
 ## Current phase
 
-Phase 22 - engine correctness pass (tempo/width wired into the positional engine, ball-aware offside, AI injury recovery, training attribute consistency, compact-save id-gap safety), on top of the national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.22.0, unreleased on main).
+Phase 23 - match engine deepening pass 1 (passing model, receiver behaviour, open-man decisions, corners, foul/penalty balance, xG calibration, interceptions stat), on top of the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.23.0, unreleased on main).
 
-## Completed in the latest iteration (v0.22.0 work)
+## Completed in the latest iteration (v0.23.0 work)
+
+Match-engine deepening (measured over 20 positional matches before/after):
+- Passing: reduced aim error, the intended receiver now chases the ball and gets extended reach, the passer prefers open receivers (crowding penalty) and the lane-clearance check matches the real pickup reach. Pass completion (correctly counted) rose from ~19% to ~44% and a new `interceptions` stat makes the remaining gap visible.
+- Corners: keeper parries and deflected off-target shots now produce corners - ~8 per match instead of ~2.
+- Fouls and penalties: defenders are more careful inside their own box while the general foul chance was raised - ~17 fouls per match (was ~9) and ~0.45 penalties (was ~1.3).
+- Shooting and xG: tighter shot spread, and the xG model recalibrated so match xG tracks the scoreline instead of over-predicting (was ~3.8 vs ~2.7 goals).
+- Regression tests for plausible pass completion, corner/foul generation, penalty share and xG-vs-goals calibration, plus xG distance monotonicity.
+- Scripted red-card/injury scenario seeds refreshed after the RNG stream changed (the injury test now reuses the same seed for its no-substitution control).
+- 483 core checks + 153 UI checks pass.
+
+## Completed in the v0.22.0 iteration
 
 Engine quality pass, priority fixes 1-5 from the user's improvement plan:
 - **Tempo and width are effective in the positional engine:** a `tactic_factors` helper feeds tempo into the decision rate and stamina drain and width into the off-ball shape (previously both were ignored outside the statistical engine). Regression test compares high vs low tempo pass counts over the same seeds.

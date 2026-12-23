@@ -92,3 +92,7 @@ Chronological log of autonomous development iterations. Details per session are 
 ## Iteration 20 - engine correctness pass (v0.22.0)
 - Tempo/width wired into the positional engine, ball-aware offside, AI injury recovery, training attribute consistency, compact-save presence bitmap.
 - Tests: 473 core / 153 UI.
+
+## Iteration 21 - match engine deepening 1 (v0.23.0)
+- Passing model, receiver chasing, open-man preference, corner sources, foul/penalty balance, xG calibration, interceptions stat.
+- Tests: 483 core / 153 UI.

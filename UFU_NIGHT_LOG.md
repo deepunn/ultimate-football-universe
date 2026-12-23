@@ -162,3 +162,14 @@
 - Training: the tactical focus referenced a non-existent `positioning` attribute; focuses now use real attributes and unknown ones are filtered.
 - Compact save: real slot count + presence bitmap; decoding advances by present players, so released youth and higher ids no longer shift packed columns. Old saves keep the legacy path.
 - Tests: 473 core / 153 UI.
+
+## Iteration 22 - match engine deepening pass 1 (v0.23.0 work)
+
+- Files: `scripts/sim/positional_match.gd`, `tests/run_tests.gd`.
+- Measured a 20-match sample before tuning: ~2.7 goals, ~23 shots, ~2 corners, ~9 fouls, ~1.3 penalties, xG ~3.8, pass completion ~19%.
+- Passing: smaller aim error, the intended receiver chases the pass and gets extra reach, passers penalise crowded receivers, lane clearance raised to the real reach. Completion (now counted on the first receiver, teammate = completed / opponent = intercepted) reached ~44%; an `interceptions` stat was added.
+- Corners: keeper parries and deflected off-target shots now go behind for corners (~8/match).
+- Fouls/penalties: higher foul chance but defenders are much more careful in their own box (~17 fouls, ~0.45 pens).
+- Shooting/xG: tighter spread, calibrated xG (~2.5 vs ~3 goals).
+- Refreshed the scripted red-card (seed 4) and injury (seed 2) scenarios; the no-substitution injury control now uses the same seed.
+- Tests: 483 core / 153 UI.

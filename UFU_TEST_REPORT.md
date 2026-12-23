@@ -2,13 +2,13 @@
 
 Consolidated test evidence. Detailed per-release history is in `TEST_STATUS.md`; visual checks are in `VISUAL_QA_REPORT.md`; mobile limits are in `MOBILE_UI_QA_REPORT.md`.
 
-Last run: 2026-12-23, v0.22.0 work (unreleased).
+Last run: 2026-12-23, v0.23.0 work (unreleased).
 
 ## Automated suites
 
 | Suite | Command | Result | Time |
 |---|---|---|---|
-| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **473 passed, 0 failed** | ~97 s |
+| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **483 passed, 0 failed** | ~107 s |
 | UI flow (`tests/test_ui.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/test_ui.gd` | **153 passed, 0 failed** | not separately timed |
 | Main scene boot | `godot --headless --path godot --quit-after 3` | PASS, no errors | <5 s |
 | Rendered screenshots (`tests/_shot.gd`) | `xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --rendering-driver opengl3 --resolution 1280x800 --script res://tests/_shot.gd` | 27 PNGs written, inspected | ~1-2 min |
@@ -16,7 +16,7 @@ Last run: 2026-12-23, v0.22.0 work (unreleased).
 
 Run core and UI suites sequentially: both use `user://saves` and would race on slot files.
 
-## Core coverage (473 checks)
+## Core coverage (483 checks)
 
 - RNG determinism, name generation, world generation (fictional and real), real database integrity.
 - Player/club data: attributes, overall/potential, value/wage, contracts, best XI, formations.
@@ -35,6 +35,7 @@ Run core and UI suites sequentially: both use `user://saves` and would race on s
 - In-match injuries: injury recorded with days, minutes stop at the injury, slot listed at half time, AI replaces the injured player, user half-time substitution works, no second-half involvement either way, recovery time applied.
 - Promotion/relegation: direct swap of bottom/top clubs with bookkeeping, division sizes preserved, league membership union unchanged across a real season rollover, user league follows the club.
 - App settings: defaults without a file, ConfigFile roundtrip, clamping of the text scale, colour-mode roundtrip and clamping, palette contrast/colour-blind invariants, audio volume clamping.
+- Match quality guards: plausible pass completion, corner/foul generation, penalty-to-foul share and xG-vs-goals calibration over a fixed sample; xG falls with distance.
 - Engine quality regressions: tempo/width factors and a real pass-volume comparison, ball-aware offside cases, weekly injury/fitness recovery for opponent clubs, and every training focus attribute existing in the player model.
 - Cup competitions: cup creation for every club of the country, first-round scheduling, a full cup resolving to one real winner over its full round count, a cup week played without advancing the league, round prize money on a win, knockout on a loss, penalty shootout for a draw, `next_match` reporting the cup tie when due, save/load persistence, old-save cup seeding and season-rollover archive/new cup.
 - Audio: every synthesised sound has non-empty 16-bit PCM, is audible and within sample range, is deterministic; the crowd stream has the right format and loops; short effects do not loop.
@@ -54,4 +55,4 @@ Boot -> new career -> dashboard -> squad -> player profile -> player talk (held 
 - No on-device (Android tablet) test run: PRoot cannot install APKs; requires the user.
 - No phone-width or portrait layout tests.
 - No automated performance regression test; numbers are measured manually (see `UFU_PERFORMANCE_REPORT.md`).
-- No CI run recorded yet for the v0.22.0 commit; CI runs core + UI tests before export on push/tag.
+- No CI run recorded yet for the v0.23.0 commit; CI runs core + UI tests before export on push/tag.

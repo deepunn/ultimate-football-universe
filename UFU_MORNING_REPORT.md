@@ -133,3 +133,8 @@
 
 - Fixed five engine/data bugs: tempo/width now affect the positional match, offside respects the ball, AI players recover from injuries, training focuses only real attributes, and released players no longer corrupt compact real-world saves.
 - Tests now 473 core + 153 UI. No release tagged; publishing needs your authorization.
+
+## Update - match engine deepening 1 (v0.23.0 work)
+
+- The positional match now produces a much more realistic spread: corners ~8/match (was ~2), fouls ~17 (was ~9), penalties ~0.45 (was ~1.3), calibrated xG, and correctly counted pass completion (~44%). Remaining gaps (completion, fouls, penalties) are documented honestly.
+- Tests now 483 core + 153 UI. No release tagged; publishing needs your authorization.

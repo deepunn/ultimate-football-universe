@@ -115,3 +115,9 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 - Tempo/width add one small dictionary per player per tick (cached per side) and no extra passes over the world; the weekly injury recovery is one extra integer op per player per round. The presence bitmap adds ~3 KB raw (well under 1 KB gzipped) to a real save.
 - Measured match-engine averages over 20 positional matches with the quality-pass sample: ~2.7 goals, ~23 shots, ~9 fouls, ~0.75 penalties, ~2 corners; the statistical engine gives ~2.8 goals, ~19 shots, ~22 fouls, ~9.6 corners. Corner and foul frequency in the positional engine are the next tuning targets.
 - Core suite: 473 checks in ~97 s (adds two positional half-matches for the tempo comparison). UI suite: 153 checks.
+
+## v0.23.0 checks
+
+- Same simulation cost: the passing changes are arithmetic on existing decisions (one crowding loop in `_best_pass`, one reach bonus), corners reuse the existing routine, and no extra match passes were added to the game. Core suite grows by two positional matches for the quality guards.
+- After this pass, over 20 positional matches: ~3 goals, ~27 shots, ~8 corners, ~17 fouls, ~0.45 penalties, xG ~2.5, pass completion ~44%. The statistical engine stays at ~2.8 goals, ~19 shots, ~22 fouls, ~9.6 corners.
+- Core suite: 483 checks in ~107 s. UI suite: 153 checks.

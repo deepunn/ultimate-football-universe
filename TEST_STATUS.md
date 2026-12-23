@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.23.0 work (match engine deepening 1)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (483 checks: adds pass-completion/corner/foul/penalty-share/xG calibration guards and xG distance monotonicity; refreshed scripted red-card/injury seeds) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 483/483** (~107 s) |
+| UI smoke test (153 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 153/153** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.22.0 work (engine correctness pass)
 
 | Test | Command | Result |
