@@ -74,6 +74,10 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 	var subs2: Array = []
 	var used_out := {}
 	var used_in := {}
+	# Players already sent off are unavailable and must not be chosen by any
+	# explicit or automatic substitution.
+	for sid in given.get("sent_off", []):
+		used_out[str(sid)] = true
 	var used_count: int = subs_used
 	var formation: String = str(given.get("formation2", club.formation))
 	if not ClubData.FORMATION_SLOTS.has(formation):
@@ -114,7 +118,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 			break
 		var o_id: String = str(s.get("out", ""))
 		var i_id: String = str(s.get("in", ""))
-		if o_id == "" or i_id == "" or not lineup2.has(o_id) or lineup2.has(i_id):
+		if o_id == "" or i_id == "" or not lineup2.has(o_id) or lineup2.has(i_id) or used_out.has(o_id):
 			continue
 		if not world.players.has(i_id) or int(world.players[i_id].injury_days) > 0:
 			continue

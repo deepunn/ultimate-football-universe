@@ -21,7 +21,7 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Match engine (simulation) | 5 | Positional agent simulation for the user match (22 players, ball physics, duels, fouls, penalties, offside, GK) + fast statistical engine for AI fixtures; deterministic and tested |
 | League simulation | 5 | Double round-robin sized per league, standings, all 53 leagues advance, season rollover with aging/development; tested |
 | Player ratings & MOTM | 5 | Ratings from real simulated actions, MOTM, post-match panel, persisted in last match |
-| Substitutions & in-match AI | 5 | Half-time and in-match subs, fatigue carry-over, AI formation/mentality response, assistant auto-subs toggle |
+| Substitutions & in-match AI | 5 | Half-time and in-match subs, fatigue carry-over, AI formation/mentality response, assistant auto-subs toggle; interactive half-time panel in the live 2D/3D match (team talks, subs with GK rule/undo, formation + tactics), red-card carry-over |
 | Match visualization 2D | 5 | Broadcast top-down view drawn from the simulation timeline: full markings, player figures with kits/numbers/run cycles, possession ring, ball height/shadow, 5 camera modes; visually verified |
 | Match visualization 3D | 5 | Stadium bowl + crowd + floodlights + ad boards + nets + player figures with limbs + ball shadow + broadcast camera + celebrations; driven by the real simulation timeline; animation is procedural, not skeletal |
 | Career / manager life | 4 | Calendar, news, record/reputation, personal bank and salary, social posts with consequences, followers, press conferences, board expectations and end-of-season review, boardroom funding/facilities, player conversations with relationships and promises |

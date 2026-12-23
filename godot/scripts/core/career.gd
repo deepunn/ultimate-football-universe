@@ -14,6 +14,7 @@ const Youth = preload("res://scripts/core/youth.gd")
 const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
+const InMatchAI = preload("res://scripts/sim/in_match_ai.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -53,6 +54,7 @@ var player_relations := {}
 var player_talks := {}
 var player_promises := {}
 var transfer_requests := {}
+var _pending_match := {}
 
 
 static func create(p_manager_name: String, p_club_id: String, seed_value: int):
@@ -164,7 +166,9 @@ func _simulate_world_round(league, user_res: Dictionary = {}) -> void:
 		LeagueSim.simulate_round(world, ol, Rng.new(world.seed_value * 37 + ol.season * 1013 + ol.round_index * 7919 + hash(lid)))
 
 
-func play_next_match(detailed: bool = true) -> Dictionary:
+func _prepare_fixture() -> Dictionary:
+	## Finds the user's next fixture (advancing bye rounds) and lets the
+	## opponent's AI manager set up. Returns {} if the season is over.
 	var league = current_league()
 	var fx: Dictionary = league.next_fixture_for(club_id)
 	if fx.is_empty():
@@ -184,17 +188,117 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 	var opponent = away if str(fx["home"]) == club_id else home
 	var is_user_home: bool = str(fx["home"]) == club_id
 	AiManager.prepare_club(world, opponent, current_club(), not is_user_home)
-	# The user's match runs the detailed positional simulation (22 agents,
-	# ball physics, real positions recorded for the 3D view). Bulk/test
-	# simulation can pass detailed=false to use the fast statistical engine.
-	var user_res: Dictionary
-	if detailed:
-		var user_side := "home" if is_user_home else "away"
-		var plans := {}
-		plans[user_side] = {"ai": auto_subs}
-		user_res = PositionalMatch.simulate(world, home, away, rng, plans)
-	else:
-		user_res = MatchEngine.simulate(world, home, away, rng)
+	return {"fx": fx, "home": home, "away": away, "round_idx": round_idx, "rng": rng, "is_user_home": is_user_home}
+
+
+func begin_match() -> Dictionary:
+	## Starts the user's match: simulates the first half with the positional
+	## engine and pauses at half time. The returned dict is a playable match
+	## result (first-half events, stats and timeline) plus "interactive" and a
+	## "halftime" block with the user's lineup, bench, subs used and first-half
+	## ratings. Call finish_match(ht_plan) after the break.
+	var prep: Dictionary = _prepare_fixture()
+	if prep.is_empty():
+		return {}
+	var home = prep["home"]
+	var away = prep["away"]
+	var round_idx: int = int(prep["round_idx"])
+	var rng = prep["rng"]
+	var user_side := "home" if bool(prep["is_user_home"]) else "away"
+	var plans := {}
+	plans[user_side] = {"ai": auto_subs}
+	var session: Dictionary = PositionalMatch.start_match(world, home, away, rng, plans)
+	_pending_match = {"session": session, "round_idx": round_idx, "fx": prep["fx"], "user_side": user_side}
+	var r1: Dictionary = session["r1"]
+	var first: Dictionary = r1.duplicate(true)
+	first["interactive"] = true
+	first["half_time"] = true
+	first["user_side"] = user_side
+	first["auto_subs"] = auto_subs
+	first["user_club_id"] = club_id
+	# Half-time decisions need the lineup on the pitch, the available bench and
+	# first-half ratings.
+	var end_lineups: Dictionary = r1.get("end_lineups", r1["lineups"])
+	var lineup: Array = end_lineups.get(user_side, []).duplicate()
+	var on_pitch := {}
+	for pid in lineup:
+		on_pitch[pid] = true
+	var subs_used := 0
+	var subbed_ids := {}
+	for sub in r1.get("subs", []):
+		if str(sub.get("team", "")) == user_side:
+			subs_used += 1
+			subbed_ids[str(sub.get("out", ""))] = true
+			subbed_ids[str(sub.get("in", ""))] = true
+	var bench: Array = []
+	for pid in current_club().player_ids:
+		if on_pitch.has(pid) or subbed_ids.has(pid) or not world.players.has(pid):
+			continue
+		if int(world.players[pid].injury_days) > 0:
+			continue
+		bench.append(pid)
+	bench.sort_custom(func(a, b):
+		var pa = world.players[a]
+		var pb = world.players[b]
+		if int(pa.overall) != int(pb.overall):
+			return int(pa.overall) > int(pb.overall)
+		return str(pa.id) < str(pb.id))
+	var h_goals: int = int(r1["home_goals"])
+	var a_goals: int = int(r1["away_goals"])
+	var yellow_map := {}
+	var red_map := {}
+	var assist_map := {}
+	var sent_off: Array = []
+	for ev in r1.get("events", []):
+		var etype: String = str(ev.get("type", ""))
+		var epid: String = str(ev.get("player", ""))
+		if etype == "yellow":
+			yellow_map[epid] = int(yellow_map.get(epid, 0)) + 1
+		elif etype == "red":
+			red_map[epid] = int(red_map.get(epid, 0)) + 1
+			if str(ev.get("team", "")) == user_side and not sent_off.has(epid):
+				sent_off.append(epid)
+		elif etype == "goal":
+			var aid: String = str(ev.get("assist", ""))
+			if aid != "":
+				assist_map[aid] = int(assist_map.get(aid, 0)) + 1
+	var ratings := {}
+	for pid in r1.get("player_stats", {}).keys():
+		var st: Dictionary = r1["player_stats"][pid]
+		if str(st.get("team", "")) != user_side or not world.players.has(pid):
+			continue
+		var wp = world.players[pid]
+		var tg: int = h_goals if user_side == "home" else a_goals
+		var og: int = a_goals if user_side == "home" else h_goals
+		ratings[pid] = PositionalMatch.rating_for(st.get("acts", {}), int(st.get("minutes", 0)), tg, og, str(wp.position) == "GK", int(yellow_map.get(pid, 0)), int(red_map.get(pid, 0)), int(assist_map.get(pid, 0)))
+	first["halftime"] = {
+		"user_side": user_side, "lineup": lineup, "bench": bench, "subs_used": subs_used,
+		"max_subs": InMatchAI.MAX_SUBS, "ratings": ratings, "sent_off": sent_off,
+		"home_goals": h_goals, "away_goals": a_goals,
+	}
+	return first
+
+
+func finish_match(ht_plan: Dictionary = {}) -> Dictionary:
+	## Completes a match started by begin_match(): plays the second half with
+	## the user's half-time decisions, then runs the rest of the matchday.
+	## ht_plan: {"team_talk": "calm"/..., "ht_subs": [{out, in}]}
+	if _pending_match.is_empty():
+		return {}
+	var pending: Dictionary = _pending_match
+	_pending_match = {}
+	var plan: Dictionary = {"side": str(pending["user_side"])}
+	for k in ht_plan.keys():
+		plan[k] = ht_plan[k]
+	var user_res: Dictionary = PositionalMatch.finish_match(pending["session"], plan)
+	_complete_matchday(user_res, int(pending["round_idx"]), pending["session"]["rng"])
+	return user_res
+
+
+func _complete_matchday(user_res: Dictionary, round_idx: int, rng) -> void:
+	## Applies the user's result to the league, simulates every other league,
+	## runs AI business, records the match and advances the weekly systems.
+	var league = current_league()
 	LeagueSim.simulate_round(world, league, rng, user_res)
 	# Simulate the other leagues so the world keeps moving.
 	for lid in world.league_order:
@@ -222,6 +326,26 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 	_weekly_squad_care()
 	_weekly_finances()
 	_advance_days(7)
+
+
+func play_next_match(detailed: bool = true) -> Dictionary:
+	## Plays the user's next fixture in one call (headless/tests). With
+	## detailed=true the interactive begin_match/finish_match path runs with no
+	## half-time changes; detailed=false uses the fast statistical engine.
+	if detailed:
+		var first: Dictionary = begin_match()
+		if first.is_empty():
+			return {}
+		return finish_match({})
+	var prep: Dictionary = _prepare_fixture()
+	if prep.is_empty():
+		return {}
+	var home = prep["home"]
+	var away = prep["away"]
+	var rng = prep["rng"]
+	var round_idx: int = int(prep["round_idx"])
+	var user_res: Dictionary = MatchEngine.simulate(world, home, away, rng)
+	_complete_matchday(user_res, round_idx, rng)
 	return user_res
 
 

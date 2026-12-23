@@ -87,16 +87,23 @@ static func simulate(world, home, away, rng, plans_in: Dictionary = {}) -> Dicti
 	## neither club can benefit from a persistent numerical bias of one side.
 	## plans_in optionally carries per-side instructions ("home"/"away"):
 	##   {"ai": bool, "ht_subs": [{out, in}], "subs": [{minute, out, in}],
-	##    "formation2": "...", "tactics2": {...}}
+	##    "formation2": "...", "tactics2": {...}, "team_talk": "calm"}
 	## "ai" defaults to true, which lets the in-match AI manage substitutions
 	## and tactical changes for that side.
+	var session: Dictionary = start_match(world, home, away, rng, plans_in)
+	return finish_match(session, {})
+
+
+static func start_match(world, home, away, rng, plans_in: Dictionary = {}) -> Dictionary:
+	## Plays the first half and returns a session for finish_match(). The
+	## session keeps the same RNG object so the second half continues the same
+	## deterministic stream as simulate().
 	var S = load("res://scripts/sim/positional_match.gd")
 	var InMatchAI = load("res://scripts/sim/in_match_ai.gd")
 	var sides := {"home": home, "away": away}
 	var pre := {}
 	for key in ["home", "away"]:
 		pre[key] = InMatchAI.pre_match(world, sides[key], key, plans_in.get(key, {}))
-	# --- first half: arguments are (home, away)
 	var hp1 := {}
 	for key in ["home", "away"]:
 		var subs1: Array = pre[key]["subs"].duplicate(true)
@@ -106,11 +113,52 @@ static func simulate(world, home, away, rng, plans_in: Dictionary = {}) -> Dicti
 		hp1[key] = {"lineup": pre[key]["lineup"], "subs": subs1}
 	var first = S.new()
 	var r1: Dictionary = first.run_half(world, home, away, rng, 0, hp1)
+	return {
+		"r1": r1, "pre": pre, "plans_in": plans_in.duplicate(true), "rng": rng,
+		"home": home, "away": away, "world": world,
+	}
+
+
+static func finish_match(session: Dictionary, user_plan: Dictionary = {}) -> Dictionary:
+	## Plays the second half for a session started by start_match() (roles
+	## swapped), merges the halves, applies match stats and returns the full
+	## result. user_plan may carry:
+	##   {"side": "home"/"away", "team_talk": "calm", "ht_subs": [{out, in}]}
+	## The team talk changes the second-half tactics and stamina of that side
+	## and applies post-match morale to the players who featured.
+	var S = load("res://scripts/sim/positional_match.gd")
+	var InMatchAI = load("res://scripts/sim/in_match_ai.gd")
+	var TeamTalk = load("res://scripts/core/team_talk.gd")
+	var world = session["world"]
+	var home = session["home"]
+	var away = session["away"]
+	var rng = session["rng"]
+	var r1: Dictionary = session["r1"]
+	var pre: Dictionary = session["pre"]
+	var plans_in: Dictionary = session["plans_in"]
+	var sides := {"home": home, "away": away}
+	var user_side: String = str(user_plan.get("side", ""))
+	if user_side == "home" or user_side == "away":
+		if not plans_in.has(user_side):
+			plans_in[user_side] = {}
+		var up: Dictionary = plans_in[user_side]
+		if user_plan.has("ht_subs"):
+			var merged_ht: Array = up.get("ht_subs", []).duplicate(true)
+			for sub in user_plan["ht_subs"]:
+				merged_ht.append(sub)
+			up["ht_subs"] = merged_ht
+		if user_plan.has("formation2") and str(user_plan["formation2"]) != "":
+			up["formation2"] = str(user_plan["formation2"])
+		if user_plan.has("tactics2") and typeof(user_plan["tactics2"]) == TYPE_DICTIONARY:
+			up["tactics2"] = user_plan["tactics2"].duplicate(true)
+		if user_plan.has("team_talk") and str(user_plan["team_talk"]) != "":
+			up["team_talk"] = str(user_plan["team_talk"])
 	var score_h := int(r1["home_goals"])
 	var score_a := int(r1["away_goals"])
 	# --- second half: arguments are (away, home), so match sides are swapped
 	var hp2 := {}
 	var ht_plans := {}
+	var talk_applied := {}
 	for key in ["home", "away"]:
 		var half_key := "away" if key == "home" else "home"
 		var gf: int = score_h if key == "home" else score_a
@@ -120,16 +168,64 @@ static func simulate(world, home, away, rng, plans_in: Dictionary = {}) -> Dicti
 			if str(sub.get("team", "")) == key:
 				used += 1
 		var ht_lineup: Array = r1.get("end_lineups", r1["lineups"]).get(key, r1["lineups"][key])
-		var ht: Dictionary = InMatchAI.halftime(world, sides[key], key, gf, ga, ht_lineup, plans_in.get(key, {}), used, pre[key]["planned"])
+		var given: Dictionary = plans_in.get(key, {}).duplicate(true)
+		# Players sent off in the first half cannot be used or substituted in
+		# the second half (their slot stays empty so the team plays short).
+		var sent_off: Array = []
+		for ev in r1.get("events", []):
+			if str(ev.get("type", "")) == "red" and str(ev.get("team", "")) == key:
+				var rid: String = str(ev.get("player", ""))
+				if rid != "" and not sent_off.has(rid):
+					sent_off.append(rid)
+		if not sent_off.is_empty():
+			given["sent_off"] = sent_off
+		var ht: Dictionary = InMatchAI.halftime(world, sides[key], key, gf, ga, ht_lineup, given, used, pre[key]["planned"])
+		var talk_id: String = str(given.get("team_talk", ""))
+		var eff := {}
+		if talk_id != "":
+			eff = TeamTalk.effect(talk_id, gf > ga, gf - ga)
+			var tactics2: Dictionary = ht["tactics"].duplicate()
+			var tdelta: Dictionary = eff.get("tactics", {})
+			for tk in tdelta.keys():
+				tactics2[tk] = clampi(int(tactics2.get(tk, 3)) + int(tdelta[tk]), 1, 5)
+			ht["tactics"] = tactics2
+			var sd: float = float(eff.get("stamina", 0.0))
+			if not is_zero_approx(sd):
+				var stmap: Dictionary = ht["stamina"]
+				for sk in stmap.keys():
+					stmap[sk] = clampf(float(stmap[sk]) + sd, 0.5, 1.0)
+			talk_applied = {"id": str(eff["id"]), "label": str(eff["label"]), "note": str(eff["note"]), "side": key, "tactics": eff["tactics"].duplicate(), "stamina": sd, "result_morale": eff.get("result_morale", {}).duplicate(), "morale": int(eff.get("morale", 0)), "leading": gf > ga}
 		hp2[half_key] = {
 			"lineup": ht["lineup"], "formation": ht["formation"],
 			"tactics": ht["tactics"], "stamina": ht["stamina"], "subs": ht["subs"],
+			"unavailable": sent_off,
 		}
 		ht_plans[key] = {"ht_subs": ht["ht_subs"]}
 	var second = S.new()
 	var r2: Dictionary = second.run_half(world, away, home, rng, 45, hp2)
 	var res: Dictionary = S.merge_halves(r1, r2, home, away, ht_plans, world)
 	S.apply_match_stats(world, res, rng)
+	if not talk_applied.is_empty():
+		var tkey: String = str(talk_applied["side"])
+		var tg: int = int(res["home_goals"]) if tkey == "home" else int(res["away_goals"])
+		var og: int = int(res["away_goals"]) if tkey == "home" else int(res["home_goals"])
+		var dm: int = TeamTalk.post_match_morale(str(talk_applied["id"]), bool(talk_applied["leading"]), tg, og)
+		talk_applied["morale"] = dm
+		if dm != 0:
+			for pid in res["player_stats"].keys():
+				if not world.players.has(pid):
+					continue
+				var pst: Dictionary = res["player_stats"][pid]
+				if int(pst.get("minutes", 0)) > 0 and str(pst.get("team", "")) == tkey:
+					var wp = world.players[pid]
+					wp.morale = clampi(int(wp.morale) + dm, 0, 100)
+		res["team_talk"] = {
+			"id": str(talk_applied["id"]), "label": str(talk_applied["label"]), "note": str(talk_applied["note"]),
+			"side": tkey, "tactics": talk_applied["tactics"], "stamina": float(talk_applied["stamina"]),
+			"morale": dm,
+		}
+		res["events"].append({"minute": 45, "type": "talk", "team": tkey, "player": "", "assist": "", "x": 0.0, "z": 52.5, "text": "Team talk: %s" % str(talk_applied["label"])})
+		res["events"].sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
 	return res
 
 
@@ -353,6 +449,9 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 			else:
 				_away_tac = tac_override
 		var stamina_map: Dictionary = plan.get("stamina", {})
+		var unavailable := {}
+		for uid in plan.get("unavailable", []):
+			unavailable[str(uid)] = true
 		var used := {}
 		for i in range(xi.size()):
 			if not _world.players.has(xi[i]):
@@ -371,14 +470,21 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 			var pace: float = p.attr("pace")
 			var fresh: float = clampf(0.75 + cond * 0.25, 0.7, 1.0)
 			var stamina: float = clampf(float(stamina_map[p.id]), 0.5, 1.0) if stamina_map.has(p.id) else fresh
+			# A player sent off before the break stays in the lineup slot (so
+			# the side plays a player short) but is parked off the pitch and
+			# never recorded for second-half minutes or actions.
+			var banned: bool = unavailable.has(str(p.id))
+			if banned:
+				base = Vector2(400.0, 400.0)
 			_players.append({
 				"id": p.id, "side": side, "p": p, "slot": slot, "role": role,
 				"base": base, "pos": base, "face": Vector2(0, 1.0 if side == 0 else -1.0),
 				"stamina": stamina,
 				"max_speed": 5.4 + pace * 0.025,
-				"yellow": 0, "sent_off": false, "dist": 0.0,
+				"yellow": 0, "sent_off": banned, "dist": 0.0,
 				"acts": _empty_acts(),
 				"on_minute": _half_start, "subbed_off": false, "from_bench": false,
+				"finalized": banned,
 				"club": club,
 			})
 	_stats = {
@@ -386,7 +492,14 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 	}
 	_player_stats = {}
 	_sub_log = []
+	# Keep players already off (sent off) away from the kickoff positioning.
+	for i in range(_players.size()):
+		if bool(_players[i].get("finalized", false)):
+			_players[i]["base"] = _players[i]["pos"]
 	_reset_kickoff(0)
+	for i in range(_players.size()):
+		if bool(_players[i].get("finalized", false)):
+			_players[i]["base"] = _players[i]["pos"]
 
 
 func _empty_acts() -> Dictionary:
@@ -394,11 +507,15 @@ func _empty_acts() -> Dictionary:
 
 
 func _finalize_player(pl: Dictionary, end_minute: int) -> void:
+	## Records the minutes and actions for the current occupant of a slot once.
+	## A player who leaves early (substitution at 60') or is sent off keeps the
+	## minutes up to that moment; the slot's next occupant is finalized later.
+	if bool(pl.get("finalized", false)):
+		return
+	pl["finalized"] = true
 	var pid: String = str(pl["id"])
 	var minutes: int = maxi(0, end_minute - int(pl.get("on_minute", 0)))
 	var team_key: String = "home" if int(pl["side"]) == 0 else "away"
-	if _player_stats.has(pid) and minutes <= int(_player_stats[pid]["minutes"]):
-		return
 	_player_stats[pid] = {"acts": pl["acts"].duplicate(), "minutes": minutes, "team": team_key}
 
 
@@ -442,6 +559,7 @@ func _execute_sub(s: Dictionary) -> void:
 	pl["on_minute"] = _minute
 	pl["subbed_off"] = false
 	pl["from_bench"] = true
+	pl["finalized"] = false
 	var old_name: String = out_p.short_name() if out_p != null else out_id
 	_add_event("sub", side, idx, "Sub: %s for %s" % [newcomer.short_name(), old_name])
 	var ev: Dictionary = _events[_events.size() - 1]
@@ -907,7 +1025,8 @@ func _foul(fouler, victim) -> void:
 		if int(fouler["yellow"]) >= 2 and not fouler["sent_off"]:
 			fouler["sent_off"] = true
 			st["red"] += 1
-			_add_event("red", side, _players.find(fouler), "%d'  Second yellow  %s" % [_minute, fouler["p"].short_name()], pos.x, pos.y)
+			_add_event("red", side, _players.find(fouler), "%d'  Red card (second yellow)  %s" % [_minute, fouler["p"].short_name()], pos.x, pos.y)
+			_finalize_player(fouler, _minute)
 	if penalty:
 		_penalty(victim, side)
 	else:

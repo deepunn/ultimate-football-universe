@@ -27,11 +27,15 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 |---|---|
 | ![Match live](docs/screenshots/07_match_live.png) | ![Match ratings](docs/screenshots/16_match_ratings.png) |
 
+| Half time | Half-time plan |
+|---|---|
+| ![Half time](docs/screenshots/24_halftime.png) | ![Half-time plan](docs/screenshots/25_halftime_plan.png) |
+
 | Boardroom | Player talk | Media & Press |
 |---|---|---|
 | ![Boardroom](docs/screenshots/21_boardroom.png) | ![Player talk](docs/screenshots/23_player_talk.png) | ![Media](docs/screenshots/19_media.png) |
 
-## What works today (v0.9.0)
+## What works today (v0.10.0)
 
 - **Real football world database:** 39 countries, 53 leagues, 920 clubs and 23,753 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
@@ -43,6 +47,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **Match engine (rest of the world):** the fast deterministic statistical model resolves every AI-vs-AI fixture so a 53-league matchday stays cheap.
 - **2D match presentation (default):** a professional top-down broadcast pitch drawn from the simulation timeline - mowing stripes, full markings, goals with nets, player figures with kit colours, shirt numbers, skin tones, run cycles and a possession ring, a ball with height and shadow, and five camera modes (broadcast, full pitch, tactical, ball, free with drag).
 - **3D match presentation:** full stadium bowl with tiered stands, a MultiMesh crowd, ad boards, floodlights, goals with nets, a lined 105x68 m pitch, 22 animated player figures (torso, head, hair, arms, legs, socks), ball with shadow, broadcast camera that follows play and zooms on goals, scoreboard, event ticker, skip and full-time stats. Positions are not scripted: they are sampled from the positional simulation's timeline, and the ball follows its simulated trajectory.
+- **Interactive half time:** the live 2D/3D match pauses at 45' with first-half score, stats and player ratings. Pick one of five team talks (with previews), make up to five substitutions (GK-for-GK only, undo), switch formation or change mentality/pressing/passing risk, then start the second half. Sent-off players cannot continue or be substituted.
 - **League simulation:** every league plays a double round-robin sized to its club count, all 53 leagues advance each matchday, standings, season rollover with aging, growth/decline, contract countdown and new fixtures.
 - **In-game smartphone:** Messages (threads from real season news), News, Bank (personal balance and transactions), Calendar (next fixtures), Contacts (board, agent, journalist, supporters), Social (post with consequences, follower count, club feed), League table and Settings (match view, save management).
 - **Training:** eight weekly focus areas that develop attributes, drain or restore fitness, risk injuries and move morale - applied every match week with a report.

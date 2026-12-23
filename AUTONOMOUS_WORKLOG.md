@@ -26,3 +26,10 @@ Chronological log of autonomous development iterations. Details per session are 
 - `talks.gd`: player conversations (praise/encourage/warn/playing-time promise/resolve transfer request), relationship score, weekly limit, history, weekly promise tracking, transfer requests.
 - UI: Boardroom tab, player talk panel, finances matchday bonus, 10-tab sidebar fit.
 - Tests: 266 core / 97 UI. Screenshots 21, 22, 23.
+
+## Iteration 8 - interactive half-time management (v0.10.0)
+- Split the positional match into first/second half sessions with a user plan between them; `simulate` remains the empty-plan wrapper.
+- `team_talk.gd`: five talks with deterministic previews, second-half tactical/stamina effects and post-match morale.
+- Half-time panel in the live match: stats, ratings, talks, substitutions (GK rule, max 5, undo), formation and three tactical instructions; 2D and 3D views halt/resume.
+- Fixed red-card carry-over (sent-off players absent from the second half and blocked from substitution).
+- Tests: 321 core / 119 UI. Screenshots 24, 25, 26 and 3D half time m2b.

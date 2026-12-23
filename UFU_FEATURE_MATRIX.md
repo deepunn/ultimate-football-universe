@@ -2,16 +2,16 @@
 
 This file maps the master development prompt's feature areas to what actually exists in the codebase, with evidence and honest gaps. Levels match `FEATURE_COMPLETION_MATRIX.md`: 0 Not started, 1 Designed, 2 Basic, 3 Functional, 4 Integrated, 5 Tested and polished, 6 Production-ready.
 
-Last updated: 2026-12-23 (v0.9.0 work, unreleased).
+Last updated: 2026-12-23 (v0.10.0 work, unreleased).
 
 | Master prompt area | Level | Implemented (evidence) | Gaps / next |
 |---|---|---|---|
 | Real football world | 5 | 39 countries, 53 leagues, 920 clubs, 23,753 players from Wikipedia pipeline (`tools/`), shipped `world_real.json`, deterministic attributes/finances, compact ~1 MB saves | Not the prompt's 158 countries / 298 leagues / 4,393 clubs; rosters are a point-in-time snapshot |
 | Career / manager life | 4 | Manager profile, calendar, news, record/reputation, personal bank/salary, social posts, press conferences, board expectations + end-of-season review, boardroom funding/facilities, player conversations/relationships/promises/transfer requests | No manager job market/sacking flow, no staff hiring, no personal life events |
 | Match engine | 5 | Positional agent simulation for user match (22 agents, ball physics, duels, fouls, cards, penalties, offside, GK, tactics, stamina); statistical engine for AI fixtures; deterministic | Set-piece routines are generic, not choreographed plays; no injuries during match |
-| 2D match presentation | 5 | Default broadcast top-down view from the timeline: markings, 22 figures with kits/numbers/run cycles, possession ring, ball height/shadow, 5 cameras, scoreboard, ticker | No weather, replays, commentary lines, or half-time interactive pause yet |
+| 2D match presentation | 5 | Default broadcast top-down view from the timeline: markings, 22 figures with kits/numbers/run cycles, possession ring, ball height/shadow, 5 cameras, scoreboard, ticker, interactive half-time pause | No weather, replays or commentary lines yet |
 | 3D match presentation | 5 | Stadium bowl, crowd MultiMesh, floodlights, ad boards, nets, procedural player figures, ball shadow, broadcast camera, celebrations; driven by the real timeline | Procedural animation, not skeletal; device GPU performance unverified |
-| In-match management | 4 | Half-time and in-match substitutions, fatigue carry-over, ratings/MOTM, AI half-time formation/mentality responses, assistant auto-subs toggle | User substitutions/team talks are not yet interactive during the live 2D match (only via the post-match ratings panel / assistant) |
+| In-match management | 5 | Interactive half time in the live 2D/3D match: first-half stats/ratings, 5 team talks with previews, substitutions (GK rule, max 5, undo), formation + mentality/pressing/passing-risk changes, red-card carry-over; fatigue carry-over, ratings/MOTM, AI half-time responses, assistant auto-subs toggle | No live in-play (mid-half) user subs or instructions yet; no in-match injuries |
 | Tactics | 4 | 4 formations, 5 sliders wired to engine multipliers and pass accuracy, projected best XI | No player instructions, set-piece takers, or opposition scouting report |
 | Transfers | 5 | Transfer windows (Jan/Jul/Aug), negotiated bids with fee/wage sliders and counter offers, wage demands, budget/wage/squad rules, AI-to-AI windows | No loans, free agents, installments, or sell-on clauses |
 | Scouting | 5 | 3 concurrent assignments, two-week reports with ability/potential ranges and confidence from scout quality | No shortlist/watchlist or opposition scouting |
@@ -33,4 +33,4 @@ Last updated: 2026-12-23 (v0.9.0 work, unreleased).
 
 ## Honest summary
 
-The game is a working, tested football management game with a real-world database, a positional match simulation, 2D/3D match views, transfers/scouting/youth/media/boardroom/player-talk systems and a working phone. It is not yet the full studio-scale product described in the master prompt: interactive live-match management, set pieces, loans/free agents, cups and promotion/relegation, editor/mods, audio, accessibility and phone-width UI polish remain on the backlog.
+The game is a working, tested football management game with a real-world database, a positional match simulation, 2D/3D match views, transfers/scouting/youth/media/boardroom/player-talk systems and a working phone. It is not yet the full studio-scale product described in the master prompt: set pieces, live in-play management, loans/free agents, cups and promotion/relegation, editor/mods, audio, accessibility and phone-width UI polish remain on the backlog.

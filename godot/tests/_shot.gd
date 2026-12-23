@@ -92,14 +92,44 @@ func _run() -> void:
 	await _shot("14_phone_social")
 	_app.current_screen._on_exit()
 	_app.play_next_match()
-	await _frames(30)
+	await create_timer(5.0).timeout
 	await _shot("07_match_live")
-	_app.current_screen._on_skip()
+	var ms = _app.current_screen
+	ms._on_skip()
+	await _shot("24_halftime")
+	# Pick a team talk and a half-time substitution, as a manager would.
+	ms._on_ht_talk("demand")
+	await _frames(2)
+	var out_pid := ""
+	for pid in ms._ht_lineup:
+		if str(_app.career.world.players[pid].position) != "GK":
+			out_pid = str(pid)
+			break
+	var in_pid := ""
+	for pid in ms._ht_bench:
+		if str(_app.career.world.players[pid].position) != "GK":
+			in_pid = str(pid)
+			break
+	if out_pid != "" and in_pid != "":
+		ms._on_ht_select_out(out_pid)
+		await _frames(1)
+		ms._on_ht_select_in(in_pid)
+		await _frames(1)
+		ms._on_ht_make_sub()
+		await _frames(1)
+	await _shot("25_halftime_plan")
+	ms._on_ht_talk("praise")
+	await _frames(2)
+	ms._on_start_second_half()
+	await _frames(4)
+	await create_timer(3.0).timeout
+	await _shot("26_second_half")
+	ms._on_skip()
 	await _shot("08_match_end")
-	_app.current_screen._on_toggle_ratings()
+	ms._on_toggle_ratings()
 	await _shot("16_match_ratings")
-	_app.current_screen._on_toggle_ratings()
-	_app.current_screen._on_continue()
+	ms._on_toggle_ratings()
+	ms._on_continue()
 	await _frames(4)
 	# The match-end autosave writes slot 1; remove it so test runs start clean.
 	SaveSystem.delete_slot(1)

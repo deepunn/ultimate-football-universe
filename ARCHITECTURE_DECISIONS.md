@@ -300,3 +300,26 @@ Board and fan confidence only moved with match results and press conferences; cl
 - Existing saves load with level-0 facilities, no board log, neutral relationships and empty talk/promise/request state.
 - Transfer requests are advisory: they do not block selling or force a move, but they surface on the player profile and can be resolved through conversation.
 - AI clubs do not use facilities or talks; their development stays on the existing reputation-based curve.
+
+## ADR-018: Split positional match sessions and interactive half time
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The match was a single `PositionalMatch.simulate` call: the player could only watch (or skip) it, and the manager had no influence between the halves beyond the assistant's automatic substitutions. The master prompt asks for interactive in-match management (team talks, substitutions, tactical changes). The second half also restarted with a fresh lineup state, which silently let first-half red-carded players back onto the pitch.
+
+### Decision
+
+- `simulate` is split into `start_match(world, home, away, rng, plans) -> session` (first half) and `finish_match(session, user_plan) -> result` (second half, merge, stats). `simulate` calls both with an empty plan, so every existing caller and determinism test stays valid.
+- `Career` keeps the session in `_pending_match` (in memory only, never serialized) and advances the round only when the second half completes. `begin_match`/`finish_match` are the interactive API; `play_next_match(true)` remains the one-call wrapper.
+- The user plan is `{side, team_talk, ht_subs, formation2, tactics2}`. `InMatchAI.halftime` remains the single place that validates substitutions and applies shape changes; `team_talk.gd` owns talk effects.
+- Sent-off first-half players are passed to the second half as `unavailable`: the lineup slot stays but is parked off the pitch, finalized at the dismissal minute and blocked from subs.
+- `Match2D`/`Match3D` gained `halted`, `pause_at`, `resume_with` and `skip`; `MatchScreen` owns the half-time panel.
+
+### Consequences
+
+- The pending session lives only for the duration of the match screen; leaving the match cancels it and nothing half-finished is saved.
+- Team talks and formation/tactics changes change the simulation outcome deterministically, not just the displayed metadata.
+- AI-vs-AI fixtures still use the fast statistical engine and are unaffected.

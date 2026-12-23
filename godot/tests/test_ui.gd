@@ -79,15 +79,93 @@ func _run() -> void:
 	cs._show_tab("dashboard")
 	await _frames(2)
 
-	# Play a match through the 3D screen, skip, finish.
+	# Play a match: first half, interactive half time (talk + substitution), second half.
 	app.play_next_match()
 	await _frames(3)
 	var ms = app.current_screen
-	_check(ms != null and ms.get("_match") != null, "match screen with 3D match is shown")
-	_check(app.career.current_league().round_index == 1, "round advanced before match screen")
+	_check(ms != null and ms.get("_match") != null, "match screen with 2D match is shown")
+	_check(app.career.current_league().round_index == 0, "round is not advanced while the match is at half time")
+	_check(bool(ms._result.get("interactive", false)), "match screen receives the interactive first-half result")
+	ms._on_skip()
+	await _frames(2)
+	_check(ms._match._paused and is_equal_approx(ms._match._minute, 45.0), "skip stops the replay at half time")
+	_check(ms._ht_panel != null and ms._ht_panel.visible, "half-time decisions panel is shown at 45 minutes")
+	_check(ms._live_lbl.text == "HT" and not ms._skip_btn.visible, "HUD shows half time and hides skip while paused")
+	_check(not ms._match.is_finished(), "match is not finished at half time")
+	ms._on_ht_talk("praise")
+	await _frames(1)
+	_check(ms._ht_talk_id == "praise", "team talk can be selected at half time")
+	var form_before: String = ms._ht_formation
+	ms._on_ht_formation(1)
+	await _frames(1)
+	_check(ms._ht_formation != form_before and ms._ht_formation_lbl.text == ms._ht_formation, "formation can be changed at half time")
+	var ment_before: int = int(ms._ht_tactics.get("mentality", 3))
+	ms._on_ht_tactic("mentality", 1 if ment_before < 5 else -1)
+	await _frames(1)
+	_check(int(ms._ht_tactics["mentality"]) != ment_before and int(ms._ht_tactics["mentality"]) >= 1 and int(ms._ht_tactics["mentality"]) <= 5, "half-time mentality instruction changes within 1-5")
+	# Goalkeeper may only be replaced by a goalkeeper (UI validation).
+	var ht_line: Array = ms._ht_lineup
+	var gk_out := ""
+	var field_out := ""
+	for pid in ht_line:
+		if str(app.career.world.players[pid].position) == "GK":
+			gk_out = str(pid)
+		elif field_out == "":
+			field_out = str(pid)
+	var field_in := ""
+	var gk_in := ""
+	for pid in ms._ht_bench:
+		if str(app.career.world.players[pid].position) == "GK" and gk_in == "":
+			gk_in = str(pid)
+		elif str(app.career.world.players[pid].position) != "GK" and field_in == "":
+			field_in = str(pid)
+	_check(gk_out != "" and field_out != "" and field_in != "", "half-time panel lists a goalkeeper, outfield player and bench option")
+	# Try to bring an outfield player on for the goalkeeper: blocked.
+	ms._on_ht_select_out(gk_out)
+	await _frames(1)
+	ms._on_ht_select_in(field_in)
+	await _frames(1)
+	ms._on_ht_make_sub()
+	await _frames(1)
+	_check(ms._ht_subs.is_empty() and ms._ht_notice.contains("goalkeeper"), "UI blocks an outfield player replacing the goalkeeper")
+	ms._on_ht_select_out(gk_out)
+	ms._on_ht_select_in(field_in)
+	await _frames(1)
+	_check(ms._ht_sel_out == "" and ms._ht_sel_in == "", "selections can be cleared")
+	if gk_in != "":
+		ms._on_ht_select_out(gk_out)
+		ms._on_ht_select_in(gk_in)
+		await _frames(1)
+		ms._on_ht_make_sub()
+		await _frames(1)
+		_check(ms._ht_subs.size() == 1 and ms._ht_lineup[0] == gk_in and not ms._ht_lineup.has(gk_out), "goalkeeper can be replaced by a bench goalkeeper")
+		ms._on_ht_undo_sub()
+		await _frames(1)
+		_check(ms._ht_subs.is_empty() and ms._ht_lineup[0] == gk_out, "undo restores the previous goalkeeper")
+		_check(ms._ht_sel_out == "" and ms._ht_sel_in == "", "undo clears the selection")
+	# Make the outfield substitution that will be applied at the restart.
+	ms._on_ht_select_out(field_out)
+	ms._on_ht_select_in(field_in)
+	await _frames(1)
+	ms._on_ht_make_sub()
+	await _frames(1)
+	_check(ms._ht_subs.size() == 1 and ms._ht_lineup.has(field_in) and not ms._ht_lineup.has(field_out), "bench player replaces the selected outfield player at half time")
+	_check(not ms._ht_start_btn.disabled, "start second half button is enabled")
+	ms._on_start_second_half()
+	await _frames(5)
+	_check(ms._second_half_started, "second half is started through the half-time panel")
+	_check(not ms._ht_panel.visible, "half-time panel closes when second half starts")
+	_check(app.career.current_league().round_index == 1 and not app.career.last_match.is_empty(), "round advances when the second half starts")
+	_check(str(ms._result.get("team_talk", {}).get("id", "")) == "praise" and float(ms._result.get("team_talk", {}).get("stamina", 0.0)) > 0.0, "selected team talk is applied to the second half")
+	var ht_sub_event := false
+	for ev in ms._result.get("events", []):
+		if str(ev.get("type", "")) == "sub" and str(ev.get("out", "")) == field_out and str(ev.get("player", "")) == field_in:
+			ht_sub_event = true
+	_check(ht_sub_event, "half-time substitution is recorded in the merged match events")
+	_check(ms._live_lbl.text == "LIVE" and ms._skip_btn.visible and not ms._match._paused, "match resumes live after half time")
 	ms._on_skip()
 	await _frames(3)
-	_check(ms._match.is_finished(), "match finished after skip")
+	_check(ms._match.is_finished(), "match finished after skipping the second half")
 	_check(ms._continue_btn.visible, "continue button visible after match")
 	_check(ms._score_lbl.text == "%d - %d" % [int(app.career.last_match["home_goals"]), int(app.career.last_match["away_goals"])], "scoreboard matches final score")
 	_check(ms._stats_lbl.text.contains("Possession"), "match stats populated")
@@ -347,10 +425,14 @@ func _run() -> void:
 	_check(app.career.player_talks.has(talk_pid) and app.career.player_talks[talk_pid].size() == 1, "player talk history persists after loading the save")
 	cs = app.current_screen
 
-	# Season end -> next season through the app.
+	# Season end -> next season through the app (second half skipped after the break).
 	app.career.world.leagues[app.career.league_id].round_index = app.career.world.leagues[app.career.league_id].fixtures.size() - 1
 	app.play_next_match()
 	await _frames(3)
+	app.current_screen._on_skip()
+	await _frames(2)
+	app.current_screen._on_start_second_half()
+	await _frames(4)
 	app.current_screen._on_skip()
 	await _frames(2)
 	app.current_screen._on_continue()

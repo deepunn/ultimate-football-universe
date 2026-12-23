@@ -56,3 +56,12 @@
 - UI polish from visual QA: funding request buttons disabled while on cooldown; wrapped notices; 10 nav items fit 800 px with 40 px buttons / 4 px gaps.
 - Tests: core 205 -> 266, UI 85 -> 97. Screenshots 21 (boardroom), 22 (funding approved), 23 (player talk).
 - Checkpoint: commit on main, version bumped to 0.9.0 (unreleased).
+
+## Iteration 9 - interactive half-time management
+
+- Files: `scripts/core/team_talk.gd` (new), `scripts/sim/positional_match.gd`, `scripts/sim/in_match_ai.gd`, `scripts/core/career.gd`, `scripts/ui/match_screen.gd`, `scripts/ui/match_2d.gd`, `scripts/ui/match_3d.gd`, `scripts/ui/app.gd`, tests.
+- Split the positional match into `start_match` (first half) and `finish_match(session, user_plan)` (second half + merge + stats); `simulate` is now the empty-plan wrapper, so determinism is preserved.
+- Half-time panel: score, stats line, five team talks with previews, on-pitch/bench lists with first-half ratings, substitution flow with GK rule, undo and max 5, formation and mentality/pressing/passing-risk steppers, start-second-half.
+- 2D and 3D replay views gained `halted`, `pause_at(minute)`, `resume_with(full_result)` and `skip`.
+- Bugs found and fixed: red-carded first-half players continued into the second half (now parked, finalized at the dismissal minute and excluded from substitutions); the half-time panel overflowed 1280x800 (compact 28 px rows, 12 px text, scroll containers); a sent-off player could be selected as the substitution "out".
+- Tests: 321 core / 119 UI. Screenshots 24-26 (2D) and m2b (3D half time) inspected.

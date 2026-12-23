@@ -46,3 +46,9 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 - Building and loading the full world is CPU-bound (~2 s each) because every player object is instantiated in GDScript; loading screens cover the user-visible paths.
 - Weekly simulation is dominated by the 450+ AI matches; a result-only fast path for AI leagues is the next optimization if device profiling shows a problem.
 - On-device profiling (Mali GPU 2D `_draw()` cost, touch latency, memory) is still pending the user installing the APK.
+
+## v0.10.0 checks
+
+- The interactive match costs the same as the one-call simulation: it is the same two-half positional match, split at 45' (`start_match`) and resumed with the user plan (`finish_match`); no extra simulation pass. `play_next_match(true)` equivalence is covered by tests.
+- Core suite: 321 checks in ~48 s (includes the deterministic seed-18 red-card scenario, ~13 s of that run). UI suite: 119 checks. These are correctness suites, not performance regression tests; the world/matchday/save numbers above were not re-measured this iteration.
+- Screenshot harness: 26 shots (2D) and 5 shots (3D) rendered under Xvfb; a few minutes total.

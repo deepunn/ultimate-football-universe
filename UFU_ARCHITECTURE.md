@@ -1,6 +1,6 @@
 # UFU ARCHITECTURE
 
-Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-017); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
+Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-018); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
 
 ## Stack
 
@@ -24,6 +24,7 @@ scripts/core/               pure logic, no scene dependencies
   media.gd                  deterministic press conferences, board expectation/review
   boardroom.gd              funding requests, facility upgrades, facility effect functions
   talks.gd                  player conversations, relationships, promises, transfer requests
+  team_talk.gd              half-time team talks: options, preview effects, post-match morale
 scripts/data/               world model
   player.gd, club.gd, league.gd, names.gd
   world.gd                  world container + compact real-world serialization
@@ -38,7 +39,7 @@ scripts/ui/                 screens and presentation
   app.gd                    root controller, screen switching, save/load, match launch
   menu_screen.gd, new_career_screen.gd, settings_screen.gd
   career_screen.gd          career shell: top bar, 10-tab sidebar, all management tabs
-  match_screen.gd           match HUD, 2D/3D toggle, ratings panel, skip/continue
+  match_screen.gd           match HUD, 2D/3D toggle, interactive half-time panel, ratings panel, skip/continue
   match_2d.gd               2D broadcast pitch drawn from the timeline
   match_3d.gd               3D stadium driven by the timeline
   phone_screen.gd           in-game smartphone with 8 apps
@@ -61,6 +62,14 @@ tests/                      headless suites and developer helpers
 - Substitutions (half-time and in-match) update lineups and minutes; second-half starters carry fatigue. `InMatchAI` makes deterministic half-time/in-match formation, mentality and substitution decisions for both sides; `career.auto_subs` controls the assistant for the user's team.
 - The 2D and 3D views replay the recorded timeline; the timeline is stripped from saves.
 
+## Interactive half time (v0.10.0)
+
+- The user match is one positional simulation split in two: `PositionalMatch.start_match(...)` plays the first half and returns a session; `finish_match(session, user_plan)` plays the second half, merges both halves and applies match stats. `simulate(...)` is exactly `start_match` + `finish_match(session, {})`, so the deterministic baseline is unchanged.
+- `Career.begin_match()` / `Career.finish_match(ht_plan)` keep the pending session in memory (not persisted) and advance the round only when the second half completes. `play_next_match(true)` remains the one-call wrapper.
+- The half-time plan is `{side, team_talk, ht_subs: [{out, in}], formation2, tactics2}`. `InMatchAI.halftime` stays the single validator for substitutions (GK-for-GK only, max 5, unavailable players) and applies formation/tactics.
+- Team talks live in `scripts/core/team_talk.gd`: five options, deterministic preview (`effect`) and post-match morale (`post_match_morale`).
+- Red-card carry-over: players sent off in the first half are passed as `unavailable` to the second half, parked off the pitch, finalized at the dismissal minute and excluded from all substitutions.
+
 ## UI architecture
 
 - `App` owns the current screen and career; screens are plain `Control` trees built in code with the `UI` helper library (dark/gold palette, panels, buttons, labels, progress bars, wrapped labels).
@@ -69,9 +78,9 @@ tests/                      headless suites and developer helpers
 
 ## Testing architecture
 
-- `tests/run_tests.gd`: headless core checks (266) using slots 4-7.
-- `tests/test_ui.gd`: headless full-flow UI checks (97) driving the real `main.tscn` with slot 1.
-- `tests/_shot.gd`: Xvfb screenshot harness (23 shots) driving the real UI; cleans slot 1 before and after.
+- `tests/run_tests.gd`: headless core checks (321) using slots 4-7.
+- `tests/test_ui.gd`: headless full-flow UI checks (119) driving the real `main.tscn` with slot 1.
+- `tests/_shot.gd`: Xvfb screenshot harness (26 shots) driving the real UI; `_shot_match.gd` captures the 3D view (5 shots); both clean slot 1 before and after.
 - Run suites sequentially (shared `user://saves`).
 
 ## Extension points

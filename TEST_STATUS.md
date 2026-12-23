@@ -1,5 +1,16 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.10.0 work (interactive half-time management, red-card carry-over)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (321 checks: previous areas plus half-time talks/effects, split-match equivalence, formation/tactics changes, career begin/finish, red-card carry-over) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 321/321** (~48 s) |
+| UI smoke test (119 checks: previous flow plus half-time halt at 45, panel, talk, formation, tactics, GK rule, GK-for-GK + undo, outfield sub, second half) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 119/119** |
+| Local rendered visual check | `xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --rendering-driver opengl3 --script res://tests/_shot.gd` | PASS: 26 screenshots incl. half time, half-time plan, second half |
+| 3D match visual check | `... --script res://tests/_shot_match.gd` | PASS: 5 shots incl. 3D half time |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.9.0 work (boardroom, facilities, player talks)
 
 | Test | Command | Result |

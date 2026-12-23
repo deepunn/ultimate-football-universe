@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 9 - Boardroom, club facilities and player conversations on top of media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 10 - Interactive half-time management in the live match (team talks, substitutions, formation/tactics) with red-card carry-over, on top of boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.9.0 (versionCode 9, unreleased)
+- **Version:** 0.10.0 (versionCode 10, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -31,14 +31,16 @@
 - [x] Pre-match press conferences with real effects on morale/fans/board/reputation, board season expectations with on-track status and an end-of-season objective review
 - [x] Boardroom: funding requests with board-confidence approval, club facility upgrades (training, youth, medical, stadium) with real simulation effects, boardroom log
 - [x] Player conversations: praise/encourage/warn/playing-time promise/transfer-request talks with relationship scores, weekly promise tracking, transfer requests and news
-- [x] Automated tests: 266 core checks + 97 UI flow checks, all headless (run in CI before export)
+- [x] Interactive half time in the live 2D/3D match: team talks with previews, substitutions (GK rule, max 5, undo), formation and mentality/pressing/passing-risk changes
+- [x] Red-card carry-over fix: sent-off players stay off in the second half and cannot be substituted
+- [x] Automated tests: 321 core checks + 119 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves
 - [x] Professional 2D broadcast match view (default) with player figures, numbers, run cycles, five camera modes; 3D kept as a toggle
 - [ ] Godot APK installed and launched on device (user action pending)
-- [ ] Interactive in-match management, set pieces, loans/free agents, editor, audio, expanded world (see FEATURE_COMPLETION_MATRIX.md)
+- [ ] Set pieces, loans/free agents, editor, audio, expanded world (see FEATURE_COMPLETION_MATRIX.md)
 
 ## Honest scope statement
 
-The original master prompt describes a studio-scale football life sim (158 countries, 298 leagues, 4,393 clubs, realistic 3D match, life simulation, media, in-game phone, editor...). The project now has a real-world database with 39 countries / 53 leagues / 920 clubs / 23,753 players, a working career loop, AI managers, a deterministic match engine, compact saves, a stadium-level 3D presentation, a 2D broadcast view, transfer/scouting/youth/media/boardroom/player-talk systems and a working phone. It is still not that full studio product: interactive in-match management, set pieces, loans, editor, audio, cups/promotion-relegation and the remaining depth are tracked honestly in `FEATURE_COMPLETION_MATRIX.md` and `UFU_FEATURE_MATRIX.md`.
+The original master prompt describes a studio-scale football life sim (158 countries, 298 leagues, 4,393 clubs, realistic 3D match, life simulation, media, in-game phone, editor...). The project now has a real-world database with 39 countries / 53 leagues / 920 clubs / 23,753 players, a working career loop, AI managers, a deterministic match engine, compact saves, a stadium-level 3D presentation, a 2D broadcast view, transfer/scouting/youth/media/boardroom/player-talk systems and a working phone. It is still not that full studio product: set pieces, loans, editor, audio, cups/promotion-relegation and the remaining depth are tracked honestly in `FEATURE_COMPLETION_MATRIX.md` and `UFU_FEATURE_MATRIX.md`.

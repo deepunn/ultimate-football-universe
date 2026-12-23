@@ -122,11 +122,19 @@ func play_next_match() -> void:
 		return
 	_set_screen(_loading_screen("MATCHDAY..."))
 	await get_tree().process_frame
-	var res: Dictionary = career.play_next_match()
+	var res: Dictionary = career.begin_match()
 	if res.is_empty():
 		show_career()
 		return
 	show_match(res)
+
+
+func finish_first_half(ht_plan: Dictionary) -> Dictionary:
+	## Called by the match screen at half time with the user's team talk and
+	## substitutions: simulates the second half and completes the matchday.
+	if career == null:
+		return {}
+	return career.finish_match(ht_plan)
 
 
 func show_match(res: Dictionary) -> void:

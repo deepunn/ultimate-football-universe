@@ -62,3 +62,9 @@
 - New Boardroom tab: funding requests (transfer/wage budget) approved by board confidence with a 3-round cooldown, four club facilities (training, youth, medical, stadium) with 3 upgrade levels and real effects on development, recovery and matchday income, and a boardroom log.
 - Player conversations on the player profile: praise, encourage, demand more, playing-time promises and clearing the air over transfer requests, with relationship scores, weekly limits, history, weekly promise tracking and transfer requests for unhappy players.
 - Tests now 266 core + 97 UI. Screenshots 21-23 added. No release tagged for 0.9.0; publishing needs your authorization.
+
+## Update - interactive half-time management (v0.10.0 work)
+
+- The live 2D/3D match now pauses at 45' with an interactive half-time panel: first-half score and stats, player ratings, five team talks with effect previews, up to five substitutions (GK-for-GK only, undo), formation switching and mentality/pressing/passing-risk instructions.
+- Red-card carry-over fixed: sent-off players cannot play or be substituted in the second half; the team plays short and the panel marks them SENT OFF.
+- Tests now 321 core + 119 UI. Screenshots 24-26 added (2D) plus m2b (3D half time). No release tagged for 0.10.0; publishing needs your authorization.

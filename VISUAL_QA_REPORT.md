@@ -1,6 +1,6 @@
 # Visual QA Report
 
-Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run` at 1280x800 (OpenGL3), drives the UI programmatically, and saves PNGs to `/tmp/shots/`; each screenshot is inspected manually. Latest run: v0.9.0 work.
+Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run` at 1280x800 (OpenGL3), drives the UI programmatically, and saves PNGs to `/tmp/shots/`; each screenshot is inspected manually. Latest run: v0.10.0 work.
 
 | Shot | Screen | Verified |
 |---|---|---|
@@ -26,6 +26,9 @@ Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run
 | 21 | Boardroom | Confidence/budget cards, funding request buttons, facility rows with level pips and costs, 10-tab sidebar fits |
 | 22 | Boardroom (funds approved) | Approval notice, updated budget and board confidence, cooldown message and disabled request buttons |
 | 23 | Player profile (talk) | Relationship bar, talk outcome notice, weekly limit message, recent talks history |
+| 24 | Half time | First-half score and stats line, five talk options with previews, on-pitch/bench lists with ratings, formation and tactic steppers, start-second-half button, panel fits 1280x800 |
+| 25 | Half time (plan) | Talk selected, outfield substitution selected and made, undo available, status line, sent-off notice path |
+| 26 | Second half | Resumed 2D match after half time with the applied talk/substitution, live scoreboard and ticking clock |
 
 ## Findings fixed during QA
 
@@ -37,8 +40,10 @@ Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run
 - **Dashboard media line** was clipped: shortened to include only opponent and target position.
 - **Sidebar** with 9 nav items needed tighter spacing (42 px buttons, 6 px gap) to fit 800 px height without scrolling; with the 10th tab (Boardroom) it is now 40 px buttons, 4 px gap.
 - **Funding request buttons** stayed clickable during the cooldown; now disabled while the board is reviewing.
+- **Half-time panel overflowed** 1280x800 (footer cut off): player rows shrank to 28 px with custom compact styleboxes and 12 px text, and both player lists plus the panel itself scroll.
+- **Sent-off player could be picked as substitution "out"** at half time: the row is now disabled, marked SENT OFF, and both selection and confirmation reject the player.
 
 ## Known gaps
 
 - Screenshots are desktop 1280x800 only; no 16:9/4:3 tablet or phone-resolution capture yet (see `MOBILE_UI_QA_REPORT.md`).
-- 3D match visuals were verified in earlier releases but the 3D shot was not regenerated in this pass.
+- 3D match shots were regenerated this pass (m1-m4 plus the half-time shot m2b); device GPU performance is still unverified.

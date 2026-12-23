@@ -21,6 +21,7 @@ const Youth = preload("res://scripts/core/youth.gd")
 const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
+const TeamTalk = preload("res://scripts/core/team_talk.gd")
 
 var _passed := 0
 var _failed := 0
@@ -52,6 +53,7 @@ func _init() -> void:
 	_test_ai_manager()
 	_test_positional_match()
 	_test_match_depth()
+	_test_half_time_management()
 	_test_training_and_finances()
 	_test_bye_week()
 	_test_real_world()
@@ -1249,3 +1251,250 @@ func _test_boardroom_and_talks() -> void:
 		tc.player_relations[unhappy_pid] = 10
 		var lines: Array = Talks.weekly(tc)
 		_check(tc.transfer_requests.has(unhappy_pid) and not lines.is_empty(), "very unhappy player requests a transfer in the weekly update")
+
+
+func _test_half_time_management() -> void:
+	print("[interactive half time: team talks, substitutions, split match flow]")
+	# ---------------- team talk definitions and effects
+	var opts: Array = TeamTalk.options()
+	_check(opts.size() == 5, "five half-time team talks are offered")
+	var ids := []
+	for o in opts:
+		ids.append(str(o["id"]))
+	_check(ids == ["calm", "demand", "praise", "warn", "none"], "team talk ids are stable and ordered")
+	_check(str(TeamTalk.label_of("demand")).contains("Demand"), "team talk label lookup works")
+	_check(str(TeamTalk.label_of("bogus")) == str(TeamTalk.TALKS["none"]["label"]), "unknown talk falls back to none")
+
+	var calm: Dictionary = TeamTalk.effect("calm", false, 0)
+	_check(int(calm["tactics"].get("mentality", 0)) == -1 and int(calm["tactics"].get("passing_risk", 0)) == -1 and is_equal_approx(float(calm["stamina"]), 0.03) and int(calm["morale"]) == 1, "calm talk: deeper line, safer passing, small stamina saving, +1 morale")
+	_check(str(calm["summary"]).contains("mentality -1") and str(calm["summary"]).contains("stamina +3%") and str(calm["summary"]).contains("morale +1"), "calm summary states the second-half effects")
+	var demand: Dictionary = TeamTalk.effect("demand", false, 0)
+	_check(int(demand["tactics"].get("pressing", 0)) == 1 and int(demand["tactics"].get("mentality", 0)) == 1 and int(demand["tactics"].get("passing_risk", 0)) == 1, "demand talk: higher pressing, mentality and passing risk")
+	_check(is_equal_approx(float(demand["stamina"]), -0.03) and int(demand["morale"]) == 0 and int(demand["result_morale"].get("win", 0)) == 2 and int(demand["result_morale"].get("loss", 0)) == -2, "demand talk: tired legs and result-based morale")
+	_check(TeamTalk.post_match_morale("demand", false, 2, 1) == 2 and TeamTalk.post_match_morale("demand", false, 1, 1) == 0 and TeamTalk.post_match_morale("demand", false, 0, 1) == -2, "demand post-match morale follows the result")
+	var praise: Dictionary = TeamTalk.effect("praise", false, 0)
+	_check(praise["tactics"].is_empty() and is_equal_approx(float(praise["stamina"]), 0.06) and int(praise["morale"]) == 2, "praise talk: fresh legs and +2 morale, no tactical change")
+	var warn_lead: Dictionary = TeamTalk.effect("warn", true, 1)
+	_check(int(warn_lead["tactics"].get("mentality", 0)) == -1 and int(warn_lead["tactics"].get("passing_risk", 0)) == -1 and int(warn_lead["morale"]) == 1, "warning while leading: protects the lead and lifts morale")
+	var warn_chase: Dictionary = TeamTalk.effect("warn", false, -1)
+	_check(int(warn_chase["tactics"].get("pressing", 0)) == 1 and int(warn_chase["tactics"].get("mentality", 0)) == 1 and is_equal_approx(float(warn_chase["stamina"]), -0.04) and int(warn_chase["morale"]) == -2, "warning when not leading: pushes forward but costs morale")
+	_check(TeamTalk.post_match_morale("warn", true, 1, 0) == 1 and TeamTalk.post_match_morale("warn", false, 3, 1) == -2, "warning post-match morale depends on the half-time lead")
+	var none_eff: Dictionary = TeamTalk.effect("none", false, 0)
+	_check(none_eff["tactics"].is_empty() and is_zero_approx(float(none_eff["stamina"])) and int(none_eff["morale"]) == 0, "no talk means no effect")
+	var bogus_eff: Dictionary = TeamTalk.effect("not_a_talk", false, 0)
+	_check(str(bogus_eff["id"]) == "none" and bogus_eff["tactics"].is_empty(), "unknown talk resolves to no effect")
+
+	# ---------------- split match flow equals the one-call simulation
+	var w_a = WorldGenerator.generate(1357, ["TR"])
+	var w_b = WorldGenerator.generate(1357, ["TR"])
+	var l_a = w_a.leagues["TR_L1"]
+	var r_one = PositionalMatch.simulate(w_a, w_a.clubs[l_a.club_ids[0]], w_a.clubs[l_a.club_ids[1]], Rng.new(2468))
+	var l_b = w_b.leagues["TR_L1"]
+	var h_b = w_b.clubs[l_b.club_ids[0]]
+	var a_b = w_b.clubs[l_b.club_ids[1]]
+	var session0: Dictionary = PositionalMatch.start_match(w_b, h_b, a_b, Rng.new(2468), {})
+	var r1_0: Dictionary = session0["r1"]
+	_check(int(r1_0["timeline"]["ticks"]) == 2700 and r1_0["timeline"]["players"].size() > 0, "first half records its own 45-minute timeline")
+	var first_half_goals: int = int(r1_0["home_goals"]) + int(r1_0["away_goals"])
+	var r_two = PositionalMatch.finish_match(session0, {})
+	_check(int(r_two["home_goals"]) == int(r_one["home_goals"]) and int(r_two["away_goals"]) == int(r_one["away_goals"]), "start_match + finish_match reproduces the simulate score (%d-%d vs %d-%d)" % [int(r_two["home_goals"]), int(r_two["away_goals"]), int(r_one["home_goals"]), int(r_one["away_goals"])])
+	_check(str(r_two["motm"]) == str(r_one["motm"]) and r_two["player_ratings"].size() == r_one["player_ratings"].size() and r_two["events"].size() == r_one["events"].size(), "split flow reproduces events, ratings and MOTM")
+	_check(r_two["timeline"]["players"].size() == r_one["timeline"]["players"].size() and r_two["timeline"]["ball"].size() == r_one["timeline"]["ball"].size(), "split flow stitches the full 90-minute timeline")
+	var apps_ok0 := true
+	for pid in h_b.best_xi(w_b.players):
+		if int(w_b.players[pid].season_stats.get("apps", 0)) != 1:
+			apps_ok0 = false
+	_check(apps_ok0, "split flow applies appearances exactly once")
+	var first_total_ok: bool = first_half_goals <= int(r_two["home_goals"]) + int(r_two["away_goals"])
+	_check(first_total_ok, "first-half score is part of the final score")
+
+	# ---------------- explicit half-time plan: team talk + substitution
+	# Pick a seed where the home side is not leading at half time so "demand"
+	# has a clear half-time state; any seed works for the mechanics.
+	var w4 = WorldGenerator.generate(4242, ["TR"])
+	var l4 = w4.leagues["TR_L1"]
+	var home4 = w4.clubs[l4.club_ids[0]]
+	var away4 = w4.clubs[l4.club_ids[1]]
+	var plans4 := {"home": {"ai": false}}
+	var session4: Dictionary = PositionalMatch.start_match(w4, home4, away4, Rng.new(99), plans4)
+	var r1_4: Dictionary = session4["r1"]
+	var end_line: Array = r1_4["end_lineups"]["home"]
+	_check(end_line.size() == 11, "half-time lineup has 11 players")
+	var out_id := ""
+	for cand in end_line:
+		if str(w4.players[cand].position) != "GK":
+			out_id = str(cand)
+			break
+	var used4 := {}
+	for sb in r1_4["subs"]:
+		if str(sb.get("team", "")) == "home":
+			used4[str(sb["out"])] = true
+			used4[str(sb["in"])] = true
+	var bench4: Array = []
+	for pid in home4.player_ids:
+		if not end_line.has(pid) and not used4.has(pid) and int(w4.players[pid].injury_days) == 0:
+			bench4.append(pid)
+	bench4.sort_custom(func(a, b): return int(w4.players[a].overall) > int(w4.players[b].overall))
+	_check(out_id != "" and bench4.size() > 0, "an outfield player and a bench substitute are available at half time")
+	var in_id: String = str(bench4[0])
+	var old_morale := {}
+	for pid in w4.players.keys():
+		old_morale[pid] = int(w4.players[pid].morale)
+	var res4: Dictionary = PositionalMatch.finish_match(session4, {"side": "home", "team_talk": "praise", "ht_subs": [{"out": out_id, "in": in_id}]})
+	var sub_found := false
+	var talk_event := false
+	for ev in res4["events"]:
+		if str(ev["type"]) == "sub" and str(ev["team"]) == "home" and str(ev.get("out", "")) == out_id and str(ev.get("player", "")) == in_id:
+			sub_found = true
+		if str(ev["type"]) == "talk" and str(ev["team"]) == "home" and int(ev["minute"]) == 45:
+			talk_event = true
+	_check(sub_found, "half-time substitution from the interactive plan is applied and reported")
+	_check(talk_event, "team talk is recorded as a half-time event")
+	_check(res4.has("team_talk") and str(res4["team_talk"]["id"]) == "praise" and int(res4["team_talk"]["morale"]) == 2, "result carries the applied team talk and its morale effect")
+	_check(is_equal_approx(float(res4["team_talk"]["stamina"]), 0.06) and res4["team_talk"]["tactics"].is_empty(), "result carries the talk's second-half modifiers")
+	_check(int(res4["player_stats"].get(in_id, {}).get("minutes", 0)) == 45 and int(res4["player_stats"].get(out_id, {}).get("minutes", 0)) == 45, "both players in the half-time swap are credited with 45 minutes")
+	_check(int(w4.players[in_id].season_stats.get("apps", 0)) == 1 and int(w4.players[out_id].season_stats.get("apps", 0)) == 1, "half-time swap credits one appearance each")
+	# Exact morale check for every home player who featured.
+	var goal_counts := {}
+	for ev in res4["events"]:
+		if str(ev["type"]) == "goal" and str(ev["team"]) == "home":
+			var gp := str(ev["player"])
+			goal_counts[gp] = int(goal_counts.get(gp, 0)) + 1
+	var motm4 := str(res4.get("motm", ""))
+	var morale_ok := true
+	var checked_featured := 0
+	for pid in res4["player_stats"].keys():
+		var pst: Dictionary = res4["player_stats"][pid]
+		if str(pst.get("team", "")) != "home" or int(pst.get("minutes", 0)) <= 0:
+			continue
+		var expect: int = int(old_morale.get(pid, 0)) + 2 + 2 * int(goal_counts.get(pid, 0)) + (3 if pid == motm4 else 0)
+		expect = clampi(expect, 0, 100)
+		checked_featured += 1
+		if int(w4.players[pid].morale) != expect:
+			morale_ok = false
+	_check(checked_featured >= 11 and morale_ok, "praise talk applies +2 morale to every player who featured (plus scorer/MOTM bonuses)")
+
+	# ---------------- formation and instructions at half time
+	var shape_ht: Dictionary = InMatchAI.halftime(w4, home4, "home", 0, 0, end_line, {"ai": false, "formation2": "4-4-2", "tactics2": {"mentality": 5, "pressing": 1, "passing_risk": 2}}, 0, [])
+	_check(str(shape_ht["formation"]) == "4-4-2" and int(shape_ht["tactics"]["mentality"]) == 5 and int(shape_ht["tactics"]["pressing"]) == 1 and int(shape_ht["tactics"]["passing_risk"]) == 2, "half-time plan applies formation and the three engine tactics")
+	var bad_shape: Dictionary = InMatchAI.halftime(w4, home4, "home", 0, 0, end_line, {"ai": false, "formation2": "9-9-9"}, 0, [])
+	_check(str(bad_shape["formation"]) == str(home4.formation), "unknown half-time formation falls back to the club formation")
+	# Talk + shape changes must visibly alter the simulated second half, not just metadata.
+	var w_s1 = WorldGenerator.generate(2468, ["TR"])
+	var l_s1 = w_s1.leagues["TR_L1"]
+	var s_s1: Dictionary = PositionalMatch.start_match(w_s1, w_s1.clubs[l_s1.club_ids[0]], w_s1.clubs[l_s1.club_ids[1]], Rng.new(555), {"home": {"ai": false}})
+	var res_s1: Dictionary = PositionalMatch.finish_match(s_s1, {"side": "home"})
+	var w_s2 = WorldGenerator.generate(2468, ["TR"])
+	var l_s2 = w_s2.leagues["TR_L1"]
+	var s_s2: Dictionary = PositionalMatch.start_match(w_s2, w_s2.clubs[l_s2.club_ids[0]], w_s2.clubs[l_s2.club_ids[1]], Rng.new(555), {"home": {"ai": false}})
+	var res_s2: Dictionary = PositionalMatch.finish_match(s_s2, {"side": "home", "team_talk": "praise", "formation2": "4-4-2", "tactics2": {"mentality": 5, "pressing": 1, "passing_risk": 2}})
+	var changed: bool = int(res_s1["home_goals"]) != int(res_s2["home_goals"]) or int(res_s1["away_goals"]) != int(res_s2["away_goals"]) or res_s1["stats"] != res_s2["stats"] or res_s1["events"].size() != res_s2["events"].size()
+	_check(changed, "half-time talk + formation/tactics change the simulated second half (%d-%d vs %d-%d)" % [int(res_s1["home_goals"]), int(res_s1["away_goals"]), int(res_s2["home_goals"]), int(res_s2["away_goals"])])
+	_check(int(res_s2["stats"]["home"]["possession"]) + int(res_s2["stats"]["away"]["possession"]) == 100, "second-half adjustments keep the match stats coherent")
+
+	# ---------------- GK substitution rule is enforced by the engine
+	var w5 = WorldGenerator.generate(4242, ["TR"])
+	var l5 = w5.leagues["TR_L1"]
+	var home5 = w5.clubs[l5.club_ids[0]]
+	var away5 = w5.clubs[l5.club_ids[1]]
+	var session5: Dictionary = PositionalMatch.start_match(w5, home5, away5, Rng.new(99), {"home": {"ai": false}})
+	var gk_out: String = str(session5["r1"]["end_lineups"]["home"][0])
+	var field_in := ""
+	for pid in home5.player_ids:
+		if not session5["r1"]["end_lineups"]["home"].has(pid) and str(w5.players[pid].position) != "GK" and int(w5.players[pid].injury_days) == 0:
+			field_in = pid
+			break
+	var res5: Dictionary = PositionalMatch.finish_match(session5, {"side": "home", "ht_subs": [{"out": gk_out, "in": field_in}]})
+	var bad_sub := false
+	for ev in res5["events"]:
+		if str(ev["type"]) == "sub" and str(ev.get("out", "")) == gk_out and str(ev.get("player", "")) == field_in:
+			bad_sub = true
+	_check(not bad_sub, "an outfield player cannot replace the goalkeeper at half time")
+
+	# ---------------- first-half red card carries over: player stays off, cannot be subbed
+	var wr = WorldGenerator.generate(777, ["TR"])
+	var lr = wr.leagues["TR_L1"]
+	var hr = wr.clubs[lr.club_ids[0]]
+	var ar = wr.clubs[lr.club_ids[1]]
+	var sr: Dictionary = PositionalMatch.start_match(wr, hr, ar, Rng.new(18), {"away": {"ai": false}})
+	var r1r: Dictionary = sr["r1"]
+	var red_pid := ""
+	var red_minute := 0
+	for ev in r1r["events"]:
+		if str(ev.get("type", "")) == "red":
+			red_pid = str(ev["player"])
+			red_minute = int(ev["minute"])
+			break
+	_check(red_pid != "" and int(r1r["player_stats"].get(red_pid, {}).get("minutes", 0)) == red_minute, "a first-half red card stops the player's minutes at the dismissal (%d')" % red_minute)
+	_check(r1r["end_lineups"]["away"].has(red_pid), "the sent-off player's slot is still listed in the half-time lineup")
+	var red_bench: Array = []
+	for pid in ar.player_ids:
+		if not r1r["end_lineups"]["away"].has(pid) and int(wr.players[pid].injury_days) == 0:
+			red_bench.append(pid)
+	var red_in: String = str(red_bench[0]) if red_bench.size() > 0 else ""
+	_check(red_in != "", "a bench player exists for the attempted sub")
+	var red_res: Dictionary = PositionalMatch.finish_match(sr, {"side": "away", "ht_subs": [{"out": red_pid, "in": red_in}]})
+	var bad_red_sub := false
+	var red_events_after := 0
+	var away_goal_events := 0
+	var home_goal_events := 0
+	for ev in red_res["events"]:
+		if str(ev.get("type", "")) == "sub" and (str(ev.get("out", "")) == red_pid or str(ev.get("player", "")) == red_pid):
+			bad_red_sub = true
+		if str(ev.get("type", "")) == "goal":
+			if str(ev.get("team", "")) == "away":
+				away_goal_events += 1
+			else:
+				home_goal_events += 1
+		if str(ev.get("player", "")) == red_pid and int(ev.get("minute", 0)) > red_minute:
+			red_events_after += 1
+	_check(not bad_red_sub, "a sent-off player cannot be substituted at half time")
+	_check(int(red_res["player_stats"].get(red_pid, {}).get("minutes", 0)) == red_minute, "sent-off player's match minutes stay at the dismissal minute, not 90")
+	_check(red_events_after == 0, "sent-off player takes no further part in the second half")
+	_check(away_goal_events == int(red_res["away_goals"]) and home_goal_events == int(red_res["home_goals"]), "score matches goal events after a red card")
+	var still_lineup := false
+	for pid in red_res["player_stats"].keys():
+		if str(pid) == red_pid:
+			still_lineup = true
+	_check(still_lineup, "sent-off player still has first-half stats in the result")
+
+	# ---------------- Career begin_match / finish_match / play_next_match
+	var wc1 = WorldGenerator.generate(8080, ["TR"])
+	var c1 = Career.create_with_world("Half Time", wc1.leagues["TR_L1"].club_ids[0], wc1)
+	var first: Dictionary = c1.begin_match()
+	_check(not first.is_empty() and bool(first.get("interactive", false)) and bool(first.get("half_time", false)), "begin_match returns an interactive first-half result")
+	var ht: Dictionary = first.get("halftime", {})
+	_check(ht.get("lineup", []).size() == 11 and ht.get("bench", []).size() > 0, "half-time block carries the lineup and bench")
+	_check(int(ht.get("subs_used", -1)) == 0 and int(ht.get("max_subs", 0)) == 5, "half-time block reports substitutions used and the limit")
+	var user_side: String = str(ht.get("user_side", ""))
+	var ratings_ok := true
+	for pid in ht.get("lineup", []):
+		if not ht.get("ratings", {}).has(pid):
+			ratings_ok = false
+	_check(ratings_ok, "half-time block has a first-half rating for every player on the pitch")
+	_check(c1.current_league().round_index == 0 and c1.last_match.is_empty(), "round and last_match are untouched while the match is at half time")
+	var ui_out := ""
+	for cand in ht["lineup"]:
+		if str(wc1.players[cand].position) != "GK":
+			ui_out = str(cand)
+			break
+	var ui_in: String = str(ht["bench"][0])
+	var finish_res: Dictionary = c1.finish_match({"team_talk": "calm", "ht_subs": [{"out": ui_out, "in": ui_in}]})
+	_check(not finish_res.is_empty() and str(finish_res.get("team_talk", {}).get("id", "")) == "calm", "finish_match applies the half-time plan")
+	_check(c1.current_league().round_index == 1 and not c1.last_match.is_empty() and c1.matches_managed == 1, "finish_match completes the matchday and advances the round")
+	_check(c1.last_match == finish_res and c1.finance_history.size() == 1 and c1._pending_match.is_empty(), "finish_match records the result, runs the weekly finances and clears the pending match")
+	var no_pending: Dictionary = c1.finish_match({})
+	_check(no_pending.is_empty(), "finish_match without a pending match returns an empty result")
+
+	# play_next_match remains the one-call equivalent of begin + finish (no changes).
+	var wc3 = WorldGenerator.generate(8080, ["TR"])
+	var c3 = Career.create_with_world("Half Time", wc3.leagues["TR_L1"].club_ids[0], wc3)
+	c3.begin_match()
+	var third_plan: Dictionary = c3.finish_match({})
+	var wc2 = WorldGenerator.generate(8080, ["TR"])
+	var c2 = Career.create_with_world("Half Time", wc2.leagues["TR_L1"].club_ids[0], wc2)
+	var one_call: Dictionary = c2.play_next_match(true)
+	_check(int(one_call["home_goals"]) == int(third_plan["home_goals"]) and int(one_call["away_goals"]) == int(third_plan["away_goals"]) and one_call["events"].size() == third_plan["events"].size(), "play_next_match(true) equals begin_match + finish_match with no changes")
+	_check(int(c2.matches_managed) == 1 and c2.current_league().round_index == 1 and c2.last_match == one_call, "play_next_match(true) advances the career identically")
+	# A talk/sub changes the match relative to the untouched baseline or at least records them.
+	_check(finish_res.get("team_talk", {}).get("id", "") == "calm" and not third_plan.has("team_talk"), "the half-time plan is applied on the interactive path and absent when no talk is chosen")

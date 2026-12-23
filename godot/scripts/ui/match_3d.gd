@@ -5,6 +5,7 @@ extends Node3D
 ## then plays the event timeline over MATCH_DURATION real seconds.
 
 signal finished
+signal halted
 
 const PITCH_LENGTH := 105.0
 const PITCH_WIDTH := 68.0
@@ -23,6 +24,9 @@ var _minute := 0.0
 var _speed := 90.0 / MATCH_DURATION
 var _time := 0.0
 var _finished := false
+var _pause_at := -1.0
+var _paused := false
+var _halted_sent := false
 var _home_goals := 0
 var _away_goals := 0
 var _rng := RandomNumberGenerator.new()
@@ -739,11 +743,13 @@ func _build_ball() -> void:
 # ---------------------------------------------------------------- match loop
 
 func _process(delta: float) -> void:
-	if _finished or _result.is_empty():
+	if _finished or _paused or _result.is_empty():
 		return
 	_adapt_quality(delta)
 	_time += delta
 	_minute = minf(90.0, _minute + delta * _speed)
+	if _pause_at > 0.0 and _minute >= _pause_at:
+		_minute = _pause_at
 	while _event_index < _events.size() and float(_events[_event_index]["minute"]) <= _minute:
 		_apply_event(_events[_event_index])
 		_event_index += 1
@@ -751,6 +757,12 @@ func _process(delta: float) -> void:
 		_celebrate_timer = maxf(0.0, _celebrate_timer - delta)
 	_update_from_timeline(delta)
 	_update_camera(delta)
+	if _pause_at > 0.0 and _minute >= _pause_at:
+		_paused = true
+		if not _halted_sent:
+			_halted_sent = true
+			halted.emit()
+		return
 	if _minute >= 90.0 and _event_index >= _events.size():
 		_minute = 90.0
 		_finished = true
@@ -787,6 +799,14 @@ func _apply_event(ev: Dictionary) -> void:
 			last_event_text = "%d'  RED CARD  %s" % [last_event_minute, pname]
 		"offside":
 			last_event_text = "%d'  Offside" % last_event_minute
+		"sub":
+			last_event_text = "%d'  %s" % [last_event_minute, str(ev.get("text", "Substitution"))]
+			var out_id := str(ev.get("out", ""))
+			var in_id := str(ev.get("player", ""))
+			var line: Array = _home_lineup if team == "home" else _away_lineup
+			var li := line.find(out_id)
+			if li >= 0 and in_id != "":
+				line[li] = in_id
 		"half":
 			last_event_text = "Half time"
 		_:
@@ -919,8 +939,46 @@ func _adapt_quality(delta: float) -> void:
 		_key_light.shadow_enabled = false
 
 
+func pause_at(minute: float) -> void:
+	## Stops the replay at `minute` and emits `halted` (interactive half time).
+	_pause_at = minute
+	_paused = false
+	_halted_sent = false
+
+
+func resume_with(result: Dictionary) -> void:
+	## Continues the replay into the second half with the merged match result.
+	_result = result
+	_events = result.get("events", []).duplicate(true)
+	_event_index = 0
+	while _event_index < _events.size() and int(_events[_event_index].get("minute", 0)) <= 44:
+		_event_index += 1
+	var tl: Dictionary = result.get("timeline", {})
+	if not tl.is_empty():
+		_tl_players = tl.get("players", PackedFloat32Array())
+		_tl_ball = tl.get("ball", PackedFloat32Array())
+		_tl_record = int(tl.get("record_every", 5))
+		_tl_frames = _tl_players.size() / 44
+		_tl_ball_frames = _tl_ball.size() / 3
+	_pause_at = -1.0
+	_paused = false
+	_halted_sent = false
+	_finished = false
+	last_event_text = "Second half"
+
+
 func skip() -> void:
-	if _finished:
+	if _finished or _paused:
+		return
+	if _pause_at > 0.0 and _pause_at < 90.0 and _minute < _pause_at:
+		_minute = _pause_at
+		while _event_index < _events.size() and float(_events[_event_index]["minute"]) <= _minute:
+			_apply_event(_events[_event_index])
+			_event_index += 1
+		_paused = true
+		if not _halted_sent:
+			_halted_sent = true
+			halted.emit()
 		return
 	while _event_index < _events.size():
 		_apply_event(_events[_event_index])
