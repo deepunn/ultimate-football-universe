@@ -137,3 +137,10 @@
 - No sound assets exist in the project, so audio is synthesised: whistle (vibrato chirp), kick (thump + transient), goal roar (swelling filtered noise) and a 3 s looping crowd bed, all 16-bit mono PCM at 22,050 Hz with a cached stream builder.
 - The match screen starts the crowd loop and plays one-shots from the commentary flow; volume is persisted (Off-100%) and applied to the master bus at boot.
 - Tests: 438 core / 145 UI.
+
+## Iteration 19 - phone-width layout pass (v0.20.0 work)
+
+- Files: `scripts/ui/responsive.gd` (new), `scripts/ui/career_screen.gd`, `scripts/ui/menu_screen.gd`, `scripts/ui/settings_screen.gd`, `tests/test_ui.gd`.
+- Breakpoints (phone <640, compact <900, wide) drive: tighter career content margins, a narrower sidebar that collapses behind a NAV toggle on phones, vertically stacked menu/settings columns with smaller page margins and titles, and a reduced squad table (name/pos/overall/view) on narrow widths.
+- Found and fixed: labels created for optional columns but not added to the tree leaked at exit (RID/ObjectDB leak warnings); they are now created only when shown.
+- Tests: 438 core / 152 UI.

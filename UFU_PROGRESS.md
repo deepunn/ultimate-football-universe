@@ -2,9 +2,15 @@
 
 ## Current phase
 
-Phase 19 - procedural audio (match ambience and SFX with a persisted volume setting), on top of colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.19.0, unreleased on main).
+Phase 20 - phone-width responsive layout pass (collapsible career sidebar, adaptive margins, stacked menu/settings columns, reduced squad columns), on top of procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.20.0, unreleased on main).
 
-## Completed in the latest iteration (v0.19.0 work)
+## Completed in the latest iteration (v0.20.0 work)
+
+- Mobile narrow-layout pass: a new pure `scripts/ui/responsive.gd` defines the breakpoints (phone <640, compact <900, wide) and layout decisions. The career shell shrinks its content margins on narrow widths, narrows the sidebar and hides it behind a NAV toggle on phones; the main menu and settings screen stack their two columns vertically and use tighter page margins; the squad table drops secondary columns (number, age, value, morale) on narrow widths.
+- Found and fixed while validating: conditionally created labels that were never added to the tree leaked at exit (RID/ObjectDB leak warnings); they are now only created when shown.
+- 438 core checks + 152 UI checks pass.
+
+## Completed in the v0.19.0 iteration
 
 - Procedural audio (`scripts/core/audio_synth.gd`): no sound assets are shipped, so a referee whistle, ball kick, goal roar and a looping crowd ambience bed are synthesised as deterministic 16-bit mono PCM (22,050 Hz) in GDScript, with a cached stream builder.
 - The match screen plays the crowd loop during every match and one-shot effects driven by the commentary flow (goal -> roar, save/miss/penalty/corner/free kick -> kick, half/full time -> whistle, kickoff whistle). Sound volume (Off/25/50/75/100%) is a persisted setting in the Settings accessibility panel and is applied to the master bus at boot.
@@ -104,13 +110,12 @@ Phase 19 - procedural audio (match ambience and SFX with a persisted volume sett
 2. Dynamic events; media questions reacting to form and transfers.
 3. Expanded world: cup competitions and continental qualification, more leagues from the pipeline.
 4. Database editor, mod manager.
-5. Mobile narrow-layout pass (collapsible sidebar, table columns) guided by `MOBILE_UI_QA_REPORT.md`.
-6. Skeletal animation and richer player sprites in the 2D/3D match.
+5. Skeletal animation and richer player sprites in the 2D/3D match.
 
 ## Latest tests
 
-- `run_tests.gd`: 438 passed, 0 failed (~80 s).
-- `test_ui.gd`: 145 passed, 0 failed.
+- `run_tests.gd`: 438 passed, 0 failed (~81 s).
+- `test_ui.gd`: 152 passed, 0 failed.
 
 ## Known bugs
 

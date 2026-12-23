@@ -37,6 +37,7 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Database editor / mods | 0 | Not started |
 | Training | 4 | 8 focus areas, attribute development, fitness/injury/morale effects, weekly report, training-ground facility multiplier; UI + tests |
 | Audio | 4 | Procedural 16-bit PCM synthesis (`audio_synth.gd`): whistle, kick, goal roar and looping crowd ambience played by the match screen; volume setting persisted; tested in core and UI | No music or recorded samples; headless tests verify the data, not the sound on device |
-| Settings screen | 5 | Match presentation default, UI/text scale, reduced motion, colour mode (default/colour-blind/high-contrast), save management, credits/attribution; persisted in user://settings.cfg; functional |
+| Mobile layout | 4 | Responsive breakpoints (`responsive.gd`), collapsible career sidebar with NAV toggle, adaptive margins, stacked menu/settings columns, reduced squad columns on narrow widths; tested headlessly by forcing widths | Safe areas and real touch scrolling still need on-device verification |
+| Settings screen | 5 | Match presentation default, UI/text scale, reduced motion, colour mode (default/colour-blind/high-contrast), sound volume, save management, credits/attribution; persisted in user://settings.cfg; functional |
 | Main menu | 4 | Continue/new/load/settings; every entry has a working destination |
 | Documentation | 5 | Status, decisions, tests, builds, releases, attribution, performance kept current |

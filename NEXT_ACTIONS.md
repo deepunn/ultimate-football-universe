@@ -1,11 +1,10 @@
 # NEXT ACTIONS
 
-1. **User:** install the latest APK on the tablet and confirm the app launches; authorize a release when the big release is ready (main is at v0.19.0 work, unreleased).
+1. **User:** install the latest APK on the tablet and confirm the app launches; authorize a release when the big release is ready (main is at v0.20.0 work, unreleased).
 2. Live in-play substitutions/instructions and richer match presentation.
 3. Cup competitions and continental qualification, dynamic events, more leagues from the pipeline; optimization pass for positional match and world round.
 4. Database editor / mod manager.
-5. Mobile narrow-layout pass (collapsible sidebar, table columns) guided by `MOBILE_UI_QA_REPORT.md`.
-6. Skeletal animation and richer player sprites in the 2D/3D match.
+5. Skeletal animation and richer player sprites in the 2D/3D match.
 
 ## Blocked
 

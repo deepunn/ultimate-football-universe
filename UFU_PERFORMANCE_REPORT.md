@@ -99,3 +99,8 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 
 - Audio is synthesised once per sound and cached (static cache in `audio_synth.gd`); the crowd loop is ~132 KB of PCM generated on first use, short effects are a few KB. Playback is two `AudioStreamPlayer`s on the match screen, so the per-frame cost is nil.
 - Core suite: 438 checks in ~80 s. UI suite: 145 checks. Actual sound quality on the device cannot be verified headlessly.
+
+## v0.20.0 checks
+
+- Responsive layout is computed once per screen build (breakpoints and a few container choices) and re-applied only when the layout is forced; no per-frame cost. The narrow squad rows render fewer controls, so phone width is cheaper, not heavier.
+- Core suite: 438 checks in ~81 s. UI suite: 152 checks (adds breakpoint, sidebar collapse/restore, squad-column and settings persistence checks).

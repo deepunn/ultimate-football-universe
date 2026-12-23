@@ -50,6 +50,7 @@ scripts/ui/                 screens and presentation
   match_3d.gd               3D stadium driven by the timeline
   phone_screen.gd           in-game smartphone with 8 apps
   ui.gd                     design system (colours, panels, buttons, labels, bars)
+  responsive.gd             phone/compact/wide breakpoints and layout decisions
 tests/                      headless suites and developer helpers
 ```
 
@@ -93,13 +94,13 @@ tests/                      headless suites and developer helpers
 
 - `AppSettings` stores UI preferences in `user://settings.cfg` (ConfigFile); `App` loads them at boot, applies the colour palette (`UI.apply_palette`) and `content_scale_factor`, and passes reduced motion to the match views.
 - `App` owns the current screen and career; screens are plain `Control` trees built in code with the `UI` helper library (dark/gold palette, panels, buttons, labels, progress bars, wrapped labels).
-- `CareerScreen` has a fixed top bar (club, date, budget, phone/save/menu), a 10-item sidebar (Dashboard, Squad, Tactics, Transfers, Youth Academy, Training, Finances, Boardroom, League Table, Media & Press), a scrollable content area and a bottom "PLAY NEXT MATCH" button.
+- `CareerScreen` has a fixed top bar (club, date, budget, phone/save/menu), a 10-item sidebar (Dashboard, Squad, Tactics, Transfers, Youth Academy, Training, Finances, Boardroom, League Table, Media & Press), a scrollable content area and a bottom "PLAY NEXT MATCH" button. `Responsive` breakpoints shrink margins, narrow the sidebar and collapse it behind a NAV button on phones; menus and settings stack vertically on narrow screens and dense tables drop secondary columns.
 - `MatchScreen` hosts the 2D/3D view, scoreboard, ticker, controls, ratings panel and full-time summary, and owns the match audio (crowd ambience loop plus one-shot commentary-driven effects).
 
 ## Testing architecture
 
 - `tests/run_tests.gd`: headless core checks (438) using slots 4-7.
-- `tests/test_ui.gd`: headless full-flow UI checks (145) driving the real `main.tscn` with slot 1.
+- `tests/test_ui.gd`: headless full-flow UI checks (152) driving the real `main.tscn` with slot 1.
 - `tests/_shot.gd`: Xvfb screenshot harness (27 shots) driving the real UI; `_shot_match.gd` captures the 3D view (5 shots); both clean slot 1 before and after.
 - Run suites sequentially (shared `user://saves`).
 

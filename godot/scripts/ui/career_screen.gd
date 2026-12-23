@@ -13,6 +13,7 @@ const Youth = preload("res://scripts/core/youth.gd")
 const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
+const Responsive = preload("res://scripts/ui/responsive.gd")
 
 var _app
 var _career
@@ -38,6 +39,10 @@ var _board_notice := ""
 var _player_notice := ""
 var _player_notice_pid := ""
 var _current_player_id := ""
+var _sidebar_panel: PanelContainer
+var _pad: MarginContainer
+var _nav_toggle: Button
+var _layout_mode := "wide"
 
 
 func build(app) -> Control:
@@ -77,6 +82,8 @@ func _ready() -> void:
 	money_box.add_child(UI.label("Bank %s" % UI.money(int(_career.personal.get("bank", 0))), 13, UI.MUTED))
 	_toast = UI.label("", 13, UI.GREEN_LIGHT)
 	top.add_child(_toast)
+	_nav_toggle = UI.small_button("NAV", Callable(self, "_on_toggle_nav"))
+	top.add_child(_nav_toggle)
 	top.add_child(UI.small_button("PHONE", Callable(self, "_on_phone")))
 	top.add_child(UI.small_button("SAVE", Callable(self, "_on_save")))
 	top.add_child(UI.small_button("MENU", Callable(self, "_on_menu")))
@@ -89,6 +96,7 @@ func _ready() -> void:
 	var nav_panel := UI.panel(UI.SURFACE, 0, 14)
 	nav_panel.custom_minimum_size = Vector2(230, 0)
 	body.add_child(nav_panel)
+	_sidebar_panel = nav_panel
 	var nav := UI.vbox(4)
 	nav_panel.add_child(nav)
 	nav.add_child(UI.label("CLUB", 12, UI.MUTED, true))
@@ -122,12 +130,34 @@ func _ready() -> void:
 	pad.add_theme_constant_override("margin_top", 18)
 	pad.add_theme_constant_override("margin_bottom", 24)
 	scroll.add_child(pad)
+	_pad = pad
 	_content = UI.vbox(14)
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pad.add_child(_content)
 
 	_refresh_nav()
 	_show_tab("dashboard")
+	_apply_layout(get_viewport_rect().size.x)
+
+
+func _apply_layout(width: float) -> void:
+	## Phone-width pass: margins shrink, the sidebar narrows and collapses
+	## behind the NAV button on phones.
+	_layout_mode = Responsive.mode_for(width)
+	if _sidebar_panel != null:
+		_sidebar_panel.custom_minimum_size = Vector2(Responsive.sidebar_width(width), 0)
+		_sidebar_panel.visible = _layout_mode != "phone"
+	if _nav_toggle != null:
+		_nav_toggle.visible = _layout_mode != "wide"
+	if _pad != null:
+		var m: int = Responsive.content_margin(width)
+		_pad.add_theme_constant_override("margin_left", m)
+		_pad.add_theme_constant_override("margin_right", m)
+
+
+func _on_toggle_nav() -> void:
+	if _sidebar_panel != null:
+		_sidebar_panel.visible = not _sidebar_panel.visible
 
 
 func _process(delta: float) -> void:
@@ -362,6 +392,13 @@ func _stat_card(title: String, value: String, sub: String) -> PanelContainer:
 
 # ---------------------------------------------------------------- Squad
 
+func _squad_columns() -> Array:
+	## Phone-width layouts drop the secondary columns so a row fits.
+	if _layout_mode == "wide":
+		return [["#", 40], ["NAME", 0], ["POS", 56], ["AGE", 48], ["OVR", 52], ["VALUE", 90], ["MORALE", 80], ["", 64]]
+	return [["NAME", 0], ["POS", 56], ["OVR", 52], ["", 64]]
+
+
 func _build_squad() -> void:
 	var club = _career.current_club()
 	var players: Array = _career.world.squad_of(club.id)
@@ -377,7 +414,7 @@ func _build_squad() -> void:
 	_content.add_child(header)
 	var hh := UI.hbox(10)
 	header.add_child(hh)
-	var cols := [["#", 40], ["NAME", 0], ["POS", 56], ["AGE", 48], ["OVR", 52], ["VALUE", 90], ["MORALE", 80], ["", 64]]
+	var cols := _squad_columns()
 	for col in cols:
 		var l := UI.label(col[0], 12, UI.MUTED, true)
 		if col[1] == 0:
@@ -392,9 +429,10 @@ func _build_squad() -> void:
 		_content.add_child(row_panel)
 		var h := UI.hbox(10)
 		row_panel.add_child(h)
-		var num := UI.label(str(p.squad_number), 14, UI.MUTED)
-		num.custom_minimum_size = Vector2(40, 0)
-		h.add_child(num)
+		if _layout_mode == "wide":
+			var num := UI.label(str(p.squad_number), 14, UI.MUTED)
+			num.custom_minimum_size = Vector2(40, 0)
+			h.add_child(num)
 		var name_v := UI.vbox(1)
 		name_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(name_v)
@@ -408,22 +446,24 @@ func _build_squad() -> void:
 		pos.custom_minimum_size = Vector2(56, 0)
 		pos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		h.add_child(pos)
-		var age := UI.label(str(p.age), 14, UI.MUTED)
-		age.custom_minimum_size = Vector2(48, 0)
-		age.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		h.add_child(age)
+		if _layout_mode == "wide":
+			var age := UI.label(str(p.age), 14, UI.MUTED)
+			age.custom_minimum_size = Vector2(48, 0)
+			age.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			h.add_child(age)
 		var ovr := UI.label(str(p.overall), 16, _ovr_color(p.overall), true)
 		ovr.custom_minimum_size = Vector2(52, 0)
 		ovr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		h.add_child(ovr)
-		var val := UI.label(UI.money(p.value), 14, UI.MUTED)
-		val.custom_minimum_size = Vector2(90, 0)
-		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		h.add_child(val)
-		var mor := UI.label(str(p.morale), 14, UI.MUTED)
-		mor.custom_minimum_size = Vector2(80, 0)
-		mor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		h.add_child(mor)
+		if _layout_mode == "wide":
+			var val := UI.label(UI.money(p.value), 14, UI.MUTED)
+			val.custom_minimum_size = Vector2(90, 0)
+			val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			h.add_child(val)
+			var mor := UI.label(str(p.morale), 14, UI.MUTED)
+			mor.custom_minimum_size = Vector2(80, 0)
+			mor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			h.add_child(mor)
 		var view := UI.small_button("VIEW", Callable(self, "_show_player").bind(p.id))
 		view.custom_minimum_size = Vector2(64, 34)
 		h.add_child(view)

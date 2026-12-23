@@ -35,7 +35,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 |---|---|---|
 | ![Boardroom](docs/screenshots/21_boardroom.png) | ![Player talk](docs/screenshots/23_player_talk.png) | ![Media](docs/screenshots/19_media.png) |
 
-## What works today (v0.19.0)
+## What works today (v0.20.0)
 
 - **Real football world database:** 39 countries, 53 leagues, 920 clubs and 23,753 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
@@ -63,7 +63,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **Player conversations:** talk to any squad player once a week - praise, encourage, demand more, promise playing time (tracked over the next four rounds) or clear the air over a transfer request. Players have a relationship score, remember talks, and unhappy players or broken promises lead to transfer requests.
 - **Saves:** 8 slots in `user://saves`, gzip-compressed binary format with SHA-256 checksum, automatic backup and fallback on corruption; the real-world career is stored compactly (~1 MB) and the shipped database is re-read on load; legacy JSON saves still load. Autosave after every match.
 
-Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): live in-play (mid-half) management from the touchline, cup/continental competitions, skeletal animation and motion matching, full master-prompt scale (158 countries etc.), database editor/mods and phone-width layout polish.
+Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): live in-play (mid-half) management from the touchline, cup/continental competitions, skeletal animation and motion matching, full master-prompt scale (158 countries etc.) and database editor/mods.
 
 ## Run and test locally (no editor needed)
 
@@ -71,7 +71,7 @@ Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): live
 # Core logic tests (438 checks)
 godot --headless --path godot --script res://tests/run_tests.gd
 
-# UI flow smoke test (145 checks, headless)
+# UI flow smoke test (152 checks, headless)
 godot --headless --path godot --script res://tests/test_ui.gd
 
 # Rendered screenshots (needs Xvfb + OpenGL3; works under PRoot)

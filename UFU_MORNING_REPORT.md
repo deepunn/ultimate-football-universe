@@ -118,3 +118,8 @@
 
 - Match audio: looping crowd ambience plus whistle, kick and goal-roar effects synthesised in GDScript (no assets), with a persisted volume setting in Settings.
 - Tests now 438 core + 145 UI. No release tagged; publishing needs your authorization.
+
+## Update - phone-width layout pass (v0.20.0 work)
+
+- Narrow layouts now shrink margins, collapse the career sidebar behind NAV, stack the menu/settings columns and drop secondary squad columns.
+- Tests now 438 core + 152 UI. No release tagged; publishing needs your authorization.

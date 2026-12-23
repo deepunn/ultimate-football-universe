@@ -2,7 +2,7 @@
 
 This file maps the master development prompt's feature areas to what actually exists in the codebase, with evidence and honest gaps. Levels match `FEATURE_COMPLETION_MATRIX.md`: 0 Not started, 1 Designed, 2 Basic, 3 Functional, 4 Integrated, 5 Tested and polished, 6 Production-ready.
 
-Last updated: 2026-12-23 (v0.19.0 work, unreleased).
+Last updated: 2026-12-23 (v0.20.0 work, unreleased).
 
 | Master prompt area | Level | Implemented (evidence) | Gaps / next |
 |---|---|---|---|
@@ -26,7 +26,7 @@ Last updated: 2026-12-23 (v0.19.0 work, unreleased).
 | Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format, autosave after matches; new state persists with old-save defaults | No cloud sync (offline by design) |
 | Database editor / mods | 0 | Not started | Planned: JSON world overrides + mod folder + in-game editor |
 | Audio | 4 | Procedural audio synthesised in GDScript (no assets): referee whistle, kick, goal roar and a looping crowd ambience during matches, driven by the commentary flow; persisted volume setting (Off-100%) applied to the master bus | No music, per-club chants or UI click sounds; quality is simple synthesis, not recorded samples |
-| UI / UX | 4 | Dark/gold design system, 10-tab career shell, responsive containers, 40-54 px touch targets, 27 verified screenshots at 1280x800 | Phone-width layout, collapsible sidebar, safe areas, touch scrolling unverified |
+| UI / UX | 5 | Dark/gold design system with colour modes, 10-tab career shell, responsive containers: breakpoints (phone/compact/wide), collapsible sidebar behind NAV on phones, adaptive margins, stacked menu/settings columns and reduced squad columns on narrow widths, 40-54 px touch targets, 27 verified screenshots at 1280x800 | Safe areas and touch scrolling still unverified on device; transfer rows are still dense at phone width |
 | Accessibility | 4 | Interface & text scale (90-130%), reduced motion (goal flash, weather animation, 3D celebrations), and three persisted colour modes: default, colour-blind safe (Okabe-Ito blue/orange) and high contrast; settings persist | No screen-reader support (not feasible in this stack); layout pass for phone widths still open |
 | Performance | 4 | Measured world build ~2.1-2.6 s, matchday ~1.1 s, save ~1 MB / 0.1-0.2 s, positional match ~1.4 s; 2D default view | No on-device profiling; world build/load CPU-bound |
 | Android delivery | 4 | CI builds signed arm64 debug APK, verified by aapt/apksigner; v0.5.0 published | On-device install/launch still needs the user; big release pending |

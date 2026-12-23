@@ -78,3 +78,8 @@ Chronological log of autonomous development iterations. Details per session are 
 ## Iteration 17 - procedural audio (v0.19.0)
 - `audio_synth.gd`: asset-free whistle/kick/cheer/crowd synthesis; match screen ambience + effects from the commentary flow; persisted volume setting.
 - Tests: 438 core / 145 UI.
+
+## Iteration 18 - phone-width layout pass (v0.20.0)
+- `responsive.gd` breakpoints + collapsible career sidebar (NAV), adaptive margins, stacked menu/settings, reduced squad columns.
+- Fixed an orphan-label leak found by the RID leak report.
+- Tests: 438 core / 152 UI.

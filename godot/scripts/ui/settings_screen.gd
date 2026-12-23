@@ -6,6 +6,7 @@ const UI = preload("res://scripts/ui/ui.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const AppSettings = preload("res://scripts/core/app_settings.gd")
 const PitchBackdrop = preload("res://scripts/ui/pitch_backdrop.gd")
+const Responsive = preload("res://scripts/ui/responsive.gd")
 
 var _app
 var _view_opt: OptionButton
@@ -23,12 +24,14 @@ func _ready() -> void:
 	var backdrop = PitchBackdrop.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
+	var width: float = get_viewport_rect().size.x
+	var narrow: bool = Responsive.is_narrow(width)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 48)
-	margin.add_theme_constant_override("margin_right", 48)
-	margin.add_theme_constant_override("margin_top", 32)
-	margin.add_theme_constant_override("margin_bottom", 28)
+	margin.add_theme_constant_override("margin_left", Responsive.page_margin(width))
+	margin.add_theme_constant_override("margin_right", Responsive.page_margin(width))
+	margin.add_theme_constant_override("margin_top", 16 if narrow else 32)
+	margin.add_theme_constant_override("margin_bottom", 16 if narrow else 28)
 	add_child(margin)
 	var root := UI.vbox(16)
 	margin.add_child(root)
@@ -37,9 +40,9 @@ func _ready() -> void:
 	header.add_child(UI.button("BACK", Callable(self, "_on_back"), false, 44))
 	header.add_child(UI.label("SETTINGS", 30, UI.GOLD, true))
 	header.add_child(UI.spacer())
-	header.add_child(UI.label("v0.19.0  ·  Godot 4.8  ·  Offline single-player", 14, UI.MUTED))
+	header.add_child(UI.label("v0.20.0  ·  Godot 4.8  ·  Offline single-player", 14, UI.MUTED))
 
-	var body := UI.hbox(20)
+	var body: BoxContainer = UI.vbox(20) if narrow else UI.hbox(20)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(body)
 
@@ -125,7 +128,8 @@ func _ready() -> void:
 
 	# Right: credits.
 	var right := UI.vbox(14)
-	right.custom_minimum_size = Vector2(420, 0)
+	if not narrow:
+		right.custom_minimum_size = Vector2(420, 0)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
 	var credits := UI.panel(UI.SURFACE, 14, 18, UI.OUTLINE)

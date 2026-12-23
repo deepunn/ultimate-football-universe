@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.20.0 work (mobile narrow-layout pass)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (438 checks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 438/438** (~81 s) |
+| UI smoke test (152 checks: adds breakpoint mapping, sidebar collapse/NAV/restore, phone squad columns and the settings persistence checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 152/152** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.19.0 work (procedural audio)
 
 | Test | Command | Result |

@@ -2,14 +2,14 @@
 
 Consolidated test evidence. Detailed per-release history is in `TEST_STATUS.md`; visual checks are in `VISUAL_QA_REPORT.md`; mobile limits are in `MOBILE_UI_QA_REPORT.md`.
 
-Last run: 2026-12-23, v0.19.0 work (unreleased).
+Last run: 2026-12-23, v0.20.0 work (unreleased).
 
 ## Automated suites
 
 | Suite | Command | Result | Time |
 |---|---|---|---|
-| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **438 passed, 0 failed** | ~80 s |
-| UI flow (`tests/test_ui.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/test_ui.gd` | **145 passed, 0 failed** | not separately timed |
+| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **438 passed, 0 failed** | ~81 s |
+| UI flow (`tests/test_ui.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/test_ui.gd` | **152 passed, 0 failed** | not separately timed |
 | Main scene boot | `godot --headless --path godot --quit-after 3` | PASS, no errors | <5 s |
 | Rendered screenshots (`tests/_shot.gd`) | `xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --rendering-driver opengl3 --resolution 1280x800 --script res://tests/_shot.gd` | 27 PNGs written, inspected | ~1-2 min |
 | 3D match screenshots (`tests/_shot_match.gd`) | same Xvfb command with `_shot_match.gd` | 5 PNGs written (kickoff, mid, half time, late, end), inspected | ~1 min |
@@ -39,7 +39,7 @@ Run core and UI suites sequentially: both use `user://saves` and would race on s
 - Commentary: deterministic per event, player names, varied phrasings for repeated events, goal lines carry the running score, every kind produces a line, unknown events fall back to the engine text.
 - AI manager: tactics selection, in-match adaptation, AI transfers, academy repair, weekly refresh.
 
-## UI coverage (145 checks)
+## UI coverage (152 checks)
 
 Boot -> new career -> dashboard -> squad -> player profile -> player talk (held + weekly block) -> boardroom (funds request, cooldown block, facility upgrade) -> tactics (incl. auto-subs toggle) -> transfers (buy/sell, bid panel, closed window, scouting, free-agent signing outside the window, LOAN with squad/profile status, loan blocked outside the window) -> youth academy (promote/release) -> media (press conference + history) -> training -> finances -> phone apps -> social -> table -> 2D/3D match -> half-time panel (halt at 45, talk, formation, tactics, GK rule, GK-for-GK sub + undo, outfield sub) -> replay availability/start -> second half -> camera -> ratings panel -> MOTM -> skip -> autosave -> load (persistence of training focus, facility level, talk history, loans) -> next season (loans returned, free-agent pool carried over).
 
@@ -52,4 +52,4 @@ Boot -> new career -> dashboard -> squad -> player profile -> player talk (held 
 - No on-device (Android tablet) test run: PRoot cannot install APKs; requires the user.
 - No phone-width or portrait layout tests.
 - No automated performance regression test; numbers are measured manually (see `UFU_PERFORMANCE_REPORT.md`).
-- No CI run recorded yet for the v0.19.0 commit; CI runs core + UI tests before export on push/tag.
+- No CI run recorded yet for the v0.20.0 commit; CI runs core + UI tests before export on push/tag.

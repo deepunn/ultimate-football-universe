@@ -2,6 +2,7 @@ extends Control
 ## Main menu: New Career, Load Career, Quit.
 
 const UI = preload("res://scripts/ui/ui.gd")
+const Responsive = preload("res://scripts/ui/responsive.gd")
 const PitchBackdrop = preload("res://scripts/ui/pitch_backdrop.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const WorldGenerator = preload("res://scripts/data/world_generator.gd")
@@ -21,25 +22,28 @@ func _ready() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 
+	var width: float = get_viewport_rect().size.x
+	var narrow: bool = Responsive.is_narrow(width)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 48)
-	margin.add_theme_constant_override("margin_right", 48)
-	margin.add_theme_constant_override("margin_top", 36)
-	margin.add_theme_constant_override("margin_bottom", 28)
+	margin.add_theme_constant_override("margin_left", Responsive.page_margin(width))
+	margin.add_theme_constant_override("margin_right", Responsive.page_margin(width))
+	margin.add_theme_constant_override("margin_top", 20 if narrow else 36)
+	margin.add_theme_constant_override("margin_bottom", 20 if narrow else 28)
 	add_child(margin)
 
-	var root := UI.hbox(48)
+	var root: BoxContainer = UI.vbox(20) if narrow else UI.hbox(48)
 	margin.add_child(root)
 
 	# Left column: brand + menu actions
 	var left := UI.vbox(14)
-	left.custom_minimum_size = Vector2(420, 0)
+	if not narrow:
+		left.custom_minimum_size = Vector2(420, 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(left)
 
-	left.add_child(UI.label("ULTIMATE", 54, UI.TEXT, true))
-	left.add_child(UI.label("FOOTBALL UNIVERSE", 42, UI.GOLD, true))
+	left.add_child(UI.label("ULTIMATE", 40 if narrow else 54, UI.TEXT, true))
+	left.add_child(UI.label("FOOTBALL UNIVERSE", 30 if narrow else 42, UI.GOLD, true))
 	left.add_child(UI.label("FOOTBALL MANAGEMENT  ·  MATCH ENGINE  ·  CAREER", 14, UI.MUTED, true))
 	left.add_child(UI.spacer())
 
@@ -69,7 +73,7 @@ func _ready() -> void:
 	menu.add_child(_load_box)
 
 	left.add_child(UI.spacer())
-	left.add_child(UI.label("v0.19.0  ·  Godot 4.8  ·  Offline single-player", 13, UI.MUTED))
+	left.add_child(UI.label("v0.20.0  ·  Godot 4.8  ·  Offline single-player", 13, UI.MUTED))
 
 	# Right column: feature panel
 	var right := UI.vbox(16)
