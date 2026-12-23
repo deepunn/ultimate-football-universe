@@ -85,6 +85,13 @@ func _run() -> void:
 	var ms = app.current_screen
 	_check(ms != null and ms.get("_match") != null, "match screen with 2D match is shown")
 	_check(app.career.current_league().round_index == 0, "round is not advanced while the match is at half time")
+	_check(ms._replay_btn != null and bool(ms._replay_btn.disabled) == not bool(ms._match.has_replay()), "replay button follows goal availability")
+	var replay_before: float = float(ms._match._minute)
+	var replayed: bool = bool(ms._match.replay_last_goal())
+	_check(replayed == bool(ms._match.has_replay()), "replay starts only when a goal is available")
+	if replayed:
+		await _frames(2)
+		_check(float(ms._match._minute) < replay_before, "replay rewinds to before the goal")
 	_check(bool(ms._result.get("interactive", false)), "match screen receives the interactive first-half result")
 	ms._on_skip()
 	await _frames(2)

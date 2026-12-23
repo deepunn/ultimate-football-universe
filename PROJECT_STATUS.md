@@ -3,7 +3,7 @@
 - **Phase:** 13 - Accessibility (UI scale, reduced motion) and persistent settings on top of promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.13.0 (versionCode 13, unreleased)
+- **Version:** 0.14.0 (versionCode 14, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -38,7 +38,8 @@
 - [x] In-match injuries with recovery days, half-time AI replacement and INJURED rows for the manager
 - [x] Promotion/relegation between divisions at every season rollover, with the manager's league following the club
 - [x] Persistent settings and accessibility: UI/text scale, reduced motion, applied at boot
-- [x] Automated tests: 372 core checks + 119 UI flow checks, all headless (run in CI before export)
+- [x] Slow-motion goal replay in the 2D and 3D match views with score-aware goal commentary
+- [x] Automated tests: 372 core checks + 121 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves

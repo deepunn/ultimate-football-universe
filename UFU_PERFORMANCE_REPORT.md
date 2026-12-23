@@ -69,3 +69,7 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 - Settings persistence is a small ConfigFile read at boot and a write when a setting changes; no per-frame cost.
 - `content_scale_factor` scales the final canvas, so UI layout logic is unchanged; the default 100% keeps the existing rendering cost.
 - Core suite: 372 checks in ~71 s. UI suite: 119 checks.
+
+## v0.14.0 checks
+
+- Goal replay only rewinds the existing recorded timeline at 45% speed for ~1 match minute; no extra simulation and no effect on the result. Core suite 372 checks, UI suite 121 checks.

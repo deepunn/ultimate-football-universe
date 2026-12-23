@@ -32,6 +32,7 @@ var _home_club
 var _away_club
 var _minute_at_switch := 0.0
 var _ratings_btn: Button
+var _replay_btn: Button
 var _ratings_panel: Control
 var _live_lbl: Label
 var _weather_lbl: Label
@@ -259,6 +260,10 @@ func _build_overlay() -> void:
 	_event_lbl = UI.label("Kick-off", 17, UI.TEXT, true)
 	_event_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ticker_h.add_child(_event_lbl)
+	_replay_btn = UI.small_button("REPLAY", Callable(self, "_on_replay"))
+	_replay_btn.custom_minimum_size = Vector2(100, 38)
+	_replay_btn.disabled = true
+	ticker_h.add_child(_replay_btn)
 	_ratings_btn = UI.small_button("RATINGS", Callable(self, "_on_toggle_ratings"))
 	_ratings_btn.custom_minimum_size = Vector2(110, 38)
 	_ratings_btn.visible = false
@@ -326,6 +331,8 @@ func _process(delta: float) -> void:
 	var sc := _score_at(float(_match._minute))
 	_score_lbl.text = "%d - %d" % [sc.x, sc.y]
 	_event_lbl.text = _match.last_event_text
+	if _replay_btn != null and _match.has_method("has_replay"):
+		_replay_btn.disabled = not bool(_match.has_replay())
 	var goals := sc.x + sc.y
 	if goals > _last_goal_count:
 		_last_goal_count = goals
@@ -340,6 +347,11 @@ func _process(delta: float) -> void:
 
 func _on_toggle_view() -> void:
 	_make_view("3d" if _view_mode == "2d" else "2d")
+
+
+func _on_replay() -> void:
+	if _match != null and _match.has_method("replay_last_goal"):
+		_match.replay_last_goal()
 
 
 func _on_camera() -> void:

@@ -2,14 +2,14 @@
 
 This file maps the master development prompt's feature areas to what actually exists in the codebase, with evidence and honest gaps. Levels match `FEATURE_COMPLETION_MATRIX.md`: 0 Not started, 1 Designed, 2 Basic, 3 Functional, 4 Integrated, 5 Tested and polished, 6 Production-ready.
 
-Last updated: 2026-12-23 (v0.13.0 work, unreleased).
+Last updated: 2026-12-23 (v0.14.0 work, unreleased).
 
 | Master prompt area | Level | Implemented (evidence) | Gaps / next |
 |---|---|---|---|
 | Real football world | 5 | 39 countries, 53 leagues, 920 clubs, 23,753 players from Wikipedia pipeline (`tools/`), shipped `world_real.json`, deterministic attributes/finances, compact ~1 MB saves | Not the prompt's 158 countries / 298 leagues / 4,393 clubs; rosters are a point-in-time snapshot |
 | Career / manager life | 4 | Manager profile, calendar, news, record/reputation, personal bank/salary, social posts, press conferences, board expectations + end-of-season review, boardroom funding/facilities, player conversations/relationships/promises/transfer requests | No manager job market/sacking flow, no staff hiring, no personal life events |
 | Match engine | 5 | Positional agent simulation for user match (22 agents, ball physics, duels, fouls, cards, penalties, offside, GK, tactics, stamina, weather modifiers, in-match injuries); corner/free-kick routines with box positioning and walls; statistical engine for AI fixtures; deterministic | Set-piece variety is still limited (no short-corner/indirect-FK plays, no penalty rebound play); no in-match injury prompt UI |
-| 2D match presentation | 5 | Default broadcast top-down view from the timeline: markings, 22 figures with kits/numbers/run cycles, possession ring, ball height/shadow, 5 cameras, scoreboard, ticker, interactive half-time pause, rain/snow/fog overlay | No replays or commentary lines yet |
+| 2D match presentation | 5 | Default broadcast top-down view from the timeline: markings, 22 figures with kits/numbers/run cycles, possession ring, ball height/shadow, 5 cameras, scoreboard, ticker, interactive half-time pause, rain/snow/fog overlay, slow-motion goal replay | No full broadcast replay suite or commentary lines yet |
 | 3D match presentation | 5 | Stadium bowl, crowd MultiMesh, floodlights, ad boards, nets, procedural player figures, ball shadow, broadcast camera, celebrations; driven by the real timeline | Procedural animation, not skeletal; device GPU performance unverified |
 | In-match management | 5 | Interactive half time in the live 2D/3D match: first-half stats/ratings, 5 team talks with previews, substitutions (GK rule, max 5, undo), formation + mentality/pressing/passing-risk changes, red-card carry-over, injury handling (INJURED rows, AI/assistant replacement); fatigue carry-over, ratings/MOTM, AI half-time responses, assistant auto-subs toggle | No live in-play (mid-half) user subs or instructions yet; no mid-half injury prompt |
 | Tactics | 4 | 4 formations, 5 sliders wired to engine multipliers and pass accuracy, projected best XI | No player instructions, set-piece takers, or opposition scouting report |

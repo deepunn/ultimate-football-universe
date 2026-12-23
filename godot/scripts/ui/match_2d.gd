@@ -30,6 +30,13 @@ var _pause_at := -1.0
 var _paused := false
 var _halted_sent := false
 var reduced_motion := false
+
+# Replay of the last goal
+var _last_goal_minute := -1.0
+var _replay_active := false
+var _replay_until := 0.0
+var _replay_return_minute := 0.0
+var _replay_return_speed := 0.0
 var _home_goals := 0
 var _away_goals := 0
 
@@ -164,6 +171,16 @@ func _process(delta: float) -> void:
 	if _finished or _paused or _result.is_empty():
 		return
 	_time += delta
+	if _replay_active:
+		_minute = minf(_replay_until, _minute + delta * _speed)
+		_sample_timeline(delta)
+		_update_camera(delta)
+		queue_redraw()
+		if _minute >= _replay_until:
+			_replay_active = false
+			_minute = _replay_return_minute
+			_speed = _replay_return_speed
+		return
 	_minute = minf(90.0, _minute + delta * _speed)
 	if _pause_at > 0.0 and _minute >= _pause_at:
 		_minute = _pause_at
@@ -206,7 +223,8 @@ func _apply_event(ev: Dictionary) -> void:
 				_home_goals += 1
 			else:
 				_away_goals += 1
-			last_event_text = "GOAL!  %s  (%d')" % [pname, last_event_minute]
+			last_event_text = "GOAL!  %s  %d-%d  (%d')" % [pname, _home_goals, _away_goals, last_event_minute]
+			_last_goal_minute = float(last_event_minute)
 			_celebrate = 2.8
 			_goal_flash = 0.0 if reduced_motion else 2.2
 			_scorer_name = pname
@@ -504,19 +522,50 @@ func _draw_overlay() -> void:
 # ------------------------------------------------------------------ control
 
 func pause_at(minute: float) -> void:
+	_cancel_replay()
 	## Stops the replay at `minute` and emits `halted` (interactive half time).
 	_pause_at = minute
 	_paused = false
 	_halted_sent = false
 
 
+func _cancel_replay() -> void:
+	if _replay_active:
+		_replay_active = false
+		_speed = _replay_return_speed
+
+
+func has_replay() -> bool:
+	return _last_goal_minute >= 0.0 and not _finished
+
+
+func replay_last_goal() -> bool:
+	## Rewinds to just before the last goal, plays it in slow motion and
+	## returns to the live minute. Purely presentational: the result does not change.
+	if _last_goal_minute < 0.0 or _finished or _replay_active:
+		return false
+	_replay_active = true
+	_replay_return_minute = _minute
+	_replay_return_speed = _speed
+	_replay_until = _last_goal_minute + 0.5
+	_minute = maxf(0.0, _last_goal_minute - 0.6)
+	_speed = _replay_return_speed * 0.45
+	return true
+
+
 func resume_with(result: Dictionary) -> void:
+	_cancel_replay()
 	## Continues the replay into the second half with the merged match result.
 	## Events already shown (first-half minutes 0-44) are skipped; the clock is
 	## expected to be at the pause minute (45).
 	_result = result
+	_replay_active = false
 	_events = result.get("events", []).duplicate(true)
 	_event_index = 0
+	# First-half goals were fast-forwarded, so remember the last one for replay.
+	for ev in _events:
+		if int(ev.get("minute", 0)) <= 44 and str(ev.get("type", "")) == "goal":
+			_last_goal_minute = float(ev["minute"])
 	while _event_index < _events.size() and int(_events[_event_index].get("minute", 0)) <= 44:
 		_event_index += 1
 	var tl: Dictionary = result.get("timeline", {})
@@ -546,6 +595,7 @@ func _halt_at_pause() -> void:
 
 
 func skip() -> void:
+	_cancel_replay()
 	if _finished or _paused:
 		return
 	if _pause_at > 0.0 and _pause_at < 90.0 and _minute < _pause_at:

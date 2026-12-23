@@ -1,6 +1,6 @@
 # CURRENT TASK
 
-**Task:** v0.13.0 - accessibility (UI/text scale, reduced motion) and persistent app settings. 372 core + 119 UI tests pass on main (unreleased).
+**Task:** v0.14.0 - accessibility (UI/text scale, reduced motion) and persistent app settings. 372 core + 121 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
 - `scripts/core/app_settings.gd`: ConfigFile persistence in user://settings.cfg (match view, text scale, reduced motion) with clamping.

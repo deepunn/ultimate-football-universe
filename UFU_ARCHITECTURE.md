@@ -88,7 +88,7 @@ tests/                      headless suites and developer helpers
 ## Testing architecture
 
 - `tests/run_tests.gd`: headless core checks (372) using slots 4-7.
-- `tests/test_ui.gd`: headless full-flow UI checks (119) driving the real `main.tscn` with slot 1.
+- `tests/test_ui.gd`: headless full-flow UI checks (121) driving the real `main.tscn` with slot 1.
 - `tests/_shot.gd`: Xvfb screenshot harness (27 shots) driving the real UI; `_shot_match.gd` captures the 3D view (5 shots); both clean slot 1 before and after.
 - Run suites sequentially (shared `user://saves`).
 

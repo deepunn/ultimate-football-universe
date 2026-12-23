@@ -90,3 +90,10 @@
 - Settings screen gained an ACCESSIBILITY panel; reduced motion disables the goal flash, weather animation and 3D celebrations.
 - Fixed: the match-view preference was session-only and was lost on restart.
 - Tests: 372 core / 119 UI. Screenshot 15 re-rendered with the accessibility panel.
+
+## Iteration 13 - goal replay
+
+- Files: `scripts/ui/match_2d.gd`, `scripts/ui/match_3d.gd`, `scripts/ui/match_screen.gd`, `tests/test_ui.gd`.
+- REPLAY button (enabled after a goal) rewinds to the last goal, plays it at 45% speed and restores the live minute; goal ticker text now includes the score.
+- Fixed: a replay interrupted by skip/half-time left the slow replay speed active for the second half; `_cancel_replay` restores it.
+- Tests: 372 core / 121 UI.

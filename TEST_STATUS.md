@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.14.0 work (goal replay)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (372 checks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 372/372** (~71 s) |
+| UI smoke test (121 checks: adds replay button availability and replay start) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 121/121** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.13.0 work (accessibility, persistent settings)
 
 | Test | Command | Result |

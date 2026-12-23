@@ -50,3 +50,7 @@ Chronological log of autonomous development iterations. Details per session are 
 - `app_settings.gd`: ConfigFile persistence for match view, text scale and reduced motion.
 - Settings ACCESSIBILITY panel; reduced motion wired into 2D/3D match effects.
 - Tests: 372 core / 119 UI.
+
+## Iteration 12 - goal replay (v0.14.0)
+- 2D/3D slow-motion replay of the last goal with a REPLAY button, score-aware goal commentary, replay-safe skip/half-time.
+- Tests: 372 core / 121 UI.

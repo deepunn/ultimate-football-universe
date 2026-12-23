@@ -86,3 +86,8 @@
 - Settings now persist (match view, UI/text scale 90-130%, reduced motion) and apply at boot.
 - Reduced motion turns off the 2D goal flash, weather particle animation and 3D goal celebrations.
 - Tests now 372 core + 119 UI. No release tagged; publishing needs your authorization.
+
+## Update - goal replay (v0.14.0 work)
+
+- Slow-motion replay of the last goal in 2D and 3D, replay button with availability state, score in the goal line.
+- Tests now 372 core + 121 UI. No release tagged; publishing needs your authorization.

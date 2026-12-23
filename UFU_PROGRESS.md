@@ -2,9 +2,16 @@
 
 ## Current phase
 
-Phase 13 - accessibility and persistent settings (UI/text scale, reduced motion) on top of promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.13.0, unreleased on main).
+Phase 14 - goal replays in 2D/3D and richer goal commentary, plus accessibility and persistent settings (UI/text scale, reduced motion) on top of promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.14.0, unreleased on main).
 
-## Completed in the latest iteration (v0.13.0 work)
+## Completed in the latest iteration (v0.14.0 work)
+
+- Goal replay in both match views: a REPLAY button (enabled once a goal has happened) rewinds to just before the last goal, plays the segment at 45% speed and returns to the live minute; it is purely presentational and never changes the result.
+- Goal ticker lines now include the running score ("GOAL! Name 2-1 (34')").
+- Replay is cancelled cleanly by skip/half-time/resume, and first-half goals stay replayable after the break.
+- 372 core checks + 121 UI checks pass.
+
+## Completed in the v0.13.0 iteration
 
 - Persistent app settings (`scripts/core/app_settings.gd`): ConfigFile in `user://settings.cfg` for default match view, interface scale and reduced motion; loaded at boot and applied to the window content scale.
 - Accessibility panel in Settings: interface & text scale (90/100/115/130%) and a reduced-motion toggle. Reduced motion disables the 2D goal flash, freezes weather particle animation and skips 3D goal celebrations.
