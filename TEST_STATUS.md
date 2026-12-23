@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.19.0 work (procedural audio)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (438 checks: adds sound synthesis format/audibility/determinism, loop flags, audio-volume clamping) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 438/438** (~80 s) |
+| UI smoke test (145 checks: adds match audio setup and volume mute/restore from settings) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 145/145** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.18.0 work (colour modes / accessibility)
 
 | Test | Command | Result |

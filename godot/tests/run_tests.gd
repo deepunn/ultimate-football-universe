@@ -27,6 +27,7 @@ const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
 const TeamTalk = preload("res://scripts/core/team_talk.gd")
 const Commentary = preload("res://scripts/core/commentary.gd")
+const AudioSynth = preload("res://scripts/core/audio_synth.gd")
 
 var _passed := 0
 var _failed := 0
@@ -62,6 +63,7 @@ func _init() -> void:
 	_test_set_piece_variety()
 	_test_weather()
 	_test_commentary()
+	_test_audio_synth()
 	_test_app_settings()
 	_test_match_depth()
 	_test_half_time_management()
@@ -883,6 +885,27 @@ func _test_commentary() -> void:
 	_check(unknown.contains("Odd event"), "unknown events fall back to the engine text")
 
 
+func _test_audio_synth() -> void:
+	print("[audio]")
+	for kind in ["whistle", "kick", "cheer", "crowd"]:
+		var data: PackedByteArray = AudioSynth.sound(kind)
+		_check(data.size() > 2000 and data.size() % 2 == 0, "%s has 16-bit PCM data (%d bytes)" % [kind, data.size()])
+		var nonzero := false
+		var peak := 0
+		for i in range(0, data.size(), 2):
+			var v: int = absi(int(data.decode_s16(i)))
+			peak = maxi(peak, v)
+			if v > 0:
+				nonzero = true
+		_check(nonzero and peak <= 32767, "%s is audible and within range (peak %d)" % [kind, peak])
+		_check(AudioSynth.sound(kind) == data, "%s is deterministic" % kind)
+	var crowd: AudioStreamWAV = AudioSynth.stream_for("crowd")
+	_check(crowd != null and crowd.mix_rate == AudioSynth.SAMPLE_RATE and crowd.format == AudioStreamWAV.FORMAT_16_BITS and not crowd.stereo, "crowd stream has the right format")
+	_check(AudioSynth.is_looped(crowd), "crowd ambience loops")
+	_check(not AudioSynth.is_looped(AudioSynth.stream_for("whistle")), "short effects do not loop")
+	_check(AudioSynth.sound("crowd").size() > AudioSynth.sound("kick").size(), "crowd loop is the longest sound")
+
+
 func _test_app_settings() -> void:
 	print("[app settings]")
 	var path := "user://test_app_settings.cfg"
@@ -903,6 +926,8 @@ func _test_app_settings() -> void:
 	_check(str(AppSettings.load_settings(path)["color_mode"]) == "high_contrast", "colour mode roundtrips through settings")
 	AppSettings.save_settings({"color_mode": "bogus"}, path)
 	_check(str(AppSettings.load_settings(path)["color_mode"]) == "default", "invalid colour mode is stored as default")
+	AppSettings.save_settings({"audio_volume": 5.0}, path)
+	_check(is_equal_approx(float(AppSettings.load_settings(path)["audio_volume"]), 1.0), "audio volume is clamped to 0..1")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 

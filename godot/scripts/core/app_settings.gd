@@ -9,7 +9,7 @@ const COLOR_MODES := ["default", "colourblind", "high_contrast"]
 
 
 static func defaults() -> Dictionary:
-	return {"default_match_view": "2d", "text_scale": 1.0, "reduced_motion": false, "color_mode": "default"}
+	return {"default_match_view": "2d", "text_scale": 1.0, "reduced_motion": false, "color_mode": "default", "audio_volume": 0.7}
 
 
 static func palette(mode: String) -> Dictionary:
@@ -46,6 +46,7 @@ static func load_settings(path: String = PATH) -> Dictionary:
 		out["reduced_motion"] = bool(cfg.get_value("access", "reduced_motion", out["reduced_motion"]))
 		var mode: String = str(cfg.get_value("access", "color_mode", out["color_mode"]))
 		out["color_mode"] = mode if COLOR_MODES.has(mode) else "default"
+		out["audio_volume"] = clampf(float(cfg.get_value("audio", "volume", out["audio_volume"])), 0.0, 1.0)
 	return out
 
 
@@ -56,4 +57,5 @@ static func save_settings(settings: Dictionary, path: String = PATH) -> void:
 	cfg.set_value("access", "reduced_motion", bool(settings.get("reduced_motion", false)))
 	var mode: String = str(settings.get("color_mode", "default"))
 	cfg.set_value("access", "color_mode", mode if COLOR_MODES.has(mode) else "default")
+	cfg.set_value("audio", "volume", clampf(float(settings.get("audio_volume", 0.7)), 0.0, 1.0))
 	cfg.save(path)

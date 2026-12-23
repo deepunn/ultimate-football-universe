@@ -130,3 +130,10 @@
 - The colour mode is loaded and applied at boot, saved with the other settings, and selectable in the Settings accessibility panel (the screen rebuilds so every control picks up the new palette).
 - Helper defaults (`label`, `panel`, `progress`, `hex_color`) resolve the current palette at call time instead of binding constants.
 - Tests: 421 core / 142 UI.
+
+## Iteration 18 - procedural audio (v0.19.0 work)
+
+- Files: `scripts/core/audio_synth.gd` (new), `scripts/core/app_settings.gd`, `scripts/ui/app.gd`, `scripts/ui/match_screen.gd`, `scripts/ui/settings_screen.gd`, tests.
+- No sound assets exist in the project, so audio is synthesised: whistle (vibrato chirp), kick (thump + transient), goal roar (swelling filtered noise) and a 3 s looping crowd bed, all 16-bit mono PCM at 22,050 Hz with a cached stream builder.
+- The match screen starts the crowd loop and plays one-shots from the commentary flow; volume is persisted (Off-100%) and applied to the master bus at boot.
+- Tests: 438 core / 145 UI.

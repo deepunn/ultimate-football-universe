@@ -74,3 +74,7 @@ Chronological log of autonomous development iterations. Details per session are 
 - Runtime palette with three persisted colour modes (default, colour-blind safe, high contrast) in AppSettings + UI.apply_palette.
 - Settings selector applies immediately; accessibility matrix raised to 4.
 - Tests: 421 core / 142 UI.
+
+## Iteration 17 - procedural audio (v0.19.0)
+- `audio_synth.gd`: asset-free whistle/kick/cheer/crowd synthesis; match screen ambience + effects from the commentary flow; persisted volume setting.
+- Tests: 438 core / 145 UI.

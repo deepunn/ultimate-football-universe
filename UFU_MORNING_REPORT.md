@@ -113,3 +113,8 @@
 
 - New colour modes in Settings: Default, Colour-blind safe (blue/orange) and High contrast; applied at boot and saved with the other accessibility settings.
 - Tests now 421 core + 142 UI. No release tagged; publishing needs your authorization.
+
+## Update - procedural audio (v0.19.0 work)
+
+- Match audio: looping crowd ambience plus whistle, kick and goal-roar effects synthesised in GDScript (no assets), with a persisted volume setting in Settings.
+- Tests now 438 core + 145 UI. No release tagged; publishing needs your authorization.

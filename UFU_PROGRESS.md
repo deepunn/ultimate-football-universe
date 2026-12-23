@@ -2,9 +2,15 @@
 
 ## Current phase
 
-Phase 18 - colour-blind and high-contrast palettes persisted with the other accessibility settings, on top of set-piece variety, commentary variety, loans/free agents, goal replays, accessibility and persistent settings, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.18.0, unreleased on main).
+Phase 19 - procedural audio (match ambience and SFX with a persisted volume setting), on top of colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.19.0, unreleased on main).
 
-## Completed in the latest iteration (v0.18.0 work)
+## Completed in the latest iteration (v0.19.0 work)
+
+- Procedural audio (`scripts/core/audio_synth.gd`): no sound assets are shipped, so a referee whistle, ball kick, goal roar and a looping crowd ambience bed are synthesised as deterministic 16-bit mono PCM (22,050 Hz) in GDScript, with a cached stream builder.
+- The match screen plays the crowd loop during every match and one-shot effects driven by the commentary flow (goal -> roar, save/miss/penalty/corner/free kick -> kick, half/full time -> whistle, kickoff whistle). Sound volume (Off/25/50/75/100%) is a persisted setting in the Settings accessibility panel and is applied to the master bus at boot.
+- 438 core checks + 145 UI checks pass.
+
+## Completed in the v0.18.0 iteration
 
 - Colour modes: the design-system palette is now applied at runtime from the persisted setting - Default, Colour-blind safe (Okabe-Ito blue/orange instead of the green/red pair) and High contrast (black background, pure white text, brighter accents). The Settings accessibility panel has a colour-mode selector that applies and saves immediately and rebuilds the screen. The palette tokens live in `AppSettings.palette()` so the UI and tests share one source of truth.
 - `UI`'s palette constants became static vars with `UI.apply_palette(mode)`; helper defaults now resolve the current palette at call time.
@@ -97,14 +103,14 @@ Phase 18 - colour-blind and high-contrast palettes persisted with the other acce
 1. Live in-play substitutions/instructions and richer match presentation.
 2. Dynamic events; media questions reacting to form and transfers.
 3. Expanded world: cup competitions and continental qualification, more leagues from the pipeline.
-4. Database editor, mod manager, audio (SFX + crowd ambience).
+4. Database editor, mod manager.
 5. Mobile narrow-layout pass (collapsible sidebar, table columns) guided by `MOBILE_UI_QA_REPORT.md`.
 6. Skeletal animation and richer player sprites in the 2D/3D match.
 
 ## Latest tests
 
-- `run_tests.gd`: 421 passed, 0 failed (~81 s).
-- `test_ui.gd`: 142 passed, 0 failed.
+- `run_tests.gd`: 438 passed, 0 failed (~80 s).
+- `test_ui.gd`: 145 passed, 0 failed.
 
 ## Known bugs
 

@@ -37,7 +37,7 @@ func _ready() -> void:
 	header.add_child(UI.button("BACK", Callable(self, "_on_back"), false, 44))
 	header.add_child(UI.label("SETTINGS", 30, UI.GOLD, true))
 	header.add_child(UI.spacer())
-	header.add_child(UI.label("v0.18.0  ·  Godot 4.8  ·  Offline single-player", 14, UI.MUTED))
+	header.add_child(UI.label("v0.19.0  ·  Godot 4.8  ·  Offline single-player", 14, UI.MUTED))
 
 	var body := UI.hbox(20)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -97,6 +97,22 @@ func _ready() -> void:
 	color_opt.item_selected.connect(Callable(self, "_on_color_mode"))
 	color_row.add_child(color_opt)
 	av.add_child(UI.wrapped_label("Scales the whole interface for readability, disables non-essential match motion (goal flash, weather animation, celebrations) and switches the palette to a colour-blind-safe (blue/orange) or high-contrast theme.", 13, UI.MUTED))
+	var audio_row := UI.hbox(10)
+	av.add_child(audio_row)
+	audio_row.add_child(UI.label("Sound volume", 14, UI.TEXT, true))
+	audio_row.add_child(UI.spacer())
+	var audio_opt := OptionButton.new()
+	var vols := [0.0, 0.25, 0.5, 0.75, 1.0]
+	for v in vols:
+		audio_opt.add_item("Off" if v == 0.0 else "%d%%" % int(round(float(v) * 100.0)))
+	var asel: int = 0
+	for i in range(vols.size()):
+		if is_equal_approx(float(vols[i]), float(_app.audio_volume)):
+			asel = i
+	audio_opt.select(asel)
+	audio_opt.custom_minimum_size = Vector2(120, 42)
+	audio_opt.item_selected.connect(Callable(self, "_on_audio_volume"))
+	audio_row.add_child(audio_opt)
 
 	var saves := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
 	left.add_child(saves)
@@ -155,6 +171,11 @@ func _on_color_mode(idx: int) -> void:
 	_app.apply_color_mode(mode)
 	# Rebuild so every control on this screen uses the new palette.
 	_app.show_settings()
+
+
+func _on_audio_volume(idx: int) -> void:
+	var vols := [0.0, 0.25, 0.5, 0.75, 1.0]
+	_app.apply_audio_volume(float(vols[clampi(idx, 0, vols.size() - 1)]))
 
 
 func _refresh_slots() -> void:

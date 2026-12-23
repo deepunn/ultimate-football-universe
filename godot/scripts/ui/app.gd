@@ -21,6 +21,7 @@ var default_match_view := "2d"
 var text_scale := 1.0
 var reduced_motion := false
 var color_mode := "default"
+var audio_volume := 0.7
 
 
 func _ready() -> void:
@@ -30,7 +31,9 @@ func _ready() -> void:
 	text_scale = float(st.get("text_scale", 1.0))
 	reduced_motion = bool(st.get("reduced_motion", false))
 	color_mode = str(st.get("color_mode", "default"))
+	audio_volume = float(st.get("audio_volume", 0.7))
 	UI.apply_palette(color_mode)
+	_apply_audio_bus()
 	get_window().content_scale_factor = text_scale
 	var bg := ColorRect.new()
 	bg.color = UI.BG
@@ -40,13 +43,24 @@ func _ready() -> void:
 
 
 func save_app_settings() -> void:
-	AppSettings.save_settings({"default_match_view": default_match_view, "text_scale": text_scale, "reduced_motion": reduced_motion, "color_mode": color_mode})
+	AppSettings.save_settings({"default_match_view": default_match_view, "text_scale": text_scale, "reduced_motion": reduced_motion, "color_mode": color_mode, "audio_volume": audio_volume})
 
 
 func apply_color_mode(mode: String) -> void:
 	color_mode = mode if AppSettings.COLOR_MODES.has(mode) else "default"
 	UI.apply_palette(color_mode)
 	save_app_settings()
+
+
+func apply_audio_volume(v: float) -> void:
+	audio_volume = clampf(v, 0.0, 1.0)
+	_apply_audio_bus()
+	save_app_settings()
+
+
+func _apply_audio_bus() -> void:
+	# 0 volume is -80 dB (silence); otherwise map the linear setting to the bus.
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(audio_volume, 0.0001)) if audio_volume > 0.0 else -80.0)
 
 
 func apply_text_scale(v: float) -> void:

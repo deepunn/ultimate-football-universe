@@ -428,3 +428,24 @@ The design system exposed its colours as `const` tokens, so a colour-blind or hi
 
 - Themes apply immediately and persist; no call site changed.
 - Controls already created keep their old colours until their screen is rebuilt (the settings screen rebuilds itself; other screens are rebuilt on navigation).
+
+## ADR-024: Procedural audio instead of shipped sound assets
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The repository has no sound assets and no licensed audio pipeline, but the master prompt asks for SFX and crowd ambience, and the original audio row was "not started".
+
+### Decision
+
+- `scripts/core/audio_synth.gd` synthesises short 16-bit mono PCM effects (referee whistle, kick, goal roar) and a looping crowd bed at 22,050 Hz in GDScript, with a static cache. `stream_for` wraps the bytes in an `AudioStreamWAV` (loop enabled for the crowd).
+- The match screen owns two `AudioStreamPlayer`s: an ambience loop and a one-shot effect player driven by the commentary flow (goal -> roar, shot/save/set piece -> kick, half/full time -> whistle).
+- Volume is a persisted app setting (Off/25/50/75/100%) applied to the master bus; 0 maps to -80 dB.
+- This keeps the project asset-free and licence-clean while giving the match real sound.
+
+### Consequences
+
+- Headless tests can only verify the generated PCM data, format and settings - actual device sound quality needs the user's tablet.
+- No music or recorded chants; a future asset pipeline can replace the synth behind the same `sound()`/`stream_for()` interface.

@@ -87,6 +87,7 @@ func _run() -> void:
 	await _frames(3)
 	var ms = app.current_screen
 	_check(ms != null and ms.get("_match") != null, "match screen with 2D match is shown")
+	_check(ms.get("_ambience") != null and ms._ambience.stream != null and ms.get("_sfx") != null, "match audio ambience and effects are set up")
 	_check(app.career.current_league().round_index == 0, "round is not advanced while the match is at half time")
 	_check(ms._replay_btn != null and bool(ms._replay_btn.disabled) == not bool(ms._match.has_replay()), "replay button follows goal availability")
 	var replay_before: float = float(ms._match._minute)
@@ -538,6 +539,12 @@ func _run() -> void:
 	app.current_screen._on_color_mode(0)
 	await _frames(2)
 	_check(app.color_mode == "default" and UITheme.RED == AppSettings.palette("default")["red"], "palette restored to default")
+	app.current_screen._on_audio_volume(0)
+	await _frames(1)
+	_check(is_zero_approx(float(app.audio_volume)) and is_zero_approx(float(AppSettings.load_settings().get("audio_volume", -1.0))), "sound can be muted from settings")
+	app.current_screen._on_audio_volume(3)
+	await _frames(1)
+	_check(is_equal_approx(float(app.audio_volume), 0.75), "sound volume restored from settings")
 	app.show_menu()
 	await _frames(2)
 

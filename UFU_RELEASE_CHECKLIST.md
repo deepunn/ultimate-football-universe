@@ -2,13 +2,13 @@
 
 Policy: no small/public releases. Publish one big release when the major systems are complete, tested and the APK is built by CI. The user waived the physical-device verification gate on 2026-12-23 (device verification is still recommended). Publishing a GitHub Release/tag requires explicit user authorization.
 
-Current state: main at v0.18.0 work (unreleased); last published release v0.5.0. Version is 0.18.0 / versionCode 18.
+Current state: main at v0.19.0 work (unreleased); last published release v0.5.0. Version is 0.19.0 / versionCode 19.
 
 ## Before tagging a release
 
 - [ ] All major systems in `UFU_FEATURE_MATRIX.md` at level 4+ (or explicitly deferred in release notes)
-- [ ] Core tests pass: `godot --headless --path godot --script res://tests/run_tests.gd` (currently 421/421)
-- [ ] UI tests pass: `godot --headless --path godot --script res://tests/test_ui.gd` (currently 142/142)
+- [ ] Core tests pass: `godot --headless --path godot --script res://tests/run_tests.gd` (currently 438/438)
+- [ ] UI tests pass: `godot --headless --path godot --script res://tests/test_ui.gd` (currently 145/145)
 - [ ] Main scene boots clean: `godot --headless --path godot --quit-after 3`
 - [ ] Screenshots regenerated and inspected (`tests/_shot.gd` + `tests/_shot_match.gd` -> `docs/screenshots/`)
 - [ ] Version bumped consistently: `godot/project.godot` (`config/version`), `godot/export_presets.cfg` (`version/code`, `version/name`), `menu_screen.gd`, `settings_screen.gd`

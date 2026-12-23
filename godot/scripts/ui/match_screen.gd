@@ -7,6 +7,7 @@ const Match2D = preload("res://scripts/ui/match_2d.gd")
 const Match3D = preload("res://scripts/ui/match_3d.gd")
 const TeamTalk = preload("res://scripts/core/team_talk.gd")
 const ClubData = preload("res://scripts/data/club.gd")
+const AudioSynth = preload("res://scripts/core/audio_synth.gd")
 
 var _app
 var _result: Dictionary
@@ -62,6 +63,11 @@ var _ht_status_lbl: Label
 var _ht_start_btn: Button
 var _ht_formation_lbl: Label
 
+# Audio (procedural, no assets)
+var _ambience: AudioStreamPlayer
+var _sfx: AudioStreamPlayer
+var _last_audio_text := ""
+
 
 func build(app, result: Dictionary) -> Control:
 	_app = app
@@ -85,6 +91,29 @@ func _ready() -> void:
 	_away_club = _app.career.world.clubs.get(_result.get("away_id", "")) if _app != null else null
 	_make_view(_view_mode)
 	_build_overlay()
+	_setup_audio()
+
+
+func _setup_audio() -> void:
+	## Procedural crowd ambience plus a one-shot effect player.
+	var v: float = float(_app.audio_volume) if _app != null else 0.7
+	var db: float = linear_to_db(maxf(v, 0.0001)) if v > 0.0 else -80.0
+	_ambience = AudioStreamPlayer.new()
+	_ambience.stream = AudioSynth.stream_for("crowd", true)
+	_ambience.volume_db = db - 14.0
+	add_child(_ambience)
+	_ambience.play()
+	_sfx = AudioStreamPlayer.new()
+	_sfx.volume_db = db
+	add_child(_sfx)
+	_play_sfx("whistle")
+
+
+func _play_sfx(kind: String) -> void:
+	if _sfx == null:
+		return
+	_sfx.stream = AudioSynth.stream_for(kind)
+	_sfx.play()
 
 
 func _make_view(mode: String) -> void:
@@ -331,6 +360,15 @@ func _process(delta: float) -> void:
 	var sc := _score_at(float(_match._minute))
 	_score_lbl.text = "%d - %d" % [sc.x, sc.y]
 	_event_lbl.text = _match.last_event_text
+	if _match.last_event_text != _last_audio_text:
+		_last_audio_text = str(_match.last_event_text)
+		var txt: String = _last_audio_text
+		if txt.begins_with("GOAL"):
+			_play_sfx("cheer")
+		elif txt.contains("Save") or txt.contains("PENALTY") or txt.contains("Off target") or txt.contains("Corner") or txt.contains("Free kick"):
+			_play_sfx("kick")
+		elif txt.contains("Half time") or txt.contains("Full time"):
+			_play_sfx("whistle")
 	if _replay_btn != null and _match.has_method("has_replay"):
 		_replay_btn.disabled = not bool(_match.has_replay())
 	var goals := sc.x + sc.y

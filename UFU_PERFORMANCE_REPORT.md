@@ -94,3 +94,8 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 
 - Colour modes are a handful of static colour assignments plus rebuilding the settings screen; no per-frame cost and no effect on layout logic or the simulation.
 - Core suite: 421 checks in ~81 s. UI suite: 142 checks.
+
+## v0.19.0 checks
+
+- Audio is synthesised once per sound and cached (static cache in `audio_synth.gd`); the crowd loop is ~132 KB of PCM generated on first use, short effects are a few KB. Playback is two `AudioStreamPlayer`s on the match screen, so the per-frame cost is nil.
+- Core suite: 438 checks in ~80 s. UI suite: 145 checks. Actual sound quality on the device cannot be verified headlessly.

@@ -35,7 +35,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 |---|---|---|
 | ![Boardroom](docs/screenshots/21_boardroom.png) | ![Player talk](docs/screenshots/23_player_talk.png) | ![Media](docs/screenshots/19_media.png) |
 
-## What works today (v0.18.0)
+## What works today (v0.19.0)
 
 - **Real football world database:** 39 countries, 53 leagues, 920 clubs and 23,753 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
@@ -54,7 +54,8 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **In-game smartphone:** Messages (threads from real season news), News, Bank (personal balance and transactions), Calendar (next fixtures), Contacts (board, agent, journalist, supporters), Social (post with consequences, follower count, club feed), League table and Settings (match view, save management).
 - **Training:** eight weekly focus areas that develop attributes, drain or restore fitness, risk injuries and move morale - applied every match week with a report.
 - **Finances:** weekly club income (sponsors, broadcast, matchday) and expenses (wages, stadium), a club ledger, personal salary and living costs with transaction history.
-- **Main menu and settings:** continue/load/new career, settings and credits screen with match presentation choice, UI & text scale, reduced-motion mode, colour mode (default / colour-blind safe / high contrast), save management (list/delete) and full attribution. Settings persist between sessions.
+- **Match audio:** procedurally synthesised crowd ambience and whistle/kick/goal-roar effects during matches (no sound assets), with a persisted volume setting.
+- **Main menu and settings:** continue/load/new career, settings and credits screen with match presentation choice, UI & text scale, reduced-motion mode, colour mode (default / colour-blind safe / high contrast), sound volume, save management (list/delete) and full attribution. Settings persist between sessions.
 - **Match depth:** player match ratings computed from simulated actions (goals, assists, passes, tackles, saves, cards, minutes, result), a man of the match, a post-match ratings panel, substitutions (half-time and in-match) and in-match AI management: the opponent changes formation and mentality at half time when chasing or protecting a result and makes substitutions; your assistant can do the same (toggle in Tactics) with second-half fatigue carried over.
 - **Transfers, scouting & youth:** transfer windows (January, July, August), negotiated bids with fee/wage offers and counter-offers, a scouting department (send a scout for two match weeks; reports give ability and potential ranges with confidence based on scout quality) and a youth academy (seasonal intake, weekly development, promote or release prospects).
 - **Media & boardroom:** pre-match press conferences (three deterministic questions on the upcoming opponent, your key player and the season target) whose answers move squad morale, fan confidence, board confidence and manager reputation; board season expectations derived from club stature with an on-track indicator, plus an end-of-season board review.
@@ -62,15 +63,15 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **Player conversations:** talk to any squad player once a week - praise, encourage, demand more, promise playing time (tracked over the next four rounds) or clear the air over a transfer request. Players have a relationship score, remember talks, and unhappy players or broken promises lead to transfer requests.
 - **Saves:** 8 slots in `user://saves`, gzip-compressed binary format with SHA-256 checksum, automatic backup and fallback on corruption; the real-world career is stored compactly (~1 MB) and the shipped database is re-read on load; legacy JSON saves still load. Autosave after every match.
 
-Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): live in-play (mid-half) management from the touchline, cup/continental competitions, short-corner/indirect-FK set-piece variety, skeletal animation and motion matching, full master-prompt scale (158 countries etc.), database editor/mods, audio, colour-blind/high-contrast accessibility and phone-width layout polish.
+Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): live in-play (mid-half) management from the touchline, cup/continental competitions, skeletal animation and motion matching, full master-prompt scale (158 countries etc.), database editor/mods and phone-width layout polish.
 
 ## Run and test locally (no editor needed)
 
 ```bash
-# Core logic tests (421 checks)
+# Core logic tests (438 checks)
 godot --headless --path godot --script res://tests/run_tests.gd
 
-# UI flow smoke test (142 checks, headless)
+# UI flow smoke test (145 checks, headless)
 godot --headless --path godot --script res://tests/test_ui.gd
 
 # Rendered screenshots (needs Xvfb + OpenGL3; works under PRoot)
