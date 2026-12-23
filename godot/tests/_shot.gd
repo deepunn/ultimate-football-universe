@@ -3,6 +3,10 @@ extends SceneTree
 const Transfers = preload("res://scripts/core/transfers.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
+const WorldGenerator = preload("res://scripts/data/world_generator.gd")
+const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
+const Rng = preload("res://scripts/core/rng.gd")
+const Match2D = preload("res://scripts/ui/match_2d.gd")
 
 var _app
 
@@ -131,6 +135,19 @@ func _run() -> void:
 	ms._on_toggle_ratings()
 	ms._on_continue()
 	await _frames(4)
+	# Weather presentation: a deterministic storm rendered in the 2D view.
+	var ww = WorldGenerator.generate(777, ["TR"])
+	var wl = ww.leagues["TR_L1"]
+	var storm := {"id": "heavy_rain", "label": "Heavy rain", "temp_c": 9, "wind_kmh": 32, "rain": 1.0, "snow": 0.0, "fog": 0.2, "pass_error": 1.22, "control": 0.90, "stamina": 1.05, "shot_spread": 1.12, "wind_x": -7.0, "wind_z": 4.0}
+	var wr = PositionalMatch.simulate(ww, ww.clubs[wl.club_ids[0]], ww.clubs[wl.club_ids[1]], Rng.new(4242), {"weather": storm})
+	var m2 = Match2D.new()
+	m2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(m2)
+	m2.setup(ww, wr)
+	m2._minute = 30.0
+	await _frames(4)
+	await _shot("27_weather")
+	m2.queue_free()
 	# The match-end autosave writes slot 1; remove it so test runs start clean.
 	SaveSystem.delete_slot(1)
 	quit()

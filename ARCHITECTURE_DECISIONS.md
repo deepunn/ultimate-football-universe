@@ -323,3 +323,24 @@ The match was a single `PositionalMatch.simulate` call: the player could only wa
 - The pending session lives only for the duration of the match screen; leaving the match cancels it and nothing half-finished is saved.
 - Team talks and formation/tactics changes change the simulation outcome deterministically, not just the displayed metadata.
 - AI-vs-AI fixtures still use the fast statistical engine and are unaffected.
+
+## ADR-019: Weather, real set pieces and in-match injuries
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The match had generic restarts (a corner was a blind ball velocity, a free kick could be given to the wrong player), no environmental variation and no way for a player to leave the pitch injured. The master prompt asks for set-piece organisations, weather and physical/psychological match factors.
+
+### Decision
+
+- `scripts/core/weather.gd` derives a JSON-safe weather dictionary from the world seed, the home club's city and the career date. It is passed as `plans["weather"]` (top level, not per side) into both halves and echoed in results. The engine consumes numeric modifiers; UI consumes presentation fields. Weather consumes no RNG draws, so it cannot shift the deterministic stream.
+- Set pieces remain inside the positional simulation rather than scripted cutscenes: `_corner` arranges the box and crosses the physical ball, `_free_kick` selects a taker and either shoots (with `_arrange_wall`) or crosses, and `_penalty` records an event and shot/xG. This keeps 2D/3D playback driven by the same timeline.
+- Injuries are `injury` events carrying `days`. The player is parked and finalized at the injury minute; at half time they are passed as `unavailable` (cannot play) and `injured` (can be substituted). `InMatchAI.halftime` performs automatic replacements only when the side is AI-managed, so a manual manager keeps control. `apply_match_stats` writes `injury_days`.
+
+### Consequences
+
+- Weather is presentation plus modifiers for the user's match; AI-vs-AI statistical fixtures ignore it.
+- An unreplaced injured player leaves the team a man short for the rest of the half/second half; the half-time panel warns the manager.
+- New event types (`corner`, `freekick`, `penalty`, `injury`) flow through the existing event list, so replay and ticker need no special casing (the 2D view only styles cards).

@@ -65,3 +65,12 @@
 - 2D and 3D replay views gained `halted`, `pause_at(minute)`, `resume_with(full_result)` and `skip`.
 - Bugs found and fixed: red-carded first-half players continued into the second half (now parked, finalized at the dismissal minute and excluded from substitutions); the half-time panel overflowed 1280x800 (compact 28 px rows, 12 px text, scroll containers); a sent-off player could be selected as the substitution "out".
 - Tests: 321 core / 119 UI. Screenshots 24-26 (2D) and m2b (3D half time) inspected.
+
+## Iteration 10 - set pieces, weather and in-match injuries
+
+- Files: `scripts/core/weather.gd` (new), `scripts/sim/positional_match.gd`, `scripts/sim/in_match_ai.gd`, `scripts/core/career.gd`, `scripts/ui/match_screen.gd`, `scripts/ui/match_2d.gd`, tests.
+- Set pieces: free kicks now go to the fouled side with a proper taker (previously the restart could hand the ball to whoever had it), direct free kicks reuse the shot pipeline with set-piece skill and a wall, corners arrange the box and cross a physical ball, penalties emit an event and count as shots/xG.
+- Weather: deterministic from seed + home city + date, JSON-safe dict carried in match plans; engine modifiers for passing, control, stamina, shooting and wind drift; HUD label and 2D rain/snow/fog overlay.
+- Injuries: tackle/foul injuries, player parked and finalized at the injury minute, recovery days applied at full time, AI/assistant half-time replacement, INJURED rows in the user's half-time panel.
+- Bugs found and fixed: weather was initially attached to the per-side plan instead of the half plan, so no modifier reached the engine (caught by the "weather changes the match" test); the red-card test seed shifted because the new set-piece RNG draws changed the match stream (re-found seed 30).
+- Tests: 360 core / 119 UI. Screenshots 27 (weather) plus the regenerated match and 3D shots.

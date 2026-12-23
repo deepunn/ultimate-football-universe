@@ -52,3 +52,9 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 - The interactive match costs the same as the one-call simulation: it is the same two-half positional match, split at 45' (`start_match`) and resumed with the user plan (`finish_match`); no extra simulation pass. `play_next_match(true)` equivalence is covered by tests.
 - Core suite: 321 checks in ~48 s (includes the deterministic seed-18 red-card scenario, ~13 s of that run). UI suite: 119 checks. These are correctness suites, not performance regression tests; the world/matchday/save numbers above were not re-measured this iteration.
 - Screenshot harness: 26 shots (2D) and 5 shots (3D) rendered under Xvfb; a few minutes total.
+
+## v0.11.0 checks
+
+- Set pieces, weather and injuries add no extra simulation pass: they are computed inside the existing two-half positional match. Weather consumes no RNG draws (it is derived from seed + city + date), so determinism is unchanged; injuries consume draws like any other in-match event.
+- Core suite: 360 checks in ~70 s (the two injury scenarios add two full matches). UI suite: 119 checks. Screenshot harness: 27 shots (2D) + 5 (3D).
+- World/matchday/save timings were not re-measured this iteration; the extra per-tick work is a handful of dictionary lookups and a wind vector add.

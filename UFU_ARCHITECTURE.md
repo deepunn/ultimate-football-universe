@@ -1,6 +1,6 @@
 # UFU ARCHITECTURE
 
-Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-018); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
+Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-019); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
 
 ## Stack
 
@@ -25,6 +25,7 @@ scripts/core/               pure logic, no scene dependencies
   boardroom.gd              funding requests, facility upgrades, facility effect functions
   talks.gd                  player conversations, relationships, promises, transfer requests
   team_talk.gd              half-time team talks: options, preview effects, post-match morale
+  weather.gd                deterministic match weather + engine modifiers
 scripts/data/               world model
   player.gd, club.gd, league.gd, names.gd
   world.gd                  world container + compact real-world serialization
@@ -70,6 +71,12 @@ tests/                      headless suites and developer helpers
 - Team talks live in `scripts/core/team_talk.gd`: five options, deterministic preview (`effect`) and post-match morale (`post_match_morale`).
 - Red-card carry-over: players sent off in the first half are passed as `unavailable` to the second half, parked off the pitch, finalized at the dismissal minute and excluded from all substitutions.
 
+## Weather, set pieces and injuries (v0.11.0)
+
+- `Weather.for_match(world, home_club, day, month, year)` derives a JSON-safe weather dict from the world seed, home city, date and a seasonal temperature table. It travels as `plans["weather"]` into both halves and is echoed in the half/merged results. The engine reads `pass_error`, `control`, `stamina`, `shot_spread` and `wind_x/z`; the UI reads `label`, `temp_c`, `rain`, `snow`, `fog`.
+- Set pieces are ordinary simulation states: corners place attackers and markers in the box and cross a physical ball; direct free kicks line up a wall, use set-piece attributes and reuse the shot pipeline; penalties emit an event and count as a shot with 0.76 xG.
+- Injuries are recorded as `injury` events with a `days` field. The player is parked and finalized at the injury minute. `finish_match` passes injured ids as `unavailable` (parked) and `injured` (substitutable) to the second half; `InMatchAI.halftime` replaces them when the side is AI-managed. `apply_match_stats` writes the recovery time to `injury_days`.
+
 ## UI architecture
 
 - `App` owns the current screen and career; screens are plain `Control` trees built in code with the `UI` helper library (dark/gold palette, panels, buttons, labels, progress bars, wrapped labels).
@@ -78,9 +85,9 @@ tests/                      headless suites and developer helpers
 
 ## Testing architecture
 
-- `tests/run_tests.gd`: headless core checks (321) using slots 4-7.
+- `tests/run_tests.gd`: headless core checks (360) using slots 4-7.
 - `tests/test_ui.gd`: headless full-flow UI checks (119) driving the real `main.tscn` with slot 1.
-- `tests/_shot.gd`: Xvfb screenshot harness (26 shots) driving the real UI; `_shot_match.gd` captures the 3D view (5 shots); both clean slot 1 before and after.
+- `tests/_shot.gd`: Xvfb screenshot harness (27 shots) driving the real UI; `_shot_match.gd` captures the 3D view (5 shots); both clean slot 1 before and after.
 - Run suites sequentially (shared `user://saves`).
 
 ## Extension points

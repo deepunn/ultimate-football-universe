@@ -33,3 +33,10 @@ Chronological log of autonomous development iterations. Details per session are 
 - Half-time panel in the live match: stats, ratings, talks, substitutions (GK rule, max 5, undo), formation and three tactical instructions; 2D and 3D views halt/resume.
 - Fixed red-card carry-over (sent-off players absent from the second half and blocked from substitution).
 - Tests: 321 core / 119 UI. Screenshots 24, 25, 26 and 3D half time m2b.
+
+## Iteration 9 - set pieces, weather, injuries (v0.11.0)
+- `weather.gd`: deterministic 8-condition weather from seed + city + date, engine modifiers and 2D overlay.
+- Positional set pieces: corner routine with box arrangement, free kicks with taker/wall, penalty event + xG.
+- In-match injuries: parked player, frozen minutes, recovery days, AI half-time replacement, user INJURED rows.
+- Fixed the free-kick taker bug and re-found the deterministic red-card seed after RNG shifts.
+- Tests: 360 core / 119 UI. Screenshot 27 plus regenerated match shots.

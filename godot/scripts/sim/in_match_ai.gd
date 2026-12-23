@@ -128,6 +128,36 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 
 	# --- AI management
 	if ai_managed:
+		# Injured players cannot play the second half: replace them first.
+		for iid in given.get("injured", []):
+			if used_count >= MAX_SUBS:
+				break
+			var inj_id: String = str(iid)
+			var idx_inj: int = lineup2.find(inj_id)
+			if idx_inj < 0 or used_out.has(inj_id):
+				continue
+			var repl = null
+			for cand in _available_bench(world, club, lineup2):
+				if used_in.has(cand.id):
+					continue
+				if idx_inj == 0 and str(cand.position) == "GK":
+					repl = cand
+					break
+				if idx_inj > 0 and str(cand.position) != "GK":
+					repl = cand
+					break
+			if repl == null and idx_inj == 0:
+				for cand in _available_bench(world, club, lineup2):
+					if not used_in.has(cand.id):
+						repl = cand
+						break
+			if repl == null:
+				continue
+			lineup2[idx_inj] = repl.id
+			used_out[inj_id] = true
+			used_in[repl.id] = true
+			ht_subs.append({"out": inj_id, "in": str(repl.id)})
+			used_count += 1
 		# Tired starters from the pre-match plan come off for fresh legs.
 		for s in planned:
 			if used_count + subs2.size() >= MAX_SUBS:

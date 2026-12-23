@@ -337,6 +337,7 @@ func _draw() -> void:
 	_draw_pitch()
 	_draw_players()
 	_draw_ball()
+	_draw_weather()
 	_draw_overlay()
 
 
@@ -459,6 +460,29 @@ func _draw_ball() -> void:
 	draw_circle(s, r + 1.0, Color("1A1A1A"))
 	draw_circle(s, r, Color.WHITE)
 	draw_circle(s + Vector2(-r * 0.25, -r * 0.2), r * 0.35, Color("1A1A1A"))
+
+
+func _draw_weather() -> void:
+	var w: Dictionary = _result.get("weather", {})
+	if w.is_empty():
+		return
+	var rain: float = float(w.get("rain", 0.0))
+	var snow: float = float(w.get("snow", 0.0))
+	var fog: float = float(w.get("fog", 0.0))
+	if rain > 0.0:
+		var drops: int = int(110.0 * rain)
+		for i in range(drops):
+			var x: float = fmod(float(i) * 137.5 + _time * 60.0, size.x)
+			var y: float = fmod(float(i) * 71.3 + _time * 380.0, size.y)
+			draw_line(Vector2(x, y), Vector2(x - 4.0, y + 14.0), Color(0.72, 0.82, 0.95, 0.30 * rain + 0.08), 1.5)
+	if snow > 0.0:
+		var flakes: int = int(90.0 * snow)
+		for i in range(flakes):
+			var x2: float = fmod(float(i) * 97.1 + sin(_time * 0.8 + float(i)) * 24.0 + size.x, size.x)
+			var y2: float = fmod(float(i) * 53.7 + _time * 70.0, size.y)
+			draw_circle(Vector2(x2, y2), 1.8, Color(0.95, 0.97, 1.0, 0.45 * snow))
+	if fog > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.82, 0.86, 0.90, 0.10 * fog))
 
 
 func _draw_overlay() -> void:

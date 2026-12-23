@@ -81,6 +81,8 @@ var _player_stats := {}
 var _sub_log: Array = []
 var _set_piece := ""
 var _set_piece_taker := -1
+var _weather := {}
+var _injuries: Array = []
 
 
 static func simulate(world, home, away, rng, plans_in: Dictionary = {}) -> Dictionary:
@@ -113,6 +115,7 @@ static func start_match(world, home, away, rng, plans_in: Dictionary = {}) -> Di
 			if int(s.get("minute", 60)) < 45:
 				subs1.append(s)
 		hp1[key] = {"lineup": pre[key]["lineup"], "subs": subs1}
+	hp1["weather"] = plans_in.get("weather", {})
 	var first = S.new()
 	var r1: Dictionary = first.run_half(world, home, away, rng, 0, hp1)
 	return {
@@ -174,13 +177,22 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}) -> Dic
 		# Players sent off in the first half cannot be used or substituted in
 		# the second half (their slot stays empty so the team plays short).
 		var sent_off: Array = []
+		var injured: Array = []
 		for ev in r1.get("events", []):
-			if str(ev.get("type", "")) == "red" and str(ev.get("team", "")) == key:
-				var rid: String = str(ev.get("player", ""))
-				if rid != "" and not sent_off.has(rid):
-					sent_off.append(rid)
+			var etype: String = str(ev.get("type", ""))
+			if str(ev.get("team", "")) != key:
+				continue
+			var eid: String = str(ev.get("player", ""))
+			if eid == "":
+				continue
+			if etype == "red" and not sent_off.has(eid):
+				sent_off.append(eid)
+			elif etype == "injury" and not injured.has(eid):
+				injured.append(eid)
 		if not sent_off.is_empty():
 			given["sent_off"] = sent_off
+		if not injured.is_empty():
+			given["injured"] = injured
 		var ht: Dictionary = InMatchAI.halftime(world, sides[key], key, gf, ga, ht_lineup, given, used, pre[key]["planned"])
 		var talk_id: String = str(given.get("team_talk", ""))
 		var eff := {}
@@ -197,12 +209,17 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}) -> Dic
 				for sk in stmap.keys():
 					stmap[sk] = clampf(float(stmap[sk]) + sd, 0.5, 1.0)
 			talk_applied = {"id": str(eff["id"]), "label": str(eff["label"]), "note": str(eff["note"]), "side": key, "tactics": eff["tactics"].duplicate(), "stamina": sd, "result_morale": eff.get("result_morale", {}).duplicate(), "morale": int(eff.get("morale", 0)), "leading": gf > ga}
+		var unavailable: Array = sent_off.duplicate()
+		for iid in injured:
+			if not unavailable.has(iid):
+				unavailable.append(iid)
 		hp2[half_key] = {
 			"lineup": ht["lineup"], "formation": ht["formation"],
 			"tactics": ht["tactics"], "stamina": ht["stamina"], "subs": ht["subs"],
-			"unavailable": sent_off,
+			"unavailable": unavailable, "injured": injured,
 		}
 		ht_plans[key] = {"ht_subs": ht["ht_subs"]}
+	hp2["weather"] = plans_in.get("weather", {})
 	var second = S.new()
 	var r2: Dictionary = second.run_half(world, away, home, rng, 45, hp2)
 	var res: Dictionary = S.merge_halves(r1, r2, home, away, ht_plans, world)
@@ -228,6 +245,7 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}) -> Dic
 		}
 		res["events"].append({"minute": 45, "type": "talk", "team": tkey, "player": "", "assist": "", "x": 0.0, "z": 52.5, "text": "Team talk: %s" % str(talk_applied["label"])})
 		res["events"].sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
+	res["weather"] = plans_in.get("weather", {}).duplicate(true)
 	return res
 
 
@@ -428,6 +446,8 @@ static func _sum_stats(a: Dictionary, b: Dictionary) -> Dictionary:
 # ------------------------------------------------------------------ setup
 
 func _setup(home, away, half_plan: Dictionary = {}) -> void:
+	var wth = half_plan.get("weather", {})
+	_weather = wth if typeof(wth) == TYPE_DICTIONARY else {}
 	_home_xi = []
 	_away_xi = []
 	for side in [0, 1]:
@@ -454,6 +474,9 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 		var unavailable := {}
 		for uid in plan.get("unavailable", []):
 			unavailable[str(uid)] = true
+		var injured_set := {}
+		for uid in plan.get("injured", []):
+			injured_set[str(uid)] = true
 		var used := {}
 		for i in range(xi.size()):
 			if not _world.players.has(xi[i]):
@@ -476,6 +499,7 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 			# the side plays a player short) but is parked off the pitch and
 			# never recorded for second-half minutes or actions.
 			var banned: bool = unavailable.has(str(p.id))
+			var is_injured: bool = banned and injured_set.has(str(p.id))
 			if banned:
 				base = Vector2(400.0, 400.0)
 			_players.append({
@@ -483,7 +507,7 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 				"base": base, "pos": base, "face": Vector2(0, 1.0 if side == 0 else -1.0),
 				"stamina": stamina,
 				"max_speed": 5.4 + pace * 0.025,
-				"yellow": 0, "sent_off": banned, "dist": 0.0,
+				"yellow": 0, "sent_off": banned and not is_injured, "injured": is_injured, "dist": 0.0,
 				"acts": _empty_acts(),
 				"on_minute": _half_start, "subbed_off": false, "from_bench": false,
 				"finalized": banned,
@@ -524,6 +548,35 @@ func _finalize_player(pl: Dictionary, end_minute: int) -> void:
 func _finalize_all(end_minute: int) -> void:
 	for i in range(22):
 		_finalize_player(_players[i], end_minute)
+
+
+func _off(pl) -> bool:
+	## True when the player cannot take part: sent off or injured.
+	return bool(pl.get("sent_off", false)) or bool(pl.get("injured", false))
+
+
+func _injure_random(pl) -> void:
+	if _off(pl):
+		return
+	var days: int = _rng.range_i(2, 10)
+	if _rng.chance(0.22):
+		days = _rng.range_i(12, 45)
+	_injure(pl, days)
+
+
+func _injure(pl, days: int) -> void:
+	## The player leaves the pitch immediately; their minutes stop here and
+	## their slot can only be filled by a substitution.
+	pl["injured"] = true
+	_finalize_player(pl, _minute)
+	if _owner >= 0 and _players[_owner] == pl:
+		_owner = -1
+		_ball["vel"] = Vector3.ZERO
+	pl["pos"] = Vector2(400, 400)
+	_injuries.append({"player": pl["id"], "side": int(pl["side"]), "minute": _minute, "days": days})
+	_add_event("injury", int(pl["side"]), _players.find(pl), "%d'  Injury  %s  (%d days out)" % [_minute, pl["p"].short_name(), days], 0.0, 0.0)
+	var ev: Dictionary = _events[_events.size() - 1]
+	ev["days"] = days
 
 
 func _execute_sub(s: Dictionary) -> void:
@@ -630,7 +683,7 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 		var cand: Array = []
 		for i in range(22):
 			var pl = _players[i]
-			if int(pl["side"]) != side or pl["role"] == "GK" or pl["sent_off"]:
+			if int(pl["side"]) != side or pl["role"] == "GK" or _off(pl):
 				continue
 			cand.append([Vector2(pl["pos"]).distance_to(ball2), i])
 		cand.sort_custom(func(a, b): return a[0] < b[0])
@@ -641,7 +694,7 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 		_mark_cache = _compute_marks()
 	for i in range(22):
 		var pl = _players[i]
-		if pl["sent_off"]:
+		if _off(pl):
 			continue
 		var side: int = pl["side"]
 		var sign := 1.0 if side == 0 else -1.0
@@ -683,14 +736,14 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 			pl["pos"] += to / d * step
 			pl["face"] = to / d
 			pl["dist"] = float(pl["dist"]) + step
-		pl["stamina"] = maxf(0.35, float(pl["stamina"]) - step * 0.00022)
+		pl["stamina"] = maxf(0.35, float(pl["stamina"]) - step * 0.00022 * float(_weather.get("stamina", 1.0)))
 
 
 func _compute_marks() -> Dictionary:
 	var out := {}
 	for i in range(22):
 		var pl = _players[i]
-		if pl["role"] != "DEF" or pl["sent_off"]:
+		if pl["role"] != "DEF" or _off(pl):
 			continue
 		var side: int = pl["side"]
 		var goal := Vector2(0, -HALF_L if side == 0 else HALF_L)
@@ -698,7 +751,7 @@ func _compute_marks() -> Dictionary:
 		var best_d := 1e9
 		for j in range(22):
 			var op = _players[j]
-			if int(op["side"]) == side or op["role"] == "GK" or op["sent_off"]:
+			if int(op["side"]) == side or op["role"] == "GK" or _off(op):
 				continue
 			var d: float = Vector2(op["pos"]).distance_to(Vector2(pl["pos"]))
 			if d < best_d:
@@ -719,7 +772,7 @@ func _dribble_target(pl) -> Vector2:
 	var nd := 1e9
 	for j in range(22):
 		var op = _players[j]
-		if int(op["side"]) == int(pl["side"]) or op["sent_off"]:
+		if int(op["side"]) == int(pl["side"]) or _off(op):
 			continue
 		var d: float = Vector2(op["pos"]).distance_to(Vector2(pl["pos"]))
 		if d < nd:
@@ -742,9 +795,12 @@ func _ball_step(dt: float) -> void:
 		return
 	var sub := 6
 	var h := dt / float(sub)
+	var wind := Vector2(float(_weather.get("wind_x", 0.0)), float(_weather.get("wind_z", 0.0)))
 	for s in range(sub):
 		var v: Vector3 = _ball["vel"]
 		v.y -= 9.81 * h
+		v.x += wind.x * h * 0.10
+		v.z += wind.y * h * 0.10
 		_ball["pos"] += v * h
 		v.x *= 0.997
 		v.z *= 0.997
@@ -775,7 +831,7 @@ func _try_pickup() -> bool:
 	var best_d := 0.0
 	for i in range(22):
 		var pl = _players[i]
-		if pl["sent_off"]:
+		if _off(pl):
 			continue
 		if i == _last_kicker and _tick_now - _kick_tick < 3:
 			continue
@@ -788,7 +844,7 @@ func _try_pickup() -> bool:
 		return false
 	var pl = _players[best]
 	var skill: float = 0.30 + float(pl["p"].attr("ball_control")) / 260.0 + float(pl["p"].attr("first_touch")) / 520.0
-	var per_tick: float = skill * clampf(14.0 / maxf(speed, 4.0), 0.12, 0.9)
+	var per_tick: float = skill * clampf(14.0 / maxf(speed, 4.0), 0.12, 0.9) * float(_weather.get("control", 1.0))
 	if pl["role"] == "GK":
 		per_tick = maxf(per_tick, 0.85)
 	# Converted to the per-substep chance (6 physics substeps per tick).
@@ -872,7 +928,7 @@ func _short_pass(idx: int) -> Dictionary:
 		if j == idx:
 			continue
 		var mate = _players[j]
-		if int(mate["side"]) != int(pl["side"]) or mate["sent_off"]:
+		if int(mate["side"]) != int(pl["side"]) or _off(mate):
 			continue
 		var d: float = (mate["pos"] as Vector2).distance_to(pl["pos"])
 		if d < bd and d >= 2.0:
@@ -889,7 +945,7 @@ func _pressure_on(idx: int) -> float:
 	var nearest := 1e9
 	for j in range(22):
 		var op = _players[j]
-		if int(op["side"]) == int(pl["side"]) or op["sent_off"]:
+		if int(op["side"]) == int(pl["side"]) or _off(op):
 			continue
 		nearest = minf(nearest, Vector2(op["pos"]).distance_to(pos))
 	return clampf((8.0 - nearest) / 8.0, 0.0, 1.0)
@@ -915,7 +971,7 @@ func _best_pass(idx: int, pressure: float, tac: Dictionary) -> Dictionary:
 		if j == idx:
 			continue
 		var mate = _players[j]
-		if int(mate["side"]) != side or mate["sent_off"]:
+		if int(mate["side"]) != side or _off(mate):
 			continue
 		var mpos: Vector2 = mate["pos"]
 		var d: float = pos.distance_to(mpos)
@@ -946,7 +1002,7 @@ func _lane_open(from: Vector2, to: Vector2, side: int) -> bool:
 	dir /= length
 	for j in range(22):
 		var op = _players[j]
-		if int(op["side"]) == side or op["sent_off"]:
+		if int(op["side"]) == side or _off(op):
 			continue
 		var rel: Vector2 = Vector2(op["pos"]) - from
 		var along: float = rel.dot(dir)
@@ -965,7 +1021,7 @@ func _pass(passer, opt: Dictionary) -> void:
 	target.y = clampf(target.y, -HALF_L + 1.0, HALF_L - 1.0)
 	var dist: float = Vector2(passer["pos"]).distance_to(target)
 	var acc: float = float(passer["p"].attr("passing")) * 0.5 + float(passer["p"].attr("vision")) * 0.3
-	var error: float = clampf(6.0 - acc * 0.05, 0.8, 5.0) * (0.6 + dist / 40.0)
+	var error: float = clampf(6.0 - acc * 0.05, 0.8, 5.0) * (0.6 + dist / 40.0) * float(_weather.get("pass_error", 1.0))
 	var aim: Vector2 = target + Vector2(_rng.range_f(-error, error), _rng.range_f(-error, error))
 	var flight: float = clampf(dist / 16.0, 0.15, 2.0)
 	var speed: float = clampf(dist / flight, 8.0, 32.0)
@@ -994,7 +1050,7 @@ func _try_tackles(tick: int) -> void:
 		return
 	for j in range(22):
 		var op = _players[j]
-		if int(op["side"]) == int(carrier["side"]) or op["sent_off"]:
+		if int(op["side"]) == int(carrier["side"]) or _off(op):
 			continue
 		var d: float = (op["pos"] as Vector2).distance_to(carrier["pos"])
 		if d > 2.4:
@@ -1010,6 +1066,8 @@ func _try_tackles(tick: int) -> void:
 			_owner = j
 			_last_kicker = j
 			_shot_active = false
+			if _rng.chance(0.02):
+				_injure_random(carrier)
 		elif _rng.chance(0.24):
 			_foul(op, carrier)
 		return
@@ -1036,6 +1094,8 @@ func _foul(fouler, victim) -> void:
 		_penalty(victim, side)
 	else:
 		_free_kick(victim, pos)
+	if _rng.chance(0.04):
+		_injure_random(victim)
 
 
 func _penalty(victim, defending_side: int) -> void:
@@ -1044,7 +1104,7 @@ func _penalty(victim, defending_side: int) -> void:
 	var best := -1.0
 	for i in range(22):
 		var pl = _players[i]
-		if int(pl["side"]) != atk_side or pl["sent_off"]:
+		if int(pl["side"]) != atk_side or _off(pl):
 			continue
 		var v: float = float(pl["p"].attr("finishing")) + float(pl["p"].attr("composure"))
 		if v > best:
@@ -1088,7 +1148,7 @@ func _best_taker(side: int, attrs: Array) -> int:
 	var best_score := -1.0
 	for i in range(22):
 		var pl = _players[i]
-		if int(pl["side"]) != side or pl["sent_off"] or pl["role"] == "GK":
+		if int(pl["side"]) != side or _off(pl) or pl["role"] == "GK":
 			continue
 		var score := 0.0
 		for a in attrs:
@@ -1110,7 +1170,7 @@ func _arrange_box(attacking_side: int, count: int, exclude: int = -1) -> void:
 		if i == exclude:
 			continue
 		var pl = _players[i]
-		if pl["sent_off"] or pl["role"] == "GK":
+		if _off(pl) or pl["role"] == "GK":
 			continue
 		if int(pl["side"]) == attacking_side:
 			att.append([float(pl["p"].attr("heading")) + float(pl["p"].attr("jumping")) * 0.8 + float(pl["p"].attr("strength")) * 0.4, i])
@@ -1213,7 +1273,7 @@ func _arrange_wall(shooter, count: int) -> void:
 	var cand: Array = []
 	for i in range(22):
 		var op = _players[i]
-		if int(op["side"]) == int(shooter["side"]) or op["sent_off"] or op["role"] == "GK":
+		if int(op["side"]) == int(shooter["side"]) or _off(op) or op["role"] == "GK":
 			continue
 		cand.append([(Vector2(op["pos"]) as Vector2).distance_to(from), i])
 	cand.sort_custom(func(a, b): return a[0] < b[0])
@@ -1228,7 +1288,7 @@ func _wall_count(shooter) -> int:
 	var n := 0
 	for i in range(22):
 		var op = _players[i]
-		if int(op["side"]) == int(shooter["side"]) or op["sent_off"] or op["role"] == "GK":
+		if int(op["side"]) == int(shooter["side"]) or _off(op) or op["role"] == "GK":
 			continue
 		if (Vector2(op["pos"]) as Vector2).distance_to(from) < 9.6:
 			n += 1
@@ -1245,7 +1305,7 @@ func _is_offside(receiver) -> bool:
 	var defenders := []
 	for j in range(22):
 		var op = _players[j]
-		if int(op["side"]) == side or op["sent_off"]:
+		if int(op["side"]) == side or _off(op):
 			continue
 		defenders.append(float(Vector2(op["pos"]).y) * sign)
 	defenders.sort()
@@ -1272,6 +1332,7 @@ func _shoot(pl, fk: bool = false) -> void:
 	spread *= clampf(1.25 - _pressure_on(_players.find(pl)) * 0.35, 0.6, 1.3)
 	if fk:
 		spread *= 1.0 + float(_wall_count(pl)) * 0.10
+	spread *= float(_weather.get("shot_spread", 1.0))
 	target.x += _rng.range_f(-spread, spread)
 	target.y += _rng.range_f(-spread * 0.5, spread * 0.5)
 	var from := Vector2(_ball["pos"].x, _ball["pos"].z)
@@ -1432,6 +1493,8 @@ func _reset_kickoff(side: int) -> void:
 	_set_piece_taker = -1
 	for i in range(22):
 		var pl = _players[i]
+		if _off(pl):
+			continue
 		var b: Vector2 = pl["base"]
 		# Both teams must be in their own half for a kickoff.
 		if int(pl["side"]) == 0:
@@ -1445,7 +1508,7 @@ func _reset_kickoff(side: int) -> void:
 	_shot_by = -1
 	var striker := -1
 	for i in range(22):
-		if int(_players[i]["side"]) == side and _players[i]["role"] == "ATT":
+		if int(_players[i]["side"]) == side and _players[i]["role"] == "ATT" and not _off(_players[i]):
 			striker = i
 			break
 	if striker < 0:
@@ -1464,7 +1527,7 @@ func _nearest_player(pos: Vector2, side: int) -> int:
 	var bd := 1e9
 	for i in range(22):
 		var pl = _players[i]
-		if int(pl["side"]) != side or pl["sent_off"]:
+		if int(pl["side"]) != side or _off(pl):
 			continue
 		var d: float = Vector2(pl["pos"]).distance_to(pos)
 		if d < bd:
@@ -1526,7 +1589,7 @@ func _build_half_result(home, away) -> Dictionary:
 		"ratings": {"home": _team_rating(0), "away": _team_rating(1)},
 		"player_stats": _player_stats.duplicate(true), "subs": _sub_log.duplicate(true),
 		"end_lineups": {"home": _side_ids(0), "away": _side_ids(1)},
-		"engine": "positional",
+		"engine": "positional", "weather": _weather.duplicate(true),
 		"timeline": {
 			"dt": DT, "record_every": RECORD_EVERY, "ticks": HALF_TICKS,
 			"players": _frames, "ball": _ball_frames,
@@ -1612,6 +1675,13 @@ static func apply_match_stats(world, res: Dictionary, rng) -> void:
 			var a = world.players[aid]
 			a.season_stats["assists"] = int(a.season_stats.get("assists", 0)) + 1
 			a.career_stats["assists"] = int(a.career_stats.get("assists", 0)) + 1
+	for ev in res.get("events", []):
+		if str(ev.get("type", "")) != "injury":
+			continue
+		var iid: String = str(ev.get("player", ""))
+		if world.players.has(iid):
+			var ip = world.players[iid]
+			ip.injury_days = maxi(int(ip.injury_days), int(ev.get("days", 3)))
 	var motm_id: String = str(res.get("motm", ""))
 	if motm_id != "" and world.players.has(motm_id):
 		var mp = world.players[motm_id]

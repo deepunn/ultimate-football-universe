@@ -1,17 +1,17 @@
 # CURRENT TASK
 
-**Task:** v0.10.0 - interactive half-time management in the live match plus red-card carry-over. 321 core + 119 UI tests pass on main (unreleased).
+**Task:** v0.11.0 - set pieces, weather and in-match injuries on top of interactive half-time management. 360 core + 119 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
-- `scripts/core/team_talk.gd`: five team talks with deterministic previews, second-half tactical/stamina effects and post-match morale.
-- `scripts/sim/positional_match.gd`: match split into `start_match` / `finish_match(session, user_plan)`; plan applies talk, half-time subs, formation and three tactical instructions; red-carded players are unavailable in the second half.
-- `scripts/sim/in_match_ai.gd`: sent-off players excluded from explicit and automatic substitutions.
-- `scripts/core/career.gd`: `begin_match` / `finish_match` with an in-memory pending session; half-time block with lineup, bench, ratings, sent-off list.
-- UI: half-time panel on `MatchScreen` (stats, talks, subs with GK rule/undo/max 5, formation + tactics), halt/resume in `Match2D` and `Match3D`.
-- Tests: 321 core + 119 UI. Screenshots 24-26 (2D) and m2b (3D half time).
+- `scripts/core/weather.gd`: deterministic weather from seed + home city + date (8 conditions), engine modifiers, HUD label and 2D overlay.
+- `scripts/sim/positional_match.gd`: corner routines with box arrangement, free kicks with a dedicated taker and wall, penalty events with shot/xG, in-match injuries with recovery days, weather effects.
+- `scripts/sim/in_match_ai.gd`: automatic half-time replacement of injured players when the side is AI-managed.
+- `scripts/core/career.gd`: weather passed into the match and kept in `last_match`; injured players exposed in the half-time block; injury line in the match report.
+- UI: weather label in the match HUD, rain/snow/fog in the 2D view, INJURED rows and warning in the half-time panel.
+- Tests: 360 core + 119 UI. Screenshot 27 (weather) plus regenerated match/3D shots.
 
 **Next (agent):**
-- Set-piece routines (corners, free kicks, penalties), in-match injuries, live in-play management, weather/replays/commentary.
+- Live in-play substitutions/instructions, replays and commentary variety, more set-piece choreography.
 - Loans/free agents, dynamic events, cups/promotion-relegation, editor/mods, audio, accessibility, mobile narrow-layout pass.
 
 **Next (user):**

@@ -2,6 +2,7 @@ extends RefCounted
 ## Career state: manager, club, world, calendar, news, personal finances.
 
 const Rng = preload("res://scripts/core/rng.gd")
+const Weather = preload("res://scripts/core/weather.gd")
 const WorldGenerator = preload("res://scripts/data/world_generator.gd")
 const LeagueSim = preload("res://scripts/sim/league_sim.gd")
 const MatchEngine = preload("res://scripts/sim/match_engine.gd")
@@ -188,7 +189,8 @@ func _prepare_fixture() -> Dictionary:
 	var opponent = away if str(fx["home"]) == club_id else home
 	var is_user_home: bool = str(fx["home"]) == club_id
 	AiManager.prepare_club(world, opponent, current_club(), not is_user_home)
-	return {"fx": fx, "home": home, "away": away, "round_idx": round_idx, "rng": rng, "is_user_home": is_user_home}
+	var weather: Dictionary = Weather.for_match(world, home, date_day, date_month, date_year)
+	return {"fx": fx, "home": home, "away": away, "round_idx": round_idx, "rng": rng, "is_user_home": is_user_home, "weather": weather}
 
 
 func begin_match() -> Dictionary:
@@ -207,6 +209,7 @@ func begin_match() -> Dictionary:
 	var user_side := "home" if bool(prep["is_user_home"]) else "away"
 	var plans := {}
 	plans[user_side] = {"ai": auto_subs}
+	plans["weather"] = prep.get("weather", {})
 	var session: Dictionary = PositionalMatch.start_match(world, home, away, rng, plans)
 	_pending_match = {"session": session, "round_idx": round_idx, "fx": prep["fx"], "user_side": user_side}
 	var r1: Dictionary = session["r1"]
@@ -249,6 +252,7 @@ func begin_match() -> Dictionary:
 	var red_map := {}
 	var assist_map := {}
 	var sent_off: Array = []
+	var injured: Array = []
 	for ev in r1.get("events", []):
 		var etype: String = str(ev.get("type", ""))
 		var epid: String = str(ev.get("player", ""))
@@ -258,6 +262,8 @@ func begin_match() -> Dictionary:
 			red_map[epid] = int(red_map.get(epid, 0)) + 1
 			if str(ev.get("team", "")) == user_side and not sent_off.has(epid):
 				sent_off.append(epid)
+		elif etype == "injury" and str(ev.get("team", "")) == user_side and not injured.has(epid):
+			injured.append(epid)
 		elif etype == "goal":
 			var aid: String = str(ev.get("assist", ""))
 			if aid != "":
@@ -273,7 +279,7 @@ func begin_match() -> Dictionary:
 		ratings[pid] = PositionalMatch.rating_for(st.get("acts", {}), int(st.get("minutes", 0)), tg, og, str(wp.position) == "GK", int(yellow_map.get(pid, 0)), int(red_map.get(pid, 0)), int(assist_map.get(pid, 0)))
 	first["halftime"] = {
 		"user_side": user_side, "lineup": lineup, "bench": bench, "subs_used": subs_used,
-		"max_subs": InMatchAI.MAX_SUBS, "ratings": ratings, "sent_off": sent_off,
+		"max_subs": InMatchAI.MAX_SUBS, "ratings": ratings, "sent_off": sent_off, "injured": injured,
 		"home_goals": h_goals, "away_goals": a_goals,
 	}
 	return first
@@ -438,6 +444,9 @@ func _match_report(res: Dictionary) -> String:
 	var theirs: int = int(res["away_goals"]) if is_home else int(res["home_goals"])
 	var outcome := "win" if ours > theirs else ("loss" if ours < theirs else "draw")
 	var report := "Matchday %d: %s %d-%d %s (%s)" % [current_league().round_index, res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
+	var weather: Dictionary = res.get("weather", {})
+	if not weather.is_empty():
+		report += " [%s]" % Weather.label(weather)
 	var goals: Array = []
 	for ev in res["events"]:
 		if ev["type"] == "goal":
@@ -446,6 +455,14 @@ func _match_report(res: Dictionary) -> String:
 				goals.append("%s %d'" % [p.short_name(), int(ev["minute"])])
 	if not goals.is_empty():
 		report += " Goals: " + ", ".join(goals)
+	var knocks: Array = []
+	for ev in res["events"]:
+		if ev["type"] == "injury":
+			var ip = world.players.get(ev["player"])
+			if ip != null:
+				knocks.append("%s (%d days)" % [ip.short_name(), int(ev.get("days", 0))])
+	if not knocks.is_empty():
+		report += " Injuries: " + ", ".join(knocks) + "."
 	var motm_id := str(res.get("motm", ""))
 	if motm_id != "" and world.players.has(motm_id):
 		var motm_rating := 0.0

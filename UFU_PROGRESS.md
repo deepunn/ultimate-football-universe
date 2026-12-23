@@ -2,9 +2,16 @@
 
 ## Current phase
 
-Phase 10 - interactive half-time management (team talks, substitutions, formation/tactics changes) in the live 2D/3D match, red-card carry-over into the second half, on top of boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.10.0, unreleased on main).
+Phase 11 - real set pieces (corners, free kicks with a wall, penalties), deterministic weather with real match effects and 2D presentation, and in-match injuries with recovery times and half-time replacement, on top of interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.11.0, unreleased on main).
 
-## Completed in the latest iteration (v0.10.0 work)
+## Completed in the latest iteration (v0.11.0 work)
+
+- Set pieces in the positional engine: free kicks are awarded to the fouled side with a dedicated taker (a wrong-taker bug was fixed), direct free kicks use set-piece skill and a real 9.15 m wall, corners run a real routine (best crosser, attackers and markers arranged in the box, a crossed ball), and penalties now emit an event and count as a shot/on target/xG.
+- Weather (`scripts/core/weather.gd`): deterministic from seed + home city + date, eight conditions (clear, cloudy, rain, heavy rain, snow, wind, fog, heat) with temperature and wind. Real modifiers for passing error, ball control, stamina drain, shot spread and ball drift are consumed by the engine; the match HUD shows the conditions and the 2D view draws rain/snow/fog. Weather travels in the match result and `last_match`.
+- In-match injuries: injuries in tackles/fouls, the player leaves the pitch immediately, minutes stop at that moment, a recovery time (2-45 days) is applied to `injury_days` at full time, the AI/assistant replaces injured players at half time, and the user's half-time panel marks them INJURED so they can be substituted.
+- 360 core checks + 119 UI checks pass; the weather overlay and the match HUD were visually verified (screenshot 27).
+
+## Completed in the v0.10.0 iteration
 
 - Interactive half time in the live match (2D and 3D): the replay halts at 45', the match screen shows first-half score/possession/shots/on target/xG and per-player ratings, and the second half only starts when the user confirms.
 - Five team talks (calm, demand, praise, warn, none) with explicit previews; deterministic effects on second-half tactics/stamina and post-match morale (`scripts/core/team_talk.gd`).
@@ -14,7 +21,7 @@ Phase 10 - interactive half-time management (team talks, substitutions, formatio
 - Full-time stats merge both halves; `play_next_match(true)` still produces exactly the same result as the one-call simulation.
 - 321 core checks + 119 UI checks pass; half-time and second-half screenshots visually verified in 2D and 3D.
 
-## Completed in the previous iteration (v0.9.0 work)
+## Completed in the v0.9.0 iteration
 
 - Boardroom tab: board confidence, fan confidence, transfer/wage budgets, funding requests (transfer or wage budget; full approval at 55%+ board confidence, half at 40%+, rejection below; one request every 3 rounds; approved requests cost board confidence) and a boardroom log.
 - Club facilities (Training Ground, Youth Academy, Medical Centre, Stadium), 3 levels each, bought from the transfer budget with board approval (confidence 40%+). Real effects wired into the simulation: training development +12%/level, youth prospect development +15%/level, injury recovery 2 extra days/week/level, matchday income +10%/level. Shown on the Finances tab too.
@@ -42,7 +49,7 @@ Phase 10 - interactive half-time management (team talks, substitutions, formatio
 
 ## Remaining backlog (priority order)
 
-1. Set-piece routines (corners, free kicks, penalties), in-match injuries, live in-play substitutions/instructions and richer 2D presentation: weather, replays, commentary variety.
+1. Live in-play substitutions/instructions and richer 2D presentation: replays, commentary variety; more set-piece choreography (short corners, indirect free kicks, penalty rebounds).
 2. Loans and free agents; dynamic events; media questions reacting to form and transfers.
 3. Expanded world: promotion/relegation, cup competitions, more leagues from the pipeline.
 4. Database editor, mod manager, audio (SFX + crowd ambience), accessibility settings.
@@ -51,7 +58,7 @@ Phase 10 - interactive half-time management (team talks, substitutions, formatio
 
 ## Latest tests
 
-- `run_tests.gd`: 321 passed, 0 failed (~48 s).
+- `run_tests.gd`: 360 passed, 0 failed (~70 s).
 - `test_ui.gd`: 119 passed, 0 failed.
 
 ## Known bugs

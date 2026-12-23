@@ -68,3 +68,10 @@
 - The live 2D/3D match now pauses at 45' with an interactive half-time panel: first-half score and stats, player ratings, five team talks with effect previews, up to five substitutions (GK-for-GK only, undo), formation switching and mentality/pressing/passing-risk instructions.
 - Red-card carry-over fixed: sent-off players cannot play or be substituted in the second half; the team plays short and the panel marks them SENT OFF.
 - Tests now 321 core + 119 UI. Screenshots 24-26 added (2D) plus m2b (3D half time). No release tagged for 0.10.0; publishing needs your authorization.
+
+## Update - set pieces, weather and in-match injuries (v0.11.0 work)
+
+- Real set pieces: corner routines with box positioning, free kicks with a dedicated taker and 9.15 m wall, penalty events with shot/xG accounting.
+- Deterministic weather (8 conditions from seed + city + date) with real effects on passing, control, stamina, shooting and ball drift, shown in the HUD and drawn in 2D.
+- In-match injuries: players leave the pitch, minutes stop, recovery time is applied at full time, the AI replaces them at half time and the user sees INJURED rows in the half-time panel.
+- Tests now 360 core + 119 UI. Screenshot 27 (weather). No release tagged; publishing needs your authorization.

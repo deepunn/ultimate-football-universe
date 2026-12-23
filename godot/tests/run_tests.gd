@@ -12,6 +12,7 @@ const SaveSystem = preload("res://scripts/core/save_system.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
 const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
+const Weather = preload("res://scripts/core/weather.gd")
 const Training = preload("res://scripts/core/training.gd")
 const InMatchAI = preload("res://scripts/sim/in_match_ai.gd")
 const ClubData = preload("res://scripts/data/club.gd")
@@ -52,6 +53,7 @@ func _init() -> void:
 	_test_boardroom_and_talks()
 	_test_ai_manager()
 	_test_positional_match()
+	_test_weather()
 	_test_match_depth()
 	_test_half_time_management()
 	_test_training_and_finances()
@@ -636,6 +638,37 @@ func _test_positional_match() -> void:
 	_check(avg > 0.5 and avg < 6.0, "average goals per match is plausible (0.5..6.0)")
 	_check(float(total_shots) / float(n) > 4.0, "shots are generated")
 	_check(total_corners > 0, "corners are awarded in the positional engine (%d over %d matches)" % [total_corners, n])
+
+
+func _test_weather() -> void:
+	print("[weather]")
+	var w = WorldGenerator.generate(2468, ["TR"])
+	var club = w.clubs[w.leagues["TR_L1"].club_ids[0]]
+	var a: Dictionary = Weather.for_match(w, club, 15, 1, 2027)
+	var b: Dictionary = Weather.for_match(w, club, 15, 1, 2027)
+	_check(a == b, "weather is deterministic for city and date")
+	_check(Weather.KINDS.has(str(a["id"])), "weather id is known")
+	for k in ["temp_c", "wind_kmh", "rain", "snow", "fog", "pass_error", "control", "stamina", "shot_spread", "wind_x", "wind_z"]:
+		_check(a.has(k), "weather carries %s" % k)
+	_check(str(Weather.label(a)).contains("°C"), "weather label shows the temperature")
+	_check(float(a["pass_error"]) >= 1.0 and float(a["control"]) <= 1.0 and float(a["stamina"]) >= 1.0, "weather modifiers stay in their valid ranges")
+	var c: Dictionary = Weather.for_match(w, club, 15, 7, 2027)
+	_check(a["id"] != c["id"] or a["temp_c"] != c["temp_c"], "a different date can change the weather")
+	# A storm passed to the engine changes the simulation while staying deterministic.
+	var storm := {"id": "heavy_rain", "label": "Heavy rain", "temp_c": 8, "wind_kmh": 30, "rain": 1.0, "snow": 0.0, "fog": 0.1, "pass_error": 1.22, "control": 0.90, "stamina": 1.05, "shot_spread": 1.12, "wind_x": -6.0, "wind_z": 3.0}
+	var wclear = WorldGenerator.generate(777, ["TR"])
+	var lc = wclear.leagues["TR_L1"]
+	var clear_res: Dictionary = PositionalMatch.simulate(wclear, wclear.clubs[lc.club_ids[0]], wclear.clubs[lc.club_ids[1]], Rng.new(4242))
+	var wrain = WorldGenerator.generate(777, ["TR"])
+	var lr = wrain.leagues["TR_L1"]
+	var wet_res: Dictionary = PositionalMatch.simulate(wrain, wrain.clubs[lr.club_ids[0]], wrain.clubs[lr.club_ids[1]], Rng.new(4242), {"weather": storm})
+	var wrain2 = WorldGenerator.generate(777, ["TR"])
+	var lr2 = wrain2.leagues["TR_L1"]
+	var wet_res2: Dictionary = PositionalMatch.simulate(wrain2, wrain2.clubs[lr2.club_ids[0]], wrain2.clubs[lr2.club_ids[1]], Rng.new(4242), {"weather": storm})
+	_check(clear_res.get("weather", {}).is_empty(), "no weather is applied unless supplied")
+	_check(str(wet_res.get("weather", {}).get("id", "")) == "heavy_rain", "match result carries the weather")
+	_check(wet_res["events"].size() == wet_res2["events"].size() and wet_res["stats"] == wet_res2["stats"], "weather simulation stays deterministic")
+	_check(clear_res["events"].size() != wet_res["events"].size() or clear_res["stats"] != wet_res["stats"], "weather changes the simulated match")
 
 
 func _test_training_and_finances() -> void:
@@ -1479,11 +1512,64 @@ func _test_half_time_management() -> void:
 			still_lineup = true
 	_check(still_lineup, "sent-off player still has first-half stats in the result")
 
+	# ---------------- in-match injuries: off the pitch, minutes stop, HT replacement
+	var wi = WorldGenerator.generate(777, ["TR"])
+	var li = wi.leagues["TR_L1"]
+	var hi = wi.clubs[li.club_ids[0]]
+	var aic = wi.clubs[li.club_ids[1]]
+	var si: Dictionary = PositionalMatch.start_match(wi, hi, aic, Rng.new(1), {"away": {"ai": false}})
+	var r1i: Dictionary = si["r1"]
+	var inj_pid := ""
+	var inj_minute := 0
+	var inj_days := 0
+	for ev in r1i["events"]:
+		if str(ev.get("type", "")) == "injury":
+			inj_pid = str(ev["player"])
+			inj_minute = int(ev["minute"])
+			inj_days = int(ev.get("days", 0))
+			break
+	_check(inj_pid != "" and inj_days > 0, "a first-half injury is recorded with a recovery time")
+	_check(int(r1i["player_stats"].get(inj_pid, {}).get("minutes", 0)) == inj_minute, "an injury stops the player's minutes at that minute (%d')" % inj_minute)
+	_check(r1i["end_lineups"]["away"].has(inj_pid), "the injured player's slot is still listed at half time")
+	var injured_lineup: Array = r1i["end_lineups"]["away"]
+	var ht_ai: Dictionary = InMatchAI.halftime(wi, aic, "away", 0, 0, injured_lineup, {"ai": true, "injured": [inj_pid]}, 0, [])
+	var ai_replaced := false
+	for sb in ht_ai["ht_subs"]:
+		if str(sb.get("out", "")) == inj_pid:
+			ai_replaced = true
+	_check(ai_replaced, "the AI replaces an injured player at half time")
+	var bench_i: Array = []
+	for pid in aic.player_ids:
+		if not injured_lineup.has(pid) and int(wi.players[pid].injury_days) == 0 and str(wi.players[pid].position) != "GK":
+			bench_i.append(pid)
+	bench_i.sort_custom(func(a, b): return int(wi.players[a].overall) > int(wi.players[b].overall))
+	var inj_in: String = str(bench_i[0]) if bench_i.size() > 0 else ""
+	_check(inj_in != "", "a non-GK substitute exists for the injured player")
+	var inj_res: Dictionary = PositionalMatch.finish_match(si, {"side": "away", "ht_subs": [{"out": inj_pid, "in": inj_in}]})
+	var inj_late_events := 0
+	for ev in inj_res["events"]:
+		if str(ev.get("player", "")) == inj_pid and int(ev.get("minute", 0)) > 45:
+			inj_late_events += 1
+	_check(inj_late_events == 0, "an injured player takes no part in the second half when replaced")
+	_check(int(inj_res["player_stats"].get(inj_in, {}).get("minutes", 0)) == 45, "the injury substitute plays the whole second half")
+	_check(int(wi.players[inj_pid].injury_days) >= inj_days, "the injury is applied to the player at full time")
+	# Without a substitution the injured player stays off and the team plays short.
+	var wi2 = WorldGenerator.generate(777, ["TR"])
+	var li2 = wi2.leagues["TR_L1"]
+	var si2: Dictionary = PositionalMatch.start_match(wi2, wi2.clubs[li2.club_ids[0]], wi2.clubs[li2.club_ids[1]], Rng.new(1), {"away": {"ai": false}})
+	var inj_res2: Dictionary = PositionalMatch.finish_match(si2, {"side": "away"})
+	var inj_late2 := 0
+	for ev in inj_res2["events"]:
+		if str(ev.get("player", "")) == inj_pid and int(ev.get("minute", 0)) > 45:
+			inj_late2 += 1
+	_check(inj_late2 == 0, "an unreplaced injured player stays off in the second half")
+
 	# ---------------- Career begin_match / finish_match / play_next_match
 	var wc1 = WorldGenerator.generate(8080, ["TR"])
 	var c1 = Career.create_with_world("Half Time", wc1.leagues["TR_L1"].club_ids[0], wc1)
 	var first: Dictionary = c1.begin_match()
 	_check(not first.is_empty() and bool(first.get("interactive", false)) and bool(first.get("half_time", false)), "begin_match returns an interactive first-half result")
+	_check(first.has("weather") and first["weather"].has("id") and first["weather"].has("label"), "interactive match carries the match weather")
 	var ht: Dictionary = first.get("halftime", {})
 	_check(ht.get("lineup", []).size() == 11 and ht.get("bench", []).size() > 0, "half-time block carries the lineup and bench")
 	_check(int(ht.get("subs_used", -1)) == 0 and int(ht.get("max_subs", 0)) == 5, "half-time block reports substitutions used and the limit")
@@ -1504,6 +1590,7 @@ func _test_half_time_management() -> void:
 	_check(not finish_res.is_empty() and str(finish_res.get("team_talk", {}).get("id", "")) == "calm", "finish_match applies the half-time plan")
 	_check(c1.current_league().round_index == 1 and not c1.last_match.is_empty() and c1.matches_managed == 1, "finish_match completes the matchday and advances the round")
 	_check(c1.last_match == finish_res and c1.finance_history.size() == 1 and c1._pending_match.is_empty(), "finish_match records the result, runs the weekly finances and clears the pending match")
+	_check(c1.last_match.has("weather") and str(c1.last_match["weather"].get("id", "")) != "", "completed match keeps the weather in last_match")
 	var no_pending: Dictionary = c1.finish_match({})
 	_check(no_pending.is_empty(), "finish_match without a pending match returns an empty result")
 

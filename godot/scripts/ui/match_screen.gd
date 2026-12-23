@@ -34,6 +34,7 @@ var _minute_at_switch := 0.0
 var _ratings_btn: Button
 var _ratings_panel: Control
 var _live_lbl: Label
+var _weather_lbl: Label
 var _accent := UI.GOLD
 
 # Interactive half time
@@ -50,6 +51,7 @@ var _ht_subs_used := 0
 var _ht_max_subs := 5
 var _ht_ratings := {}
 var _ht_sent_off: Array = []
+var _ht_injured: Array = []
 var _ht_formation := ""
 var _ht_tactics := {}
 var _ht_side := "home"
@@ -205,6 +207,11 @@ func _build_overlay() -> void:
 	_live_lbl = UI.label("LIVE", 10, accent, true)
 	_live_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clock_v.add_child(_live_lbl)
+	var weather: Dictionary = _result.get("weather", {})
+	if not weather.is_empty():
+		_weather_lbl = UI.label("%s %d°" % [str(weather.get("label", "Clear")).to_upper(), int(weather.get("temp_c", 15))], 9, UI.MUTED, true)
+		_weather_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		clock_v.add_child(_weather_lbl)
 
 	# ---------- view controls ----------
 	var ctrl := MarginContainer.new()
@@ -377,6 +384,7 @@ func _build_halftime_panel() -> void:
 	_ht_max_subs = int(ht.get("max_subs", 5))
 	_ht_ratings = ht.get("ratings", {})
 	_ht_sent_off = ht.get("sent_off", []).duplicate()
+	_ht_injured = ht.get("injured", []).duplicate()
 	var user_club = _app.career.current_club()
 	_ht_formation = str(user_club.formation)
 	if not ClubData.FORMATION_SLOTS.has(_ht_formation):
@@ -430,6 +438,12 @@ func _refresh_halftime() -> void:
 			var rp = world.players.get(str(pid))
 			names.append(rp.short_name() if rp != null else str(pid))
 		root.add_child(UI.wrapped_label("RED CARD — %s sent off. They cannot play or be substituted in the second half; your team plays with %d men." % [", ".join(names), maxi(0, 11 - _ht_sent_off.size())], 13, UI.RED))
+	if not _ht_injured.is_empty():
+		var inames: Array = []
+		for pid in _ht_injured:
+			var ip = world.players.get(str(pid))
+			inames.append(ip.short_name() if ip != null else str(pid))
+		root.add_child(UI.wrapped_label("INJURY — %s cannot continue. Substitute them or they will not play the second half." % ", ".join(inames), 13, UI.GOLD))
 
 	var body := UI.hbox(22)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -603,9 +617,12 @@ func _ht_player_row(pid: String, on_pitch: bool) -> Button:
 	var ovr: int = int(p.overall)
 	var info := ""
 	var sent_off: bool = on_pitch and _ht_sent_off.has(pid)
+	var injured: bool = on_pitch and _ht_injured.has(pid)
 	if on_pitch:
 		if sent_off:
 			info = "SENT OFF  ·  OVR %d" % ovr
+		elif injured:
+			info = "INJURED  ·  OVR %d" % ovr
 		elif _ht_ratings.has(pid):
 			info = "%.1f  ·  OVR %d" % [float(_ht_ratings[pid]), ovr]
 		else:
@@ -622,6 +639,9 @@ func _ht_player_row(pid: String, on_pitch: bool) -> Button:
 	b.custom_minimum_size = Vector2(0, 28)
 	b.add_theme_font_size_override("font_size", 12)
 	b.add_theme_font_override("font", UI.bold_font())
+	if injured:
+		b.add_theme_stylebox_override("normal", _ht_row_style(Color("241F14"), Color("6A5A23")))
+		b.add_theme_color_override("font_color", UI.GOLD)
 	if sent_off:
 		b.disabled = true
 		b.add_theme_stylebox_override("disabled", _ht_row_style(Color("241417"), Color("5A2328")))

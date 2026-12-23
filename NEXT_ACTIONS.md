@@ -1,7 +1,7 @@
 # NEXT ACTIONS
 
-1. **User:** install the latest APK on the tablet and confirm the app launches; authorize a release when the big release is ready (main is at v0.10.0 work, unreleased).
-2. Set-piece routines (corners, free kicks, penalties), in-match injuries, live in-play substitutions/instructions and richer 2D presentation: weather, replays, commentary variety.
+1. **User:** install the latest APK on the tablet and confirm the app launches; authorize a release when the big release is ready (main is at v0.11.0 work, unreleased).
+2. Live in-play substitutions/instructions and richer 2D presentation: replays, commentary variety; more set-piece choreography (short corners, indirect free kicks, penalty rebounds).
 3. Loans and free agents; dynamic events; media questions reacting to form and transfers.
 4. Expanded world: promotion/relegation, cup competitions, more leagues from the pipeline; optimization pass for positional match and world round.
 5. Editor/mod manager, audio pass (SFX + crowd ambience), accessibility settings.

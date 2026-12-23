@@ -1,5 +1,16 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.11.0 work (set pieces, weather, in-match injuries)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (360 checks: previous areas plus set-piece invariants, weather determinism/effects, injury minutes/half-time replacement/recovery) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 360/360** (~70 s) |
+| UI smoke test (119 checks: full career flow incl. interactive half time) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 119/119** |
+| Local rendered visual check | `xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --rendering-driver opengl3 --script res://tests/_shot.gd` | PASS: 27 screenshots incl. weather overlay |
+| 3D match visual check | `... --script res://tests/_shot_match.gd` | PASS: 5 shots |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.10.0 work (interactive half-time management, red-card carry-over)
 
 | Test | Command | Result |

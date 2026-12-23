@@ -1,6 +1,6 @@
 # Visual QA Report
 
-Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run` at 1280x800 (OpenGL3), drives the UI programmatically, and saves PNGs to `/tmp/shots/`; each screenshot is inspected manually. Latest run: v0.10.0 work.
+Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run` at 1280x800 (OpenGL3), drives the UI programmatically, and saves PNGs to `/tmp/shots/`; each screenshot is inspected manually. Latest run: v0.11.0 work.
 
 | Shot | Screen | Verified |
 |---|---|---|
@@ -29,6 +29,7 @@ Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run
 | 24 | Half time | First-half score and stats line, five talk options with previews, on-pitch/bench lists with ratings, formation and tactic steppers, start-second-half button, panel fits 1280x800 |
 | 25 | Half time (plan) | Talk selected, outfield substitution selected and made, undo available, status line, sent-off notice path |
 | 26 | Second half | Resumed 2D match after half time with the applied talk/substitution, live scoreboard and ticking clock |
+| 27 | Weather (2D) | Heavy-rain overlay drawn over the pitch and players, readable figures, fog tint subtle |
 
 ## Findings fixed during QA
 
@@ -47,3 +48,4 @@ Method: `tests/_shot.gd` boots the real `main.tscn` on Godot 4.8 under `xvfb-run
 
 - Screenshots are desktop 1280x800 only; no 16:9/4:3 tablet or phone-resolution capture yet (see `MOBILE_UI_QA_REPORT.md`).
 - 3D match shots were regenerated this pass (m1-m4 plus the half-time shot m2b); device GPU performance is still unverified.
+- Weather is drawn in 2D only; the 3D view shows the conditions in the HUD but has no rain/snow particles yet.
