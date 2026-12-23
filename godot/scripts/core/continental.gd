@@ -1,21 +1,45 @@
 extends RefCounted
-## Continental club competitions: Champions League, Europa League and
-## Conference League. Every top-division league feeds the pool: champions
-## first, then the remaining places in order, and the national cup winner
-## enters the Europa League. Each competition runs a group stage (groups of
-## four, double round-robin) followed by a knockout bracket, interleaved with
-## the league calendar like the national cup. State lives on the Career
-## (`career.continental`) so the compact world save format is untouched and
-## older saves get a seeded competition, and the winners are archived in
-## `career.continental_history`.
+## Continental club competitions, one set per confederation (UEFA, CONMEBOL,
+## CONCACAF, AFC, CAF, OFC). Every top-division league feeds its
+## confederation's pool: champions first, then the remaining places in order,
+## and the national cup winner enters the second competition. Each competition
+## runs a group stage (groups of four, double round-robin) followed by a
+## two-legged knockout bracket, interleaved with the league calendar like the
+## national cup. State lives on the Career (`career.continental`) so the
+## compact world save format is untouched and older saves get seeded
+## competitions, and the winners are archived in `career.continental_history`.
 
 const Rng = preload("res://scripts/core/rng.gd")
 const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const LeagueSim = preload("res://scripts/sim/league_sim.gd")
 
-const KEYS := ["CL", "EL", "CL3"]
-const NAMES := {"CL": "Champions League", "EL": "Europa League", "CL3": "Conference League"}
-const SHORT := {"CL": "CL", "EL": "UEL", "CL3": "UECL"}
+const CONFEDERATIONS := ["UEFA", "CONMEBOL", "CONCACAF", "AFC", "CAF", "OFC"]
+const CONF_LONG := {
+	"UEFA": "Europe", "CONMEBOL": "South America", "CONCACAF": "North America",
+	"AFC": "Asia", "CAF": "Africa", "OFC": "Oceania",
+}
+## Competition keys are unique across the world so history and UI lookups are simple.
+const COMP_DEFS := {
+	"UEFA": [["CL", "Champions League"], ["EL", "Europa League"], ["UECL", "Conference League"]],
+	"CONMEBOL": [["LIB", "Copa Libertadores"], ["SUD", "Copa Sudamericana"]],
+	"CONCACAF": [["CCC", "CONCACAF Champions Cup"], ["CCL", "CONCACAF Central Cup"]],
+	"AFC": [["ACL", "AFC Champions League"], ["AFC", "AFC Cup"]],
+	"CAF": [["CAFCL", "CAF Champions League"], ["CAFCC", "CAF Confederation Cup"]],
+	"OFC": [["OFC", "OFC Champions League"]],
+}
+## Country code -> confederation (covers the shipped database and the
+## fictional generator; unknown countries fall back to UEFA).
+const COUNTRY_CONF := {
+	"TR": "UEFA", "EN": "UEFA", "ES": "UEFA", "DE": "UEFA", "IT": "UEFA", "FR": "UEFA",
+	"NL": "UEFA", "PT": "UEFA", "BE": "UEFA", "SC": "UEFA", "AT": "UEFA", "CH": "UEFA",
+	"GR": "UEFA", "RU": "UEFA", "UA": "UEFA", "PL": "UEFA", "CZ": "UEFA", "DK": "UEFA",
+	"SE": "UEFA", "NO": "UEFA", "HR": "UEFA", "RS": "UEFA", "RO": "UEFA", "HU": "UEFA",
+	"BG": "UEFA", "IL": "UEFA",
+	"BR": "CONMEBOL", "AR": "CONMEBOL",
+	"US": "CONCACAF", "MX": "CONCACAF",
+	"SA": "AFC", "JP": "AFC", "KR": "AFC", "QA": "AFC", "AE": "AFC", "AU": "AFC",
+	"MA": "CAF", "EG": "CAF", "ZA": "CAF",
+}
 const FIRST_ROUND_AT := 5
 const GROUP_ROUNDS := 6
 const PRIZE_ENTRY := 500_000
@@ -27,18 +51,52 @@ const PRIZE_CHAMPION := 6_000_000
 
 # ------------------------------------------------------------------ helpers
 
-static func comp_size(world) -> int:
-	## Clubs per competition, scaled to the world: small fictional worlds get
-	## 8, mid-size 16, the full real database 32.
+static func confederation_of(country_code: String) -> String:
+	return str(COUNTRY_CONF.get(country_code.to_upper(), "UEFA"))
+
+
+static func comp_defs(conf: String) -> Array:
+	return COMP_DEFS.get(conf, [])
+
+
+static func comp_name(key: String) -> String:
+	for conf in COMP_DEFS.keys():
+		for def in COMP_DEFS[conf]:
+			if str(def[0]) == key:
+				return str(def[1])
+	return key
+
+
+static func comp_size(world, conf: String) -> int:
+	## Clubs per competition in a confederation, scaled to its number of top
+	## divisions: small confederations get 8, mid-size 16, UEFA-scale 32.
 	var top := 0
 	for lid in world.league_order:
-		if int(world.leagues[lid].tier) == 1:
+		var lg = world.leagues[lid]
+		if int(lg.tier) != 1:
+			continue
+		if confederation_of(str(lg.country_code)) == conf:
 			top += 1
-	if top <= 4:
+	if top <= 2:
 		return 8
-	if top <= 12:
+	if top <= 6:
 		return 16
 	return 32
+
+
+static func conf_leagues(world, conf: String) -> Array:
+	## [top, lower] leagues of one confederation.
+	var top: Array = []
+	var lower: Array = []
+	for lid in world.league_order:
+		var lg = world.leagues[lid]
+		if confederation_of(str(lg.country_code)) != conf:
+			continue
+		if int(lg.tier) == 1:
+			top.append(lg)
+		else:
+			lower.append(lg)
+	return [top, lower]
 
 
 static func ko_rounds(size: int) -> int:
@@ -51,9 +109,9 @@ static func ko_rounds(size: int) -> int:
 
 
 static func total_matchdays(cont: Dictionary) -> int:
-	## Group matchdays plus every knockout round; all rounds are two-legged
-	## except the single-match final.
-	var size := int(cont.get("size", 16))
+	## Group matchdays plus every knockout round of the largest field; all
+	## rounds are two-legged except the single-match final.
+	var size := int(cont.get("size", 8))
 	var rounds := ko_rounds(size)
 	return GROUP_ROUNDS + (rounds - 1) * 2 + 1
 
@@ -103,19 +161,19 @@ static func _ordered_clubs(world, league, standings: Dictionary) -> Array:
 	return ids
 
 
-static func qualify(world, career, standings: Dictionary = {}) -> Dictionary:
-	## Splits clubs into the three competitions: top-division champions first
-	## (by league prestige), then the remaining top-division places in order,
-	## then lower divisions only if more clubs are needed. The national cup
-	## winner is pushed into the Europa League.
-	var size := comp_size(world)
-	var top: Array = []
-	var lower: Array = []
-	for lid in world.league_order:
-		if int(world.leagues[lid].tier) == 1:
-			top.append(world.leagues[lid])
-		else:
-			lower.append(world.leagues[lid])
+static func qualify(world, career, standings: Dictionary = {}, conf: String = "UEFA") -> Dictionary:
+	## Splits one confederation's clubs into its competitions: top-division
+	## champions first (by league prestige), then the remaining top-division
+	## places in order, then lower divisions only if more clubs are needed.
+	## The national cup winner is pushed into the second competition.
+	var defs: Array = comp_defs(conf)
+	if defs.is_empty():
+		return {}
+	var size := comp_size(world, conf)
+	var needed: int = size * defs.size()
+	var split: Array = conf_leagues(world, conf)
+	var top: Array = split[0]
+	var lower: Array = split[1]
 	var by_prestige := func(a, b):
 		var ra := _league_prestige(world, a)
 		var rb := _league_prestige(world, b)
@@ -135,10 +193,10 @@ static func qualify(world, career, standings: Dictionary = {}) -> Dictionary:
 				seen[cid] = true
 	var rank := 1
 	var guard := 0
-	while ordered.size() < 3 * size and guard < 400:
+	while ordered.size() < needed and guard < 400:
 		guard += 1
 		for lg in top:
-			if ordered.size() >= 3 * size:
+			if ordered.size() >= needed:
 				break
 			var ids: Array = _ordered_clubs(world, lg, standings)
 			if rank < ids.size():
@@ -148,7 +206,7 @@ static func qualify(world, career, standings: Dictionary = {}) -> Dictionary:
 					seen[cid] = true
 		rank += 1
 	for lg in lower:
-		if ordered.size() >= 3 * size:
+		if ordered.size() >= needed:
 			break
 		var ids: Array = _ordered_clubs(world, lg, standings)
 		if not ids.is_empty():
@@ -158,10 +216,10 @@ static func qualify(world, career, standings: Dictionary = {}) -> Dictionary:
 				seen[cid] = true
 	rank = 1
 	guard = 0
-	while ordered.size() < 3 * size and guard < 400:
+	while ordered.size() < needed and guard < 400:
 		guard += 1
 		for lg in lower:
-			if ordered.size() >= 3 * size:
+			if ordered.size() >= needed:
 				break
 			var ids: Array = _ordered_clubs(world, lg, standings)
 			if rank < ids.size():
@@ -170,17 +228,25 @@ static func qualify(world, career, standings: Dictionary = {}) -> Dictionary:
 					ordered.append(cid)
 					seen[cid] = true
 		rank += 1
-	var cl: Array = ordered.slice(0, size)
+	var first: Array = ordered.slice(0, size)
 	var rest: Array = ordered.slice(size)
 	var cup_winner := cup_winner_id(career)
-	if cup_winner != "" and world.clubs.has(cup_winner) and not cl.has(cup_winner):
-		rest.erase(cup_winner)
-		rest.push_front(cup_winner)
-	return {
-		"CL": cl,
-		"EL": rest.slice(0, size),
-		"CL3": rest.slice(size, 2 * size),
-	}
+	if cup_winner != "" and world.clubs.has(cup_winner) and not first.has(cup_winner):
+		var cup_conf := ""
+		var cup_league = world.leagues.get(str(world.clubs[cup_winner].league_id))
+		if cup_league != null:
+			cup_conf = confederation_of(str(cup_league.country_code))
+		if cup_conf == conf:
+			rest.erase(cup_winner)
+			rest.push_front(cup_winner)
+	var out := {}
+	for i in range(defs.size()):
+		var key := str(defs[i][0])
+		if i == 0:
+			out[key] = first
+		else:
+			out[key] = rest.slice((i - 1) * size, i * size)
+	return out
 
 
 static func cup_winner_id(career) -> String:
@@ -193,29 +259,47 @@ static func cup_winner_id(career) -> String:
 # --------------------------------------------------------------- lifecycle
 
 static func start_season(world, career, standings: Dictionary = {}) -> Array:
-	## Builds the three competitions for the current season.
-	var size := comp_size(world)
-	var entrants: Dictionary = qualify(world, career, standings)
-	var comps := {}
-	for key in KEYS:
-		comps[key] = _build_comp(world, career, key, entrants.get(key, []), size)
-	var user_comp := ""
-	for key in KEYS:
-		if comps[key]["teams"].has(str(career.club_id)):
-			user_comp = key
-			break
+	## Builds every confederation's competitions for the current season.
+	var confs := {}
+	var user_conf := ""
+	var user_key := ""
+	var max_size := 8
+	for conf in CONFEDERATIONS:
+		var count := 0
+		for lg in conf_leagues(world, conf)[0]:
+			count += int(lg.club_ids.size())
+		for lg in conf_leagues(world, conf)[1]:
+			count += int(lg.club_ids.size())
+		if count < 4:
+			continue  # no clubs of this confederation in this world
+		var size := comp_size(world, conf)
+		max_size = maxi(max_size, size)
+		var entrants: Dictionary = qualify(world, career, standings, conf)
+		var comps := {}
+		for def in comp_defs(conf):
+			var key := str(def[0])
+			comps[key] = _build_comp(world, career, key, entrants.get(key, []), size)
+		var ukey := ""
+		for key in comps.keys():
+			if comps[key]["teams"].has(str(career.club_id)):
+				ukey = str(key)
+				break
+		if ukey != "":
+			user_conf = conf
+			user_key = ukey
+		confs[conf] = {"comps": comps, "size": size}
 	var league = career.current_league()
 	var rounds_left: int = maxi(1, int(league.fixtures.size()) - FIRST_ROUND_AT - 2)
-	var md_total := GROUP_ROUNDS + ko_rounds(size)
+	var md_total := GROUP_ROUNDS + (ko_rounds(max_size) - 1) * 2 + 1
 	var step := clampi(rounds_left / maxi(1, md_total), 1, 2)
 	career.continental = {
-		"season": int(world.season), "size": size, "matchday": 0, "version": 2,
-		"next_round_at": FIRST_ROUND_AT, "step": step, "comps": comps,
-		"user_comp": user_comp, "notice": "", "away_goals": false,
+		"season": int(world.season), "size": max_size, "matchday": 0, "version": 3,
+		"next_round_at": FIRST_ROUND_AT, "step": step, "confs": confs,
+		"user_conf": user_conf, "user_comp": user_key, "notice": "", "away_goals": false,
 	}
 	var lines: Array = []
-	if user_comp != "":
-		lines.append("Continental: %s qualified for the %s." % [career.current_club().name, NAMES[user_comp]])
+	if user_key != "":
+		lines.append("Continental: %s qualified for the %s." % [career.current_club().name, comp_name(user_key)])
 	return lines
 
 
@@ -237,23 +321,16 @@ static func ensure_season(world, career) -> void:
 
 
 static func migrate(career) -> void:
-	## v1 (single-leg knockout arrays) -> v2 (two-legged tie dictionaries).
-	## A knockout in progress is restarted from the group tables; finished
-	## competitions keep their winner.
-	var cont: Dictionary = career.continental
-	if cont.is_empty() or int(cont.get("version", 1)) >= 2:
+	## Older state formats (v1 single-leg knockouts, v2 one global competition
+	## set) cannot be converted losslessly into the per-confederation v3
+	## format, so the current season is re-seeded from the current tables.
+	## Archived history (`career.continental_history`) is never touched.
+	if career.continental.is_empty():
 		return
-	for key in KEYS:
-		var comp: Dictionary = cont.get("comps", {}).get(key, {})
-		if comp.is_empty():
-			continue
-		if str(comp.get("winner", "")) == "" and not comp.get("ko", []).is_empty():
-			comp["ko"] = []
-			comp["ko_index"] = 0
-		comp["ko_leg"] = 0
-	cont["version"] = 2
-	if not cont.has("away_goals"):
-		cont["away_goals"] = false
+	if int(career.continental.get("version", 1)) >= 3:
+		return
+	career.continental = {}
+	ensure_season(career.world, career)
 
 
 static func round_due(career) -> bool:
@@ -280,7 +357,7 @@ static func _build_comp(world, career, key: String, teams: Array, size: int) -> 
 		groups.append(group)
 		group_fixtures.append(LeagueSim.build_fixtures(group, rng))
 	var comp := {
-		"key": key, "name": NAMES[key], "teams": teams.duplicate(),
+		"key": key, "name": comp_name(key), "teams": teams.duplicate(),
 		"groups": groups, "group_fixtures": group_fixtures,
 		"group_results": [], "group_md": 0,
 		"ko": [], "ko_index": 0, "winner": "", "user_out": false, "prize_earned": 0,
@@ -296,23 +373,53 @@ static func _user_in_comp(career, comp: Dictionary) -> bool:
 	for group in comp.get("groups", []):
 		if group.has(str(career.club_id)):
 			return true
-	for round_pairs in comp.get("ko", []):
-		for pair in round_pairs:
-			if str(pair[0]) == str(career.club_id) or str(pair[1]) == str(career.club_id):
+	for round_ties in comp.get("ko", []):
+		for tie in round_ties:
+			if str(tie["home"]) == str(career.club_id) or str(tie["away"]) == str(career.club_id):
 				return true
 	return false
 
 
+static func user_competition(career) -> Dictionary:
+	## {conf, key, comp} for the user's competition, or {}.
+	var cont: Dictionary = career.continental
+	if cont.is_empty():
+		return {}
+	var conf := str(cont.get("user_conf", ""))
+	var key := str(cont.get("user_comp", ""))
+	if conf == "" or key == "":
+		return {}
+	var comp: Dictionary = cont.get("confs", {}).get(conf, {}).get("comps", {}).get(key, {})
+	if comp.is_empty():
+		return {}
+	return {"conf": conf, "key": key, "comp": comp}
+
+
+static func user_comp_name(career) -> String:
+	var uc := user_competition(career)
+	return str(uc["comp"]["name"]) if not uc.is_empty() else "Continental"
+
+
+static func all_comps(career) -> Array:
+	## Every competition in the career: [{conf, key, comp}].
+	var out: Array = []
+	for conf in CONFEDERATIONS:
+		var cd: Dictionary = career.continental.get("confs", {}).get(conf, {})
+		for key in cd.get("comps", {}).keys():
+			out.append({"conf": conf, "key": str(key), "comp": cd["comps"][key]})
+	return out
+
+
 static func user_fixture(career) -> Dictionary:
 	## The user's continental match for the next matchday, or {}.
-	var cont: Dictionary = career.continental
-	if cont.is_empty() or career.season_over():
+	if career.season_over():
 		return {}
-	var key := str(cont.get("user_comp", ""))
-	if key == "":
+	var uc := user_competition(career)
+	if uc.is_empty():
 		return {}
-	var comp: Dictionary = cont["comps"].get(key, {})
-	if comp.is_empty() or bool(comp.get("user_out", false)) or str(comp.get("winner", "")) != "":
+	var key: String = uc["key"]
+	var comp: Dictionary = uc["comp"]
+	if bool(comp.get("user_out", false)) or str(comp.get("winner", "")) != "":
 		return {}
 	var user := str(career.club_id)
 	var md := int(comp.get("group_md", 0))
@@ -338,7 +445,7 @@ static func user_fixture(career) -> Dictionary:
 		if home_id == user or away_id == user:
 			var leg_home := home_id if leg == 0 else away_id
 			var leg_away := away_id if leg == 0 else home_id
-			var stage := ko_round_name(int(cont.get("size", 16)), ki)
+			var stage := ko_round_name(int(comp["groups"].size() * 4), ki)
 			if legs > 1:
 				stage += " (1st leg)" if leg == 0 else " (2nd leg)"
 			return {"comp": key, "name": comp["name"], "home": leg_home, "away": leg_away, "stage": stage}
@@ -528,19 +635,25 @@ static func _head_to_head(comp: Dictionary, gi: int, a: String, b: String) -> Ar
 	return [pts[a], pts[b], gd[a], gd[b], gf[a], gf[b]]
 
 
+static func find_comp(career, comp_key: String) -> Dictionary:
+	for entry in all_comps(career):
+		if str(entry["key"]) == comp_key:
+			return entry["comp"]
+	return {}
+
+
 static func group_table(career, comp_key: String, group_index: int) -> Array:
-	var comp: Dictionary = career.continental.get("comps", {}).get(comp_key, {})
+	var comp: Dictionary = find_comp(career, comp_key)
 	if comp.is_empty() or group_index < 0 or group_index >= comp.get("groups", []).size():
 		return []
 	return _group_table_for(comp, group_index)
 
 
 static func user_group_index(career) -> int:
-	var cont: Dictionary = career.continental
-	var key := str(cont.get("user_comp", ""))
-	if key == "":
+	var uc := user_competition(career)
+	if uc.is_empty():
 		return -1
-	var comp: Dictionary = cont["comps"].get(key, {})
+	var comp: Dictionary = uc["comp"]
 	for gi in range(comp.get("groups", []).size()):
 		if comp["groups"][gi].has(str(career.club_id)):
 			return gi
@@ -696,20 +809,21 @@ static func resolve_matchday(world, career, rng, user_result: Dictionary = {}) -
 	if int(cont.get("matchday", 0)) >= total_matchdays(cont):
 		return lines
 	var used_user := false
-	for key in KEYS:
-		var comp: Dictionary = cont["comps"].get(key, {})
-		if comp.is_empty() or str(comp.get("winner", "")) != "":
-			continue
-		var ur: Dictionary = {}
-		if not user_result.is_empty() and not used_user and key == str(cont.get("user_comp", "")) and not bool(comp.get("user_out", false)):
-			ur = user_result
-		var md := int(comp.get("group_md", 0))
-		if md < GROUP_ROUNDS:
-			lines.append_array(_play_group_matchday(world, career, comp, rng, ur))
-		else:
-			lines.append_array(_play_ko_leg(world, career, comp, rng, ur))
-		if not ur.is_empty():
-			used_user = true
+	for conf in CONFEDERATIONS:
+		var cd: Dictionary = cont.get("confs", {}).get(conf, {})
+		for key in cd.get("comps", {}).keys():
+			var comp: Dictionary = cd["comps"][key]
+			if str(comp.get("winner", "")) != "":
+				continue
+			var ur: Dictionary = {}
+			if not user_result.is_empty() and not used_user and conf == str(cont.get("user_conf", "")) and str(key) == str(cont.get("user_comp", "")) and not bool(comp.get("user_out", false)):
+				ur = user_result
+			if int(comp.get("group_md", 0)) < GROUP_ROUNDS:
+				lines.append_array(_play_group_matchday(world, career, comp, rng, ur))
+			else:
+				lines.append_array(_play_ko_leg(world, career, comp, rng, ur))
+			if not ur.is_empty():
+				used_user = true
 	cont["matchday"] = int(cont.get("matchday", 0)) + 1
 	cont["next_round_at"] = int(cont.get("next_round_at", FIRST_ROUND_AT)) + int(cont.get("step", 2))
 	return lines
@@ -730,15 +844,15 @@ static func rollover(world, career, standings: Dictionary) -> Array:
 	if not career.continental.is_empty():
 		finish(world, career, Rng.new(world.seed_value * 89 + world.season * 317 + 11))
 		var entry := {"season": int(career.continental.get("season", world.season))}
-		for key in KEYS:
-			var comp: Dictionary = career.continental.get("comps", {}).get(key, {})
+		for uc in all_comps(career):
+			var comp: Dictionary = uc["comp"]
 			var winner_id := str(comp.get("winner", ""))
 			var winner_name: String = ""
 			if winner_id != "" and world.clubs.has(winner_id):
 				winner_name = str(world.clubs[winner_id].name)
-			entry[key] = {"winner": winner_name, "winner_id": winner_id}
+			entry[str(comp["key"])] = {"winner": winner_name, "winner_id": winner_id, "name": str(comp["name"])}
 			if winner_name != "":
-				lines.append("%s: %s lifted the trophy." % [NAMES[key], winner_name])
+				lines.append("%s: %s lifted the trophy." % [str(comp["name"]), winner_name])
 		career.continental_history.append(entry)
 		if career.continental_history.size() > 30:
 			career.continental_history = career.continental_history.slice(career.continental_history.size() - 30)
@@ -754,23 +868,24 @@ static func user_status(career) -> String:
 	var cont: Dictionary = career.continental
 	if cont.is_empty():
 		return "No continental competition this season."
-	var key := str(cont.get("user_comp", ""))
-	if key == "":
+	var uc := user_competition(career)
+	if uc.is_empty():
 		return "Not qualified for continental football."
-	var comp: Dictionary = cont["comps"].get(key, {})
+	var key: String = uc["key"]
+	var comp: Dictionary = uc["comp"]
 	if str(comp.get("winner", "")) != "":
 		var champ = career.world.clubs.get(str(comp["winner"]))
-		return "%s: %s won it." % [NAMES[key], champ.name if champ != null else str(comp["winner"])]
+		return "%s: %s won it." % [str(comp["name"]), champ.name if champ != null else str(comp["winner"])]
 	if bool(comp.get("user_out", false)):
-		return "%s: eliminated." % NAMES[key]
+		return "%s: eliminated." % str(comp["name"])
 	var fx: Dictionary = user_fixture(career)
 	if fx.is_empty():
-		return "%s: %s." % [NAMES[key], "group stage" if int(comp.get("group_md", 0)) < GROUP_ROUNDS else "knockout"]
+		return "%s: %s." % [str(comp["name"]), "group stage" if int(comp.get("group_md", 0)) < GROUP_ROUNDS else "knockout"]
 	var home = career.world.clubs.get(str(fx["home"]))
 	var away = career.world.clubs.get(str(fx["away"]))
 	var hn: String = home.short_name if home != null else str(fx["home"])
 	var an: String = away.short_name if away != null else str(fx["away"])
-	var txt := "%s: %s vs %s (%s)." % [NAMES[key], hn, an, str(fx.get("stage", ""))]
+	var txt := "%s: %s vs %s (%s)." % [str(comp["name"]), hn, an, str(fx.get("stage", ""))]
 	var info := user_tie(career)
 	if not info.is_empty() and int(info["leg"]) == 1:
 		var agg := tie_aggregate(info["tie"])
@@ -784,12 +899,11 @@ static func user_status(career) -> String:
 
 static func user_tie(career) -> Dictionary:
 	## The user's current knockout tie: {round, leg, tie} or {}.
-	var cont: Dictionary = career.continental
-	var key := str(cont.get("user_comp", ""))
-	if key == "":
+	var uc := user_competition(career)
+	if uc.is_empty():
 		return {}
-	var comp: Dictionary = cont["comps"].get(key, {})
-	if comp.is_empty() or str(comp.get("winner", "")) != "":
+	var comp: Dictionary = uc["comp"]
+	if str(comp.get("winner", "")) != "":
 		return {}
 	var ki := int(comp.get("ko_index", 0))
 	if ki >= comp.get("ko", []).size():

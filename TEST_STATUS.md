@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.30.0 work (confederations)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (648 checks: adds confederation membership of every entrant, no cross-confederation entries, per-confederation competition counts, empty confederations skipped, cup winner in the right confederation, real world spanning several confederations) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 648/648** (~150 s) |
+| UI smoke test (167 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 167/167** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.29.0 work (continental quality)
 
 | Test | Command | Result |

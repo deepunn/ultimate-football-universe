@@ -2,9 +2,16 @@
 
 ## Current phase
 
-Phase 29 - continental competition quality (two-legged knockouts with aggregate, optional away goals, single-match final, head-to-head group tiebreakers, save migration and a calendar reliability pass), on top of the mod manager, database editor, continental club competitions, the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.29.0, unreleased on main).
+Phase 30 - confederation architecture for continental competitions (UEFA / CONMEBOL / CONCACAF / AFC / CAF / OFC with separate competition sets, no cross-confederation entries, per-confederation field sizing and shared calendar), on top of the continental quality pass, mod manager, database editor, continental club competitions, the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.30.0, unreleased on main).
 
-## Completed in the latest iteration (v0.29.0 work)
+## Completed in the latest iteration (v0.30.0 work)
+
+- Confederation architecture: countries map to UEFA, CONMEBOL, CONCACAF, AFC, CAF or OFC, and each confederation runs its own competition set (UEFA three, the others two, OFC one) with its own field size scaled to the number of its top divisions. Qualification is restricted to the confederation's leagues, so cross-confederation matches are impossible by construction, and the national cup winner enters their own confederation's second competition.
+- All confederations share one interleaved calendar (single matchday counter); confederations with a smaller bracket finish earlier, and confederations with no clubs in the world are skipped.
+- Career continental state moved to version 3 with a migration that re-seeds the current season (history kept) for older formats.
+- Tests: confederation membership per entrant, no cross-confederation entries, per-confederation competition counts, champions and position order, cup winner in the right confederation, real world spans several confederations. 648 core checks + 167 UI checks pass.
+
+## Completed in the v0.29.0 iteration
 
 - Two-legged continental knockouts: every round except the single-match final is home and away, with aggregate scoring, an optional away-goals rule (off by default, `career.continental.away_goals`) and penalties when the aggregate is still level. The user plays both legs through the normal match flow (venue swaps for the second leg); other legs use the statistical engine. The status line shows the aggregate before the second leg.
 - Group tiebreakers now include head-to-head (points, goal difference, goals scored between the tied pair) ahead of overall goal difference.

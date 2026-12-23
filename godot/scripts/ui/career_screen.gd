@@ -313,8 +313,7 @@ func _build_dashboard() -> void:
 			if str(fx.get("kind", "league")) == "cup":
 				hero_v.add_child(UI.label("CUP  ·  ROUND %d  ·  %s" % [int(fx.get("round", 0)) + 1, str(_career.cup.get("name", "National Cup"))], 13, UI.MUTED, true))
 			elif str(fx.get("kind", "league")) == "continental":
-				var uck := str(_career.continental.get("user_comp", ""))
-				hero_v.add_child(UI.label("CONTINENTAL  ·  MATCHDAY %d  ·  %s" % [int(fx.get("round", 0)) + 1, str(Continental.NAMES.get(uck, "Continental"))], 13, UI.MUTED, true))
+				hero_v.add_child(UI.label("CONTINENTAL  ·  MATCHDAY %d  ·  %s" % [int(fx.get("round", 0)) + 1, Continental.user_comp_name(_career)], 13, UI.MUTED, true))
 			else:
 				hero_v.add_child(UI.label("ROUND %d  ·  %s" % [int(fx["round"]) + 1, _career.current_league().name], 13, UI.MUTED, true))
 			var matchup := UI.hbox(18)
@@ -1453,10 +1452,10 @@ func _build_table() -> void:
 		ev.add_child(eh)
 		eh.add_child(UI.label("CONTINENTAL", 12, UI.MUTED, true))
 		var uck := str(cont.get("user_comp", ""))
-		eh.add_child(UI.label(str(Continental.NAMES.get(uck, "European competitions")), 17, UI.GOLD, true))
+		eh.add_child(UI.label(Continental.user_comp_name(_career), 17, UI.GOLD, true))
 		eh.add_child(UI.spacer())
 		eh.add_child(UI.label(Continental.user_status(_career), 14, UI.TEXT, true))
-		var ucomp: Dictionary = cont.get("comps", {}).get(uck, {})
+		var ucomp: Dictionary = Continental.user_competition(_career).get("comp", {})
 		ev.add_child(UI.label("Matchday %d of %d  ·  Prize earned %s" % [
 			int(cont.get("matchday", 0)), Continental.total_matchdays(cont), UI.money(int(ucomp.get("prize_earned", 0)))], 13, UI.MUTED))
 		var gi: int = Continental.user_group_index(_career)
@@ -1470,10 +1469,12 @@ func _build_table() -> void:
 		if not _career.continental_history.is_empty():
 			var lastc: Dictionary = _career.continental_history[_career.continental_history.size() - 1]
 			var parts: Array = []
-			for key in Continental.KEYS:
+			for key in lastc.keys():
+				if key == "season":
+					continue
 				var entry: Dictionary = lastc.get(key, {})
-				if str(entry.get("winner", "")) != "":
-					parts.append("%s: %s" % [Continental.SHORT[key], str(entry["winner"])])
+				if typeof(entry) == TYPE_DICTIONARY and str(entry.get("winner", "")) != "":
+					parts.append("%s: %s" % [str(entry.get("name", key)), str(entry["winner"])])
 			if not parts.is_empty():
 				ev.add_child(UI.label("Last season (%d) - %s" % [int(lastc.get("season", 0)), ", ".join(parts)], 13, UI.MUTED))
 

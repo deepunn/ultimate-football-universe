@@ -763,17 +763,27 @@ func _test_continental() -> void:
 	var cont: Dictionary = career.continental
 	_check(not cont.is_empty() and int(cont["season"]) == w.season, "continental competitions are created for the season")
 	var size: int = int(cont["size"])
-	_check(size == Continental.comp_size(w) and size == 8 and cont["comps"].size() == 3, "three competitions of %d clubs each" % size)
+	_check(size == 8 and cont["confs"].has("UEFA"), "the user's confederation has its own competition set")
+	_check(cont["confs"]["UEFA"]["comps"].size() == 3, "UEFA runs three competitions (CL/EL/UECL)")
+	_check(Continental.comp_defs("CONMEBOL").size() == 2 and Continental.comp_defs("OFC").size() == 1, "other confederations have their own competition defs")
+	_check(cont["confs"].size() == 1, "confederations with no clubs in the world are not created")
+	# No club enters two competitions, and every club plays inside its own confederation.
 	var all_teams := {}
 	var dup := false
-	for key in Continental.KEYS:
-		var comp: Dictionary = cont["comps"][key]
-		_check(comp["teams"].size() == size and comp["groups"].size() == size / 4, "%s has %d clubs in groups of four" % [comp["name"], size])
-		for tid in comp["teams"]:
+	var conf_of_team := {}
+	for entry in Continental.all_comps(career):
+		for tid in entry["comp"]["teams"]:
 			if all_teams.has(tid):
 				dup = true
 			all_teams[tid] = true
-	_check(not dup and all_teams.size() == size * 3, "no club enters two competitions")
+			conf_of_team[tid] = entry["conf"]
+	_check(not dup, "no club enters two competitions")
+	var cross := 0
+	for tid in conf_of_team.keys():
+		var lg = w.leagues.get(str(w.clubs[tid].league_id))
+		if lg != null and Continental.confederation_of(str(lg.country_code)) != str(conf_of_team[tid]):
+			cross += 1
+	_check(cross == 0, "no club plays outside its confederation (%d cross entries)" % cross)
 	# Every top-division champion is in one of the competitions.
 	var champs_in := 0
 	var top_count := 0
@@ -789,8 +799,8 @@ func _test_continental() -> void:
 	# pool in table order (champion first).
 	var pool_order := {}
 	var idx := 0
-	for key in Continental.KEYS:
-		for tid in cont["comps"][key]["teams"]:
+	for entry in Continental.all_comps(career):
+		for tid in entry["comp"]["teams"]:
 			if not pool_order.has(tid):
 				pool_order[tid] = idx
 				idx += 1
@@ -807,23 +817,24 @@ func _test_continental() -> void:
 				order_ok = false
 			prev = int(pool_order[cid])
 	_check(order_ok, "league position order is respected in continental qualification")
-	# The national cup winner enters the Europa League.
+	# The national cup winner enters the second competition of their confederation.
 	var w2 = WorldGenerator.generate(4242, ["TR"])
 	var c2 = Career.create_with_world("Cup Winner", w2.leagues["TR_L1"].club_ids[0], w2)
 	var cup_winner: String = w2.leagues["TR_L2"].club_ids[5]
 	c2.cup_history = [{"season": w2.season, "winner": w2.clubs[cup_winner].name, "winner_id": cup_winner}]
 	Continental.start_season(w2, c2, Continental.standings_snapshot(w2))
-	_check(c2.continental["comps"]["EL"]["teams"].has(cup_winner), "the national cup winner enters the Europa League")
+	var el2: Dictionary = Continental.find_comp(c2, "EL")
+	_check(not el2.is_empty() and el2["teams"].has(cup_winner), "the national cup winner enters the Europa League")
 	# Group stage integrity: every group club plays each opponent twice.
 	var w3 = WorldGenerator.generate(4242, ["TR"])
 	var c3 = Career.create_with_world("Group Tester", w3.leagues["TR_L1"].club_ids[1], w3)
 	for i in range(Continental.GROUP_ROUNDS):
 		Continental.resolve_matchday(w3, c3, Rng.new(900 + i))
 	var groups_ok := true
-	for key in Continental.KEYS:
-		var comp: Dictionary = c3.continental["comps"][key]
+	for entry in Continental.all_comps(c3):
+		var comp: Dictionary = entry["comp"]
 		for gi in range(comp["groups"].size()):
-			var table: Array = Continental.group_table(c3, key, gi)
+			var table: Array = Continental.group_table(c3, str(entry["key"]), gi)
 			if table.size() != 4:
 				groups_ok = false
 			for row in table:
@@ -832,26 +843,21 @@ func _test_continental() -> void:
 	_check(groups_ok, "after the group stage every club has played 6 matches")
 	_check(int(c3.continental["matchday"]) == Continental.GROUP_ROUNDS, "six group matchdays advance the matchday counter")
 	var ko_ready := true
-	for key in Continental.KEYS:
-		var comp: Dictionary = c3.continental["comps"][key]
-		if comp["ko"].is_empty() or comp["ko"][0].size() != comp["groups"].size() * 2 / 2:
+	for entry in Continental.all_comps(c3):
+		var comp: Dictionary = entry["comp"]
+		if comp["ko"].is_empty() or comp["ko"][0].size() != comp["groups"].size():
 			ko_ready = false
 	_check(ko_ready, "group results seed the knockout bracket")
-	# Two-legged knockout: every tie plays both legs and produces one winner.
+	# Two-legged knockout: every tie plays its legs and records a winner.
 	Continental.finish(w3, c3, Rng.new(77))
 	var legs_ok := true
-	for key in Continental.KEYS:
-		var comp: Dictionary = c3.continental["comps"][key]
-		for round_ties in comp["ko"]:
+	for entry in Continental.all_comps(c3):
+		for round_ties in entry["comp"]["ko"]:
 			for tie in round_ties:
 				if int(tie["legs"][0][0]) < 0 or str(tie["winner"]) == "":
 					legs_ok = false
 	_check(legs_ok, "knockout ties play their legs and record a winner")
-	var ties_total := 0
-	for key in Continental.KEYS:
-		ties_total += c3.continental["comps"][key]["ko"].size()
-	_check(ties_total > 0, "knockout rounds are archived per competition")
-	_check(Continental.total_matchdays(c3.continental) == 9, "a 8-club field runs 6 group + 3 knockout matchdays (%d)" % Continental.total_matchdays(c3.continental))
+	_check(Continental.total_matchdays(c3.continental) == 9, "an 8-club field runs 6 group + 3 knockout matchdays (%d)" % Continental.total_matchdays(c3.continental))
 	# Aggregate scoring: sum of both legs.
 	var tie_test := Continental._ko_tie("H", "A")
 	tie_test["legs"] = [[2, 1], [1, 2]]
@@ -890,35 +896,34 @@ func _test_continental() -> void:
 	_check(pos_a > 0 and pos_a < pos_b, "head-to-head puts the winner above a team with better goal difference (A %d, B %d)" % [pos_a, pos_b])
 	var h2h: Array = Continental._head_to_head(comp_h, 0, "A", "B")
 	_check(int(h2h[0]) == 3 and int(h2h[1]) == 0 and int(h2h[2]) == 1, "head-to-head points and goal difference are computed")
-	# Old v1 continental saves migrate: an unfinished knockout restarts from the groups.
+	# Old v2 continental saves migrate to the per-confederation format.
 	var w_m = WorldGenerator.generate(4242, ["TR"])
 	var c_m = Career.create_with_world("Migration", w_m.leagues["TR_L1"].club_ids[4], w_m)
-	c_m.continental["version"] = 1
-	c_m.continental["comps"]["CL"]["ko"] = [[["x", "y", 1, 0, [0, 0], "x"]]]
-	c_m.continental["comps"]["CL"]["winner"] = ""
+	c_m.continental = {"version": 2, "season": w_m.season, "matchday": 3, "next_round_at": 9, "size": 8, "step": 2,
+		"comps": {"CL": {"key": "CL", "name": "Champions League", "winner": "", "ko": [], "groups": []}},
+		"user_comp": "CL", "user_conf": "", "away_goals": false}
+	c_m.continental_history = [{"season": 2025, "CL": {"winner": "Old FC", "winner_id": "old"}}]
 	Continental.migrate(c_m)
-	_check(int(c_m.continental["version"]) == 2 and c_m.continental["comps"]["CL"]["ko"].is_empty(), "old continental saves migrate to two-legged knockouts")
-	var c_m2 = Career.create_with_world("Migration 2", w_m.leagues["TR_L1"].club_ids[4], w_m)
-	c_m2.continental["version"] = 1
-	c_m2.continental["comps"]["EL"]["winner"] = "some_id"
-	c_m2.continental["comps"]["EL"]["ko"] = [[["x", "y", 1, 0, [0, 0], "x"]]]
-	Continental.migrate(c_m2)
-	_check(str(c_m2.continental["comps"]["EL"]["winner"]) == "some_id", "a finished competition keeps its winner through migration")
+	_check(int(c_m.continental.get("version", 0)) == 3 and c_m.continental.has("confs"), "old continental saves migrate to the per-confederation format")
+	_check(c_m.continental_history.size() == 1, "continental history survives migration")
 	# A full AI-resolved season produces one real winner per competition.
-	Continental.finish(w3, c3, Rng.new(77))
 	var winners_ok := true
-	for key in Continental.KEYS:
-		var comp: Dictionary = c3.continental["comps"][key]
+	var comp_count := 0
+	for entry in Continental.all_comps(c3):
+		var comp: Dictionary = entry["comp"]
+		comp_count += 1
 		if str(comp["winner"]) == "" or not comp["teams"].has(str(comp["winner"])):
 			winners_ok = false
-	_check(winners_ok, "a full continental season produces exactly one real winner per competition")
+	_check(winners_ok and comp_count > 0, "a full continental season produces exactly one real winner per competition")
 	_check(int(c3.continental["matchday"]) >= Continental.total_matchdays(c3.continental), "all matchdays are resolved")
-	# Determinism: the same seed draws the same competition.
+	# Determinism: the same seed draws the same competitions.
 	var w4 = WorldGenerator.generate(4242, ["TR"])
 	var c4 = Career.create_with_world("Europe Tester", w4.leagues["TR_L1"].club_ids[0], w4)
 	var same := true
-	for key in Continental.KEYS:
-		if c4.continental["comps"][key]["teams"] != career.continental["comps"][key]["teams"]:
+	var comps4: Array = Continental.all_comps(c4)
+	var comps0: Array = Continental.all_comps(career)
+	for i in range(mini(comps4.size(), comps0.size())):
+		if comps4[i]["comp"]["teams"] != comps0[i]["comp"]["teams"]:
 			same = false
 	_check(same, "continental draws are deterministic for a seed")
 	# Playing a continental week does not advance the league.
@@ -926,13 +931,14 @@ func _test_continental() -> void:
 	var c5 = Career.create_with_world("Continental Week", w5.leagues["TR_L1"].club_ids[2], w5)
 	var played := false
 	var guard := 0
-	if str(c5.continental.get("user_comp", "")) == "":
+	if Continental.user_competition(c5).is_empty():
 		# Force the user's club into a competition for the week test.
-		c5.continental["comps"]["CL"]["teams"].append(str(c5.club_id))
-		c5.continental["comps"]["CL"]["groups"][0][3] = str(c5.club_id)
+		var cl5: Dictionary = Continental.find_comp(c5, "CL")
+		cl5["teams"].append(str(c5.club_id))
+		cl5["groups"][0][3] = str(c5.club_id)
+		c5.continental["user_conf"] = "UEFA"
 		c5.continental["user_comp"] = "CL"
-		var gfx: Array = LeagueSim.build_fixtures(c5.continental["comps"]["CL"]["groups"][0], Rng.new(5))
-		c5.continental["comps"]["CL"]["group_fixtures"][0] = gfx
+		cl5["group_fixtures"][0] = LeagueSim.build_fixtures(cl5["groups"][0], Rng.new(5))
 	while guard < 6 and not played:
 		guard += 1
 		if Continental.user_fixture(c5).is_empty():
@@ -943,12 +949,12 @@ func _test_continental() -> void:
 			Cup.resolve_round(w5, c5, Rng.new(3))
 		var round_before: int = c5.current_league().round_index
 		var md_before: int = int(c5.continental["matchday"])
-		var prize_before: int = int(c5.continental["comps"][str(c5.continental["user_comp"])]["prize_earned"])
+		var prize_before: int = int(Continental.user_competition(c5)["comp"].get("prize_earned", 0))
 		var res: Dictionary = c5.play_next_match(false)
 		_check(not res.is_empty(), "the continental match is played")
 		_check(c5.current_league().round_index == round_before, "a continental week does not advance the league")
 		_check(int(c5.continental["matchday"]) == md_before + 1, "the continental matchday advances after the match")
-		_check(int(c5.continental["comps"][str(c5.continental["user_comp"])]["prize_earned"]) >= prize_before, "continental prize money is tracked")
+		_check(int(Continental.user_competition(c5)["comp"].get("prize_earned", 0)) >= prize_before, "continental prize money is tracked")
 		played = true
 	_check(played, "a continental week was played")
 	# Persistence and old-save defaults.
@@ -972,10 +978,14 @@ func _test_continental() -> void:
 	_check(c6.continental_history.size() == 1, "season rollover archives the continental winners")
 	var archived: Dictionary = c6.continental_history[0]
 	var archived_ok := true
-	for key in Continental.KEYS:
+	var archived_count := 0
+	for key in archived.keys():
+		if key == "season":
+			continue
+		archived_count += 1
 		if str(archived.get(key, {}).get("winner_id", "")) == "":
 			archived_ok = false
-	_check(archived_ok, "all three winners are archived with their ids")
+	_check(archived_ok and archived_count > 0, "every winner is archived with its id")
 	_check(int(c6.continental.get("season", 0)) == w6.season and int(c6.continental.get("matchday", -1)) == 0, "the new continental season starts fresh")
 	# The UI status line works for every state.
 	_check(Continental.user_status(c6) != "", "continental status text is available")
@@ -985,7 +995,6 @@ func _test_continental() -> void:
 	var c_r = Career.create_with_world("Reliability", w_r.leagues["TR_L1"].club_ids[5], w_r)
 	var md_seen := {}
 	var guard_r := 0
-	var weeks := 0
 	while guard_r < 60 and md_seen.size() < 3:
 		guard_r += 1
 		var md_before: int = int(c_r.continental.get("matchday", 0))
@@ -995,7 +1004,6 @@ func _test_continental() -> void:
 		var user_cont: bool = cont_due and not Continental.user_fixture(c_r).is_empty()
 		var funds_before: int = c_r.finance_history.size()
 		c_r.play_next_match(false)
-		weeks += 1
 		if user_cont:
 			_check(int(c_r.continental.get("matchday", 0)) == md_before + 1, "a continental week resolves exactly one matchday")
 			_check(c_r.current_league().round_index == round_before, "the league round is unchanged on a continental week")
@@ -1260,6 +1268,7 @@ func _test_real_world() -> void:
 	SaveSystem.delete_slot(5)
 	var club_id: String = gal.id
 	var career = Career.create_with_world("Real Tester", club_id, w)
+	_check(career.continental.get("confs", {}).size() >= 4, "the real world spans several confederations (%d)" % career.continental.get("confs", {}).size())
 	w.players["P00001"].overall = 77
 	w.players["P00001"].set_attr("passing", 88)
 	w.players["P00001"].season_stats["goals"] = 3

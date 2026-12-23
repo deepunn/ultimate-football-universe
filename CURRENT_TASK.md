@@ -1,17 +1,14 @@
 # CURRENT TASK
 
-**Task:** v0.29.0 - continental competition quality. 647 core + 167 UI tests pass on main (unreleased).
+**Task:** v0.30.0 - confederation architecture. 648 core + 167 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
-- Two-legged continental knockouts (every round except the single-match final): aggregate scoring, optional away-goals rule (off by default), penalties when still level, venue swap for the second leg, and the aggregate shown in the status line. The user plays both legs through the normal match flow; other legs are simulated.
-- Group tiebreakers now include head-to-head (points, goal difference, goals scored) before overall goal difference.
-- Versioned continental state with v1->v2 migration (in-progress knockouts restart from the group tables; finished competitions keep their winner).
-- Calendar reliability tests: exactly one matchday per continental week, league round unchanged, calendar advances once, weekly finances exactly once.
-- 48 new core checks. 647 core + 167 UI checks pass.
+- Confederation architecture for continental competitions: `COUNTRY_CONF` maps countries to UEFA / CONMEBOL / CONCACAF / AFC / CAF / OFC (unknown -> UEFA). Each confederation runs its own competition set (UEFA CL/EL/UECL, Libertadores/Sudamericana, CONCACAF, AFC, CAF, OFC) with globally unique keys, its own field size scaled to its top-division count, and qualification restricted to its leagues - cross-confederation matches are impossible by construction. The national cup winner enters the second competition of their own confederation. Confederations with fewer than four clubs in the world are skipped. All confederations share one interleaved calendar.
+- Career continental state is version 3; older formats re-seed the current season on load (history kept).
+- Tests: confederation membership of every entrant, no cross-confederation entries, competition counts, champions and position order, cup-winner placement, real world spanning several confederations. 648 core + 167 UI checks pass.
 
 **Next (agent):**
-- Continue the merged roadmap in NEXT_ACTIONS.md. Next up: confederation architecture (UEFA/AFC/CAF/CONMEBOL/CONCACAF/OFC with separate competitions), then realistic qualification (coefficients, country slots, preliminary rounds), then extra time and cross-round suspensions for continental ties.
-- Full roadmap: performance harness, save reliability audit, engine quality/depth, staff, advanced youth/transfers/analytics/economy, living world, national teams, media, live in-play management, skeletal animation, final presentation last.
+- Continue the merged roadmap in NEXT_ACTIONS.md: realistic qualification (country coefficients/rankings, country-specific slots, preliminary rounds, eligibility/licensing), extra time and cross-round suspensions, then engine quality/depth, staff, advanced youth/transfers/analytics/economy, the living world (personalities, national teams, media), live in-play management, skeletal animation and the final presentation overhaul.
 
 **Next (user):**
 - Install the latest APK on the tablet when convenient; authorize the eventual v1.0.0 release.

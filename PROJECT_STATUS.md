@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 29 - Continental competition quality (two-legged knockouts, aggregate, away-goals option, single-match final, head-to-head tiebreakers, save migration, calendar reliability) on top of the mod manager, database editor, continental club competitions, the long-career integration test, match engine deepening 2, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 30 - Confederation architecture for continental competitions (per-confederation competition sets, no cross-confederation entries, adaptive field sizes, shared calendar) on top of the continental quality pass, mod manager, database editor, continental club competitions, the long-career integration test, match engine deepening 2, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.29.0 (versionCode 29, unreleased)
+- **Version:** 0.30.0 (versionCode 30, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones

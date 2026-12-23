@@ -532,8 +532,7 @@ func _continental_match_report(res: Dictionary) -> String:
 	var ours: int = int(res["home_goals"]) if is_home else int(res["away_goals"])
 	var theirs: int = int(res["away_goals"]) if is_home else int(res["home_goals"])
 	var outcome := "win" if ours > theirs else ("loss" if ours < theirs else "draw")
-	var key := str(continental.get("user_comp", ""))
-	return "Continental (%s): %s %d-%d %s (%s)" % [Continental.NAMES.get(key, "Europe"), res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
+	return "Continental (%s): %s %d-%d %s (%s)" % [Continental.user_comp_name(self), res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
 
 
 func next_match() -> Dictionary:
@@ -559,8 +558,7 @@ func current_competition_name() -> String:
 	if kind == "cup":
 		return str(cup.get("name", "Cup"))
 	if kind == "continental":
-		var key := str(continental.get("user_comp", ""))
-		return str(Continental.NAMES.get(key, "Continental"))
+		return Continental.user_comp_name(self)
 	return current_league().name
 
 

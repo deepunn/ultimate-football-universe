@@ -2,7 +2,7 @@
 
 This file maps the master development prompt's feature areas to what actually exists in the codebase, with evidence and honest gaps. Levels match `FEATURE_COMPLETION_MATRIX.md`: 0 Not started, 1 Designed, 2 Basic, 3 Functional, 4 Integrated, 5 Tested and polished, 6 Production-ready.
 
-Last updated: 2026-12-23 (v0.29.0 work, unreleased).
+Last updated: 2026-12-23 (v0.30.0 work, unreleased).
 
 | Master prompt area | Level | Implemented (evidence) | Gaps / next |
 |---|---|---|---|
@@ -22,7 +22,7 @@ Last updated: 2026-12-23 (v0.29.0 work, unreleased).
 | Media & social | 4 | Pre-match press conferences (3x3 deterministic, real effects), press history, phone news, social posts with consequences | No reactive media after transfers/form, no pundit/commentary layer |
 | Economy & finances | 4 | Weekly club income/expenses, club ledger, personal salary/living costs, finances screen, stadium matchday bonus | No sponsorships negotiation, ticket pricing, or transfer installments |
 | In-game phone | 4 | 8 working apps (messages, news, bank, calendar, contacts, social, table, settings) reading real career data | No email/media app, no interactive transfer offers on phone |
-| World simulation | 5 | All 53 leagues play each matchday, standings, AI managers (tactics, adaptation, transfers, free-agent signings, academy repair), weekly fitness/injury recovery for every club, season rollover with aging/development/contracts and contract expiry into the free-agent pool, promotion/relegation between divisions (career league follows the club), national knockout cup for the user's country with the user's ties played, continental Champions League / Europa League / Conference League with position + cup-winner qualification, groups with head-to-head tiebreakers, two-legged knockouts, prizes and history | National cups for other countries are not simulated; no confederation split yet |
+| World simulation | 5 | All 53 leagues play each matchday, standings, AI managers (tactics, adaptation, transfers, free-agent signings, academy repair), weekly fitness/injury recovery for every club, season rollover with aging/development/contracts and contract expiry into the free-agent pool, promotion/relegation between divisions (career league follows the club), national knockout cup for the user's country with the user's ties played, continental competitions per confederation (UEFA / CONMEBOL / CONCACAF / AFC / CAF / OFC) with position + cup-winner qualification, groups with head-to-head tiebreakers, two-legged knockouts, prizes and history | National cups for other countries are not simulated; qualification has no coefficients/slots yet |
 | Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format with a presence bitmap (id gaps safe), autosave after matches; new state persists with old-save defaults | No cloud sync (offline by design) |
 | Database editor / mods | 4 | Database Editor tab with an override layer (players/clubs/leagues/stadiums/kits), validation, revert and JSON import/export persisted with the career (`db_editor.gd`); mod manager with manifest validation, enable/disable, conflict detection, backup/restore, override + logo application at load (`mod_manager.gd`) | No in-app mod installer/browser, manual load order or editor image picker |
 | Staff & coaching | 0 | Not started | Roadmap: assistant/specialist/GK/fitness coaches, scouts, sporting director, physio; attributes, contracts, effects |

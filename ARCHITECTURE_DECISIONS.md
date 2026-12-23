@@ -580,3 +580,26 @@ The first continental implementation played single-leg knockouts with penalties 
 - A continental season is now 13 matchdays for a 32-club field (6 group + 7 knockout), scheduled every `step` league rounds; short leagues use step 1 so the bracket still fits.
 - The away-goals rule is configurable but has no UI toggle yet (set in the career state or by a mod).
 - Suspensions across rounds are still not modelled; that is a separate feature.
+
+## ADR-031: Confederations for continental competitions
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The continental competitions were one global Champions/Europa/Conference set, so a Brazilian club could meet a Turkish club and every league in the world fed the same three competitions. The user's roadmap asks for real confederations (UEFA, AFC, CAF, CONMEBOL, CONCACAF, OFC), no cross-confederation entries, and confederation-specific structures. The world data has no confederation field, and the same code must serve the 39-country real database and small fictional worlds.
+
+### Decision
+
+- `COUNTRY_CONF` in `scripts/core/continental.gd` maps country codes to a confederation (covering the shipped database; unknown codes fall back to UEFA). `confederation_of(country_code)` is the single lookup.
+- Each confederation gets its own competition set from `COMP_DEFS` with globally unique competition keys (`CL/EL/UECL` for UEFA, `LIB/SUD`, `CCC/CCL`, `ACL/AFC`, `CAFCL/CAFCC`, `OFC`): UEFA runs three competitions, the others two, OFC one. Qualification is restricted to the leagues of that confederation, and the national cup winner enters the second competition of their own confederation.
+- Field size per confederation scales with its number of top divisions (8/16/32), and confederations with fewer than four clubs in the world are skipped entirely (e.g. OFC in the shipped database).
+- All confederations share one calendar: a single matchday counter and the same interleaved weeks (every `step` league rounds); confederations whose brackets are shorter simply finish earlier. Competition keys being unique keeps UI and history lookups flat.
+- Career state moves to version 3 (`confs` -> per-confederation `comps` + `user_conf`/`user_comp`). Older states cannot be split by confederation, so they are re-seeded from the current tables on load; archived history is untouched.
+
+### Consequences
+
+- No cross-confederation matches are possible by construction (tested), and every top-division champion still enters their own confederation's competitions.
+- A world with only one country (tests, small saves) has one active confederation; the real database spans five.
+- The shared matchday means a small confederation's season ends early while others continue - no wasted matchdays for it.
