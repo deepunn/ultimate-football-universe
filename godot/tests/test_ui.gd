@@ -14,6 +14,7 @@ const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
+const ModManager = preload("res://scripts/core/mod_manager.gd")
 
 var _passed := 0
 var _failed := 0
@@ -564,6 +565,33 @@ func _run() -> void:
 	await _frames(2)
 	_check(str(app.career.world.players[edit_pid].first_name) == edit_old, "revert all restores the original name")
 	_check(DbEditor.count(app.career.database_overrides) == 0, "revert all clears the override layer")
+
+	# Mods through the editor tab: install, enable, apply, disable, apply.
+	var ui_mod_dir: String = ModManager.DEFAULT_ROOT.path_join("ui_test_mod")
+	DirAccess.make_dir_recursive_absolute(ui_mod_dir)
+	var mf := FileAccess.open(ui_mod_dir.path_join("mod.json"), FileAccess.WRITE)
+	mf.store_string(JSON.stringify({"id": "ui_test_mod", "name": "UI Test Mod", "version": "0.1.0",
+		"overrides": {"clubs": {str(app.career.club_id): {"name": "Modded Club"}}}}))
+	mf.close()
+	ModManager.set_enabled("ui_test_mod", true)
+	cs._on_mods_rescan()
+	await _frames(2)
+	var mod_label := false
+	for lbl in cs._content.find_children("*", "Label", true, false):
+		if str(lbl.text).contains("UI Test Mod"):
+			mod_label = true
+	_check(mod_label, "mods panel lists an installed mod")
+	cs._on_mods_apply()
+	await _frames(2)
+	_check(str(app.career.current_club().name) == "Modded Club", "mod override applied through the UI")
+	_check(cs._mods_notice.contains("1 mod"), "mod apply summary is shown")
+	ModManager.set_enabled("ui_test_mod", false)
+	cs._on_mods_apply()
+	await _frames(2)
+	_check(str(app.career.current_club().name) != "Modded Club", "disabling the mod reverts through the UI")
+	DirAccess.remove_absolute(ui_mod_dir.path_join("mod.json"))
+	DirAccess.remove_absolute(ui_mod_dir)
+	DirAccess.remove_absolute(ModManager.BACKUP)
 
 	# Season end -> next season through the app (second half skipped after the break).
 	# Park the cup and the continental matchday so the final round is a league match.

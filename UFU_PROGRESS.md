@@ -2,9 +2,17 @@
 
 ## Current phase
 
-Phase 27 - database editor (in-game editing of players/clubs/leagues/stadiums/kits as a validated, revertible override layer with JSON import/export), on top of continental club competitions, the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.27.0, unreleased on main).
+Phase 28 - mod manager (folder-scanned mods with manifest validation, enable/disable, conflict detection, backup/restore and override/logo application at load), on top of the database editor, continental club competitions, the long-career integration test, match engine deepening 2 and 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.28.0, unreleased on main).
 
-## Completed in the latest iteration (v0.27.0 work)
+## Completed in the latest iteration (v0.28.0 work)
+
+- Mod manager (`scripts/core/mod_manager.gd` + a mods panel in the Editor tab): scans `user://mods/<mod>/mod.json` manifests (id, name, version, author, description, overrides, logos), validates them (id slug, name, known override sections, logo files exist, duplicate ids) and lists each mod with its status.
+- Enable/disable persists in `<root>/mods.cfg`. Enabled mods merge in id order (later wins) into the same override layer as the editor, with conflict detection (same field, different values) surfaced in the panel.
+- Applying mods rebuilds the layer from the shipped values first, applies mods and then the user's editor layer (user wins), so disabling a mod truly removes its changes. A backup (`user://mods_backup.json`) is written before applying and can be restored. Mods are applied when a career is created or loaded; saves carry no mod data.
+- Club logo overrides are resolved to real image files and shown in the career top bar when present.
+- 21 new core checks and 4 new UI checks. 599 core checks + 167 UI checks pass.
+
+## Completed in the v0.27.0 iteration
 
 - Database editor (`scripts/core/db_editor.gd` + an Editor tab in the career shell): edit players (names, position, age, country, foot, attributes), clubs (name, short name, city, reputation), leagues (name), stadiums (name, capacity) and kits (home/away colours) in-game. Every edit is validated (known entity/field, ranges, enums, hex colours, attribute keys) and applied to the live world immediately.
 - The editor is an override layer stored on the Career (`database_overrides`) plus tracked originals (`database_originals`): single-field revert and full revert restore the pre-edit values exactly, and the layer is re-applied after loading a save (critical for the compact real-world save, whose identity comes from the shipped database). The shipped `world_real.json` is never written.

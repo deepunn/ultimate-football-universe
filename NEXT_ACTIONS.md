@@ -26,7 +26,7 @@ User direction (2026-12-23): engine and simulation quality first, then remaining
 - No off-ball run variety, role-specific behaviour or mid-half opponent AI reaction yet.
 
 ### After the engine work
-- ~~Continental competitions~~ (done in v0.26.0), ~~database editor~~ (done in v0.27.0), mod manager, live in-play management, skeletal animation.
+- ~~Continental competitions~~ (v0.26.0), ~~database editor~~ (v0.27.0), ~~mod manager~~ (v0.28.0), live in-play management, skeletal animation.
 - Visual/UI overhaul last (2D match graphics, 3D match graphics, menus, phone UI, press-conference presentation with people on screen and a random journalist).
 
 ## Immediate / user actions

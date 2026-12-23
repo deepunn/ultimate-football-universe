@@ -16,6 +16,7 @@ const Talks = preload("res://scripts/core/talks.gd")
 const Cup = preload("res://scripts/core/cup.gd")
 const Continental = preload("res://scripts/core/continental.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
+const ModManager = preload("res://scripts/core/mod_manager.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
 
 var _app
@@ -51,6 +52,7 @@ var _editor_search := ""
 var _editor_selected := ""
 var _editor_notice := ""
 var _editor_fields := {}
+var _mods_notice := ""
 
 
 func build(app) -> Control:
@@ -75,6 +77,15 @@ func _ready() -> void:
 	swatch.color = UI.hex_color(club.primary_color)
 	swatch.custom_minimum_size = Vector2(8, 44)
 	top.add_child(swatch)
+	if _career.mod_logos.has(club.id):
+		var logo_tex = _load_logo(str(_career.mod_logos[club.id]))
+		if logo_tex != null:
+			var logo := TextureRect.new()
+			logo.texture = logo_tex
+			logo.custom_minimum_size = Vector2(44, 44)
+			logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			top.add_child(logo)
 	var title_box := UI.vbox(0)
 	top.add_child(title_box)
 	title_box.add_child(UI.label(club.name, 22, UI.TEXT, true))
@@ -2106,3 +2117,88 @@ func _build_editor() -> void:
 	jrow.add_child(UI.button("EXPORT JSON", Callable(self, "_on_editor_export"), false, 44))
 	jrow.add_child(UI.button("IMPORT JSON", Callable(self, "_on_editor_import"), false, 44))
 	jrow.add_child(UI.button("REVERT ALL", Callable(self, "_on_editor_revert_all"), false, 44))
+
+	# ---------------- Mods
+	var mods: Array = ModManager.scan()
+	var enabled: Array = ModManager.enabled_ids()
+	var mp := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+	_content.add_child(mp)
+	var mv := UI.vbox(8)
+	mp.add_child(mv)
+	var mh := UI.hbox(12)
+	mv.add_child(mh)
+	mh.add_child(UI.label("MODS", 12, UI.MUTED, true))
+	mh.add_child(UI.label("%d found  ·  %d enabled" % [mods.size(), enabled.size()], 15, UI.TEXT, true))
+	mh.add_child(UI.spacer())
+	mh.add_child(UI.small_button("RESCAN", Callable(self, "_on_mods_rescan")))
+	mh.add_child(UI.small_button("APPLY MODS", Callable(self, "_on_mods_apply")))
+	mh.add_child(UI.small_button("BACKUP", Callable(self, "_on_mods_backup")))
+	mh.add_child(UI.small_button("RESTORE", Callable(self, "_on_mods_restore")))
+	mv.add_child(UI.wrapped_label("Mod folder: %s  ·  each mod is a folder with a mod.json manifest (id, name, optional overrides and logos)." % ModManager.DEFAULT_ROOT, 13, UI.MUTED))
+	if _mods_notice != "":
+		mv.add_child(UI.label(_mods_notice, 14, UI.GOLD))
+	for mod in mods:
+		var row := UI.hbox(10)
+		mv.add_child(row)
+		row.add_child(UI.label(str(mod["id"]), 13, UI.MUTED))
+		row.add_child(UI.label(str(mod["name"]), 15, UI.TEXT, true))
+		var meta := "v%s" % str(mod["version"])
+		if str(mod["author"]) != "":
+			meta += " by " + str(mod["author"])
+		row.add_child(UI.label(meta, 13, UI.MUTED))
+		row.add_child(UI.spacer())
+		if mod["errors"].is_empty():
+			row.add_child(UI.label("VALID", 12, UI.GREEN_LIGHT, true))
+		else:
+			row.add_child(UI.label(str(mod["errors"][0]), 12, UI.RED))
+		var on: bool = enabled.has(str(mod["id"]))
+		var btn := UI.small_button("DISABLE" if on else "ENABLE", Callable(self, "_on_mod_toggle").bind(str(mod["id"]), not on))
+		btn.custom_minimum_size = Vector2(100, 36)
+		btn.disabled = not mod["errors"].is_empty() and not on
+		row.add_child(btn)
+	var merged: Dictionary = ModManager.merge_enabled(mods, enabled)
+	for conflict in merged["conflicts"]:
+		mv.add_child(UI.label("CONFLICT %s/%s/%s: %s (winner: %s)" % [str(conflict["section"]), str(conflict["id"]),
+			str(conflict["field"]), ", ".join(conflict["mods"]), str(conflict["winner"])], 12, UI.RED))
+	if mods.is_empty():
+		mv.add_child(UI.label("No mods installed. Add a folder with a mod.json under %s." % ModManager.DEFAULT_ROOT, 14, UI.MUTED))
+
+
+# ----------------------------------------------------------------------- Mods
+
+func _load_logo(path: String):
+	if not FileAccess.file_exists(path):
+		return null
+	var img := Image.load_from_file(path)
+	if img == null or img.is_empty():
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+func _on_mods_rescan() -> void:
+	_mods_notice = "Mod folder rescanned."
+	_show_tab("editor")
+
+
+func _on_mod_toggle(id: String, on: bool) -> void:
+	ModManager.set_enabled(id, on)
+	_mods_notice = "%s %s." % [id, "enabled" if on else "disabled"]
+	_show_tab("editor")
+
+
+func _on_mods_apply() -> void:
+	var res: Dictionary = ModManager.apply_to_career(_career)
+	_mods_notice = ModManager.summary(res)
+	_show_tab("editor")
+
+
+func _on_mods_backup() -> void:
+	var res: Dictionary = ModManager.backup(_career)
+	_mods_notice = ("Backup written to %s" % ModManager.BACKUP) if bool(res["ok"]) else str(res["error"])
+	_show_tab("editor")
+
+
+func _on_mods_restore() -> void:
+	var res: Dictionary = ModManager.restore_backup(_career)
+	_mods_notice = ("Restored %d field(s) from backup." % int(res.get("applied", 0))) if bool(res["ok"]) else str(res["error"])
+	_show_tab("editor")

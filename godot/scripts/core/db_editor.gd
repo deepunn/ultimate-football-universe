@@ -296,8 +296,9 @@ static func revert(world, overrides, originals, section: String, id: String, fie
 	return true
 
 
-static func revert_all(world, overrides, originals) -> int:
-	## Restores every original value and clears the override layer.
+static func restore_all(world, originals) -> int:
+	## Restores every tracked original value into the world and clears the
+	## tracking (the override layer itself is left alone).
 	var restored := 0
 	if typeof(originals) == TYPE_DICTIONARY:
 		for sec in originals.keys():
@@ -307,8 +308,15 @@ static func revert_all(world, overrides, originals) -> int:
 						_apply_field(world, str(sec), str(id), str(field), originals[sec][id][field])
 						restored += 1
 	originals.clear()
-	for sec in SECTIONS:
-		overrides[sec] = {}
+	return restored
+
+
+static func revert_all(world, overrides, originals) -> int:
+	## Restores every original value and clears the override layer.
+	var restored := restore_all(world, originals)
+	if typeof(overrides) == TYPE_DICTIONARY:
+		for sec in SECTIONS:
+			overrides[sec] = {}
 	return restored
 
 

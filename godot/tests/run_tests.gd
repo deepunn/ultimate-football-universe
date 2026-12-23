@@ -31,6 +31,7 @@ const AudioSynth = preload("res://scripts/core/audio_synth.gd")
 const Cup = preload("res://scripts/core/cup.gd")
 const Continental = preload("res://scripts/core/continental.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
+const ModManager = preload("res://scripts/core/mod_manager.gd")
 
 var _passed := 0
 var _failed := 0
@@ -63,6 +64,7 @@ func _init() -> void:
 		["cup", _test_cup],
 		["continental", _test_continental],
 		["database_editor", _test_database_editor],
+		["mod_manager", _test_mod_manager],
 		["media_and_board", _test_media_and_board],
 		["boardroom_and_talks", _test_boardroom_and_talks],
 		["ai_manager", _test_ai_manager],
@@ -981,6 +983,115 @@ func _test_database_editor() -> void:
 	_check(str(loaded.world.clubs[cid].name) == "Saved FC", "the override layer is re-applied after loading a save")
 	_check(DbEditor.count(loaded.database_overrides) == 1 and loaded.database_originals.has("clubs"), "the override layer and originals persist in the save")
 	SaveSystem.delete_slot(5)
+
+
+func _test_mod_manager() -> void:
+	print("[mod manager]")
+	var root := "user://test_mods"
+	_remove_dir(root)
+	DirAccess.make_dir_recursive_absolute(root)
+	var w = WorldGenerator.generate(909, ["TR"])
+	var club_id: String = w.leagues["TR_L1"].club_ids[0]
+	var league_id := "TR_L1"
+	var orig_name: String = str(w.clubs[club_id].name)
+	_write_text(root.path_join("alpha/mod.json"), JSON.stringify({
+		"id": "alpha", "name": "Alpha Mod", "version": "1.2.0", "author": "Tester",
+		"overrides": {"clubs": {club_id: {"name": "Alpha FC"}}, "kits": {club_id: {"home": "112233"}}},
+		"logos": {club_id: "logo.png"},
+	}))
+	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.2, 0.5, 0.8))
+	img.save_png(root.path_join("alpha/logo.png"))
+	_write_text(root.path_join("beta/mod.json"), JSON.stringify({
+		"id": "beta", "name": "Beta Mod",
+		"overrides": {"clubs": {club_id: {"name": "Beta FC"}}, "leagues": {league_id: {"name": "Beta League"}}},
+	}))
+	_write_text(root.path_join("broken/mod.json"), JSON.stringify({"id": "broken", "overrides": {"nonsense": {}}, "logos": {club_id: "missing.png"}}))
+	var mods: Array = ModManager.scan(root)
+	_check(mods.size() == 3, "every mod folder with a manifest is scanned (%d)" % mods.size())
+	var by_id := {}
+	for m in mods:
+		by_id[str(m["id"])] = m
+	_check(by_id.has("alpha") and by_id.has("beta") and by_id.has("broken"), "mods are indexed by id")
+	_check(by_id["alpha"]["errors"].is_empty() and by_id["beta"]["errors"].is_empty(), "valid manifests pass validation")
+	_check(by_id["broken"]["errors"].size() >= 3, "a broken manifest reports its errors (no name, unknown section, missing logo)")
+	_check(str(by_id["alpha"]["name"]) == "Alpha Mod" and str(by_id["alpha"]["version"]) == "1.2.0", "manifest metadata is read")
+	# Enable one mod and apply it to a career.
+	ModManager.set_enabled("alpha", true, root)
+	_check(ModManager.enabled_ids(root) == ["alpha"], "enabled mods persist in mods.cfg")
+	var career = Career.create_with_world("Mod Tester", club_id, w)
+	career.database_overrides = DbEditor.empty_overrides()
+	career.database_originals = {}
+	var res: Dictionary = ModManager.apply_to_career(career, root)
+	_check(str(career.world.clubs[club_id].name) == "Alpha FC", "a mod's database override is applied")
+	_check(str(career.world.clubs[club_id].primary_color) == "112233", "a mod's kit override is applied")
+	_check(career.mod_logos.has(club_id) and FileAccess.file_exists(str(career.mod_logos[club_id])), "a mod's logo is resolved to a real file")
+	_check(bool(res["backup"]["ok"]) and FileAccess.file_exists(ModManager.BACKUP), "a backup is written before applying mods")
+	# Two enabled mods on the same field: reported as a conflict, later id wins.
+	ModManager.set_enabled("beta", true, root)
+	var mods2: Array = ModManager.scan(root)
+	var merged: Dictionary = ModManager.merge_enabled(mods2, ModManager.enabled_ids(root))
+	_check(merged["conflicts"].size() == 1 and str(merged["conflicts"][0]["field"]) == "name", "conflicting mod fields are detected")
+	if merged["conflicts"].size() == 1:
+		_check(str(merged["conflicts"][0]["winner"]) == "beta", "the conflict names the winning mod")
+	ModManager.apply_to_career(career, root)
+	_check(str(career.world.clubs[club_id].name) == "Beta FC", "the later mod wins a conflict deterministically")
+	_check(str(career.world.leagues[league_id].name) == "Beta League", "both mods' non-conflicting edits apply")
+	# Disabling a mod really removes its changes.
+	ModManager.set_enabled("beta", false, root)
+	ModManager.apply_to_career(career, root)
+	_check(str(career.world.clubs[club_id].name) == "Alpha FC" and str(career.world.leagues[league_id].name) != "Beta League", "disabling a mod reverts its changes")
+	# Backup / restore round trip.
+	ModManager.backup(career, root)
+	ModManager.set_enabled("alpha", false, root)
+	ModManager.apply_to_career(career, root)
+	_check(str(career.world.clubs[club_id].name) == orig_name and str(career.world.clubs[club_id].primary_color) != "112233", "disabling every mod restores the shipped database values")
+	var rr: Dictionary = ModManager.restore_backup(career)
+	_check(bool(rr["ok"]) and str(career.world.clubs[club_id].name) == "Alpha FC", "restoring the backup brings the modded state back")
+	# A mod with manifest errors is never applied.
+	ModManager.set_enabled("broken", true, root)
+	var res3: Dictionary = ModManager.apply_to_career(career, root)
+	_check(not res3["mods"].has("broken"), "a mod with manifest errors is not applied")
+	# The user's own editor layer wins over mods on the same field.
+	DbEditor.edit(career.world, career.database_overrides, career.database_originals, "clubs", club_id, "name", "User FC")
+	ModManager.apply_to_career(career, root)
+	_check(str(career.world.clubs[club_id].name) == "User FC", "the user's editor layer wins over mods")
+	# A fresh career (no overrides) gets the mod value again after the layer is cleared.
+	DbEditor.revert_all(career.world, career.database_overrides, career.database_originals)
+	ModManager.set_enabled("alpha", true, root)
+	ModManager.apply_to_career(career, root)
+	_check(str(career.world.clubs[club_id].name) == "Alpha FC", "mods re-apply after the user layer is cleared")
+	# Mods never touch the shipped database file.
+	_check(FileAccess.file_exists("res://data/world_real.json"), "the shipped database is still in place")
+	_remove_dir(root)
+	DirAccess.remove_absolute(ModManager.BACKUP)
+
+
+func _write_text(path: String, text: String) -> void:
+	var slash := path.rfind("/")
+	if slash > 0:
+		DirAccess.make_dir_recursive_absolute(path.substr(0, slash))
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(text)
+		f.close()
+
+
+func _remove_dir(path: String) -> void:
+	var dir := DirAccess.open(path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry := dir.get_next()
+	while entry != "":
+		var child := path.path_join(entry)
+		if dir.current_is_dir():
+			_remove_dir(child)
+		else:
+			DirAccess.remove_absolute(child)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	DirAccess.remove_absolute(path)
 
 
 func _test_ai_manager() -> void:

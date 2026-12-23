@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.28.0 work (mod manager)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (599 checks: adds mod scanning/metadata, manifest validation errors, enabled persistence, database/kit/logo application, pre-apply backup, conflict detection and winner, disable reverts, backup restore, broken mods skipped, user layer priority, shipped database untouched) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 599/599** (~144 s) |
+| UI smoke test (167 checks: adds the mods panel listing, apply through the UI, summary notice and disable revert) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 167/167** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.27.0 work (database editor)
 
 | Test | Command | Result |

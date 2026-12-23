@@ -86,12 +86,15 @@ static func manifest_errors(mod: Dictionary) -> Array:
 	## Validates one scanned mod's manifest.
 	var errors: Array = []
 	var id := str(mod.get("id", ""))
-	if id.strip_edges() == "":
+	var raw: Dictionary = mod.get("manifest", {})
+	if str(raw.get("id", "")).strip_edges() == "":
 		errors.append("Manifest has no id.")
+	if str(raw.get("name", "")).strip_edges() == "":
+		errors.append("Manifest has no name.")
+	if id.strip_edges() == "":
+		errors.append("Manifest has no usable id.")
 	elif id != id.to_lower() or id.contains(" "):
 		errors.append("Mod id '%s' must be a lowercase slug (no spaces)." % id)
-	if str(mod.get("name", "")).strip_edges() == "":
-		errors.append("Manifest has no name.")
 	var manifest: Dictionary = mod.get("manifest", {})
 	var overrides = manifest.get("overrides", {})
 	if typeof(overrides) != TYPE_DICTIONARY:
@@ -192,7 +195,7 @@ static func merge_enabled(mods: Array, enabled: Array) -> Dictionary:
 			if typeof(e["value"]) != typeof(first) or e["value"] != first:
 				differs = true
 		if differs:
-			var parts := key.split("/")
+			var parts: PackedStringArray = str(key).split("/")
 			var mod_ids: Array = []
 			for e in entries:
 				mod_ids.append(str(e["mod"]))
@@ -264,6 +267,10 @@ static func apply_to_career(career, root: String = DEFAULT_ROOT, do_backup: bool
 	var backup_res: Dictionary = {"ok": false, "error": "Backup skipped."}
 	if do_backup and not merged_mods["applied_mods"].is_empty():
 		backup_res = backup(career, root)
+	# Rebuild the applied layer from scratch: everything back to the shipped
+	# values first, then mods (user edits win), so disabling a mod really
+	# removes its changes.
+	DbEditor.restore_all(career.world, career.database_originals)
 	var merged: Dictionary = merged_with_user_layer(merged_mods["overrides"], career.database_overrides)
 	var applied: int = DbEditor.apply_tracked(career.world, merged, career.database_originals)
 	career.mod_overrides = merged_mods["overrides"]

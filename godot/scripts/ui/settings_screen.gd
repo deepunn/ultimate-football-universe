@@ -40,7 +40,7 @@ func _ready() -> void:
 	header.add_child(UI.button("BACK", Callable(self, "_on_back"), false, 44))
 	header.add_child(UI.label("SETTINGS", 30, UI.GOLD, true))
 	header.add_child(UI.spacer())
-	header.add_child(UI.label("v0.27.0  ·  Godot 4.8  ·  Offline single-player", 14, UI.MUTED))
+	header.add_child(UI.label("v0.28.0  ·  Godot 4.8  ·  Offline single-player", 14, UI.MUTED))
 
 	var body: BoxContainer = UI.vbox(20) if narrow else UI.hbox(20)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL

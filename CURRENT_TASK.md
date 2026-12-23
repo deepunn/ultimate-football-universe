@@ -1,16 +1,16 @@
 # CURRENT TASK
 
-**Task:** v0.27.0 - database editor. 578 core + 163 UI tests pass on main (unreleased).
+**Task:** v0.28.0 - mod manager. 599 core + 167 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
-- Database editor (`scripts/core/db_editor.gd` + an Editor tab in the career shell): in-game editing of players (names, position, age, country, foot, attributes), clubs (name, short name, city, reputation), leagues (name), stadiums (name, capacity) and kits (home/away colours) with validation.
-- Edits form an override layer stored on the Career (`database_overrides`) with tracked originals (`database_originals`) for exact single-field and full reverts. The shipped `world_real.json` is never modified; the layer is re-applied after loading a save.
-- JSON import/export of the override layer with validation before applying (`user://database_overrides.json`); the same format will feed the mod manager.
-- Tests: 32 new core checks and 9 new UI checks. 578 core + 163 UI checks pass.
+- Mod manager (`scripts/core/mod_manager.gd` + a mods panel in the Editor tab): scans `user://mods/<mod>/mod.json` manifests, validates them (id slug, name, known override sections, logo files, duplicate ids), lists each mod with its status, enables/disables them (persisted in `<root>/mods.cfg`) and detects conflicts between enabled mods.
+- Applying mods rebuilds the override layer from the shipped values, applies mods in id order and then the user's editor layer (user edits win). Disabling a mod removes its changes; a backup (`user://mods_backup.json`) is written before applying and restorable. Mods apply on career create/load and are never baked into saves.
+- Logo overrides resolve to real image files and render in the career top bar.
+- Tests: 21 new core checks and 4 new UI checks. 599 core + 167 UI checks pass.
 
 **Next (agent):**
-- Mod manager: mod folder scanning, manifest validation, enable/disable, conflict detection, backup, applying kit/logo/league/database overrides at load.
-- Then: live in-play management, skeletal animation (or documented procedural fallback), engine quality items from NEXT_ACTIONS.md, and the visual/UI overhaul last.
+- The user expanded the roadmap (continental quality/confederations, staff, advanced youth/transfers/analytics, living world, national teams, media, save reliability, deeper editor/mod features, performance, engine depth, final presentation). Next after this commit: audit the repo against the roadmap, merge it into NEXT_ACTIONS.md by dependency/importance/risk, then continue one feature at a time.
+- Immediately queued from the earlier plan: live in-play management, skeletal animation (or documented procedural fallback), engine quality items.
 
 **Next (user):**
 - Install the latest APK on the tablet when convenient; authorize the eventual v1.0.0 release.

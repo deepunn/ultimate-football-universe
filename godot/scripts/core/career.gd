@@ -68,6 +68,8 @@ var continental := {}
 var continental_history := []
 var database_overrides := {}
 var database_originals := {}
+var mod_overrides := {}   # transient: applied mod layer (recomputed at load)
+var mod_logos := {}       # transient: club_id -> logo image path from mods
 var _pending_match := {}
 
 

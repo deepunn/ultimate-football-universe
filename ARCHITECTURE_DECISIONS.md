@@ -536,3 +536,25 @@ The shipped real-world database (`res://data/world_real.json`) is a read-only re
 - The shipped database is never modified; a bad override file can at worst be rejected by validation (the game skips invalid entries when applying).
 - Overrides are part of the career save, which grows by a few KB for normal edits.
 - Because names of base entities are re-read from the shipped database on load, overrides are the only way identity edits persist - tested for the compact real-world save.
+
+## ADR-029: Mods as folder-scanned override layers applied on load
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The database editor introduced a validated override layer with tracked originals (ADR-028). Mods need to feed the same layer, but they come from arbitrary folders, must be enable/disable-able, must not corrupt saves, and users need to see conflicts before they bite.
+
+### Decision
+
+- `scripts/core/mod_manager.gd` scans a mods root (`user://mods` by default) for folders with a `mod.json` manifest (`id`, `name`, optional `version`/`author`/`description`/`game_version`, `overrides` in the editor schema, `logos` mapping club ids to image paths). Bad manifests are reported per mod and never applied.
+- Enabled mod ids are stored app-level in `<root>/mods.cfg` (not in a career save). Applying mods merges the enabled layers in id order (later mod wins), detects conflicts where two mods set the same field to different values, and resolves logos to real files.
+- Application rebuilds the layer from scratch: tracked originals are restored first, then the merged mod layer plus the user's editor layer (user edits win) is applied with tracking. Disabling a mod therefore really removes its changes, and a before-apply backup (`user://mods_backup.json`) allows restoring the previous state.
+- Mods are applied when a career is created or loaded, so a save never bakes mod data in: `database_overrides` stays the user's own layer, while `mod_overrides`/`mod_logos` are transient.
+
+### Consequences
+
+- The shipped database and existing saves are never modified by mods; a broken mod set can be rolled back from the backup.
+- On Android the mods root lives in the app's user data directory, so mods are installed by copying folders there (documented limit; no in-app mod browser yet).
+- Load order is the sorted mod id (no manual reordering yet); conflicts are surfaced in the editor's mods panel.

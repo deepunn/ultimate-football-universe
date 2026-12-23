@@ -12,6 +12,7 @@ const MatchScreen = preload("res://scripts/ui/match_screen.gd")
 const PhoneScreen = preload("res://scripts/ui/phone_screen.gd")
 const SettingsScreen = preload("res://scripts/ui/settings_screen.gd")
 const AppSettings = preload("res://scripts/core/app_settings.gd")
+const ModManager = preload("res://scripts/core/mod_manager.gd")
 
 var career = null
 var world_preview = null
@@ -123,6 +124,7 @@ func start_new_career(manager_name: String, club_id: String) -> void:
 		world_preview = _generate_world(preview_seed)
 	career = Career.create_with_world(manager_name, club_id, world_preview)
 	world_preview = null
+	ModManager.apply_to_career(career)
 	career.run_preseason()
 	show_career()
 
@@ -132,6 +134,7 @@ func load_career(slot: int) -> bool:
 	if data.is_empty():
 		return false
 	career = Career.from_dict(data)
+	ModManager.apply_to_career(career)
 	show_career()
 	return true
 
