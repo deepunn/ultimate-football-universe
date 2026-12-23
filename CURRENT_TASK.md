@@ -1,18 +1,15 @@
 # CURRENT TASK
 
-**Task:** v0.23.0 - match engine deepening pass 1. 483 core + 153 UI tests pass on main (unreleased).
+**Task:** v0.24.0 - match engine deepening pass 2. 497 core + 153 UI tests pass on main (unreleased).
 
 **Completed this iteration:**
-- Passing model: reduced aim error, intended receiver chases the pass and gets extended reach, passers prefer open receivers, lane clearance matches the pickup reach.
-- Pass-completion stat corrected (first receiver decides: teammate = completed, opponent = intercepted) and a new `interceptions` stat added.
-- Corners from keeper parries and deflected off-target shots (~8/match, was ~2).
-- Fouls raised (~17/match, was ~9) while defenders are careful in their own box; penalties reduced (~0.45, was ~1.3).
-- Shot spread tightened and xG recalibrated (~2.5 vs ~3 goals instead of ~3.8 vs ~2.7).
-- Regression guards for pass completion, corners, fouls, penalty share, xG calibration and xG distance.
-- Scripted red-card/injury scenario seeds refreshed.
+- Off-ball movement: players in possession drift away from their nearest marker to offer a cleaner passing option (combined with the passer's open-man preference from v0.23.0).
+- Player roles now weight shot decisions (attackers shoot more, defenders recycle).
+- Robust scenario tests: the red-card carry-over scenario is injected deterministically instead of hunting a rare seed; the injury scenario searches a suitable seed at runtime (excluding GK injuries) and asserts the actual substitution event.
+- Tests: 497 core + 153 UI. Docs updated.
 
 **Next (agent):**
-- Continue the match-engine deepening: off-ball runs and positioning behaviour, shot decisions, pressing/defensive line/transitions, roles and instructions, goalkeeper/defensive AI, opponent AI reactions.
+- Continue the engine plan: pressing/defensive line/attacking transitions/team coordination, goalkeeper and defensive AI, opponent AI reactions, pass variety and ball physics.
 - Remaining major systems: continental competitions, database editor, mod manager, live in-play management, skeletal animation.
 - Visual/UI overhaul last (per the user's direction).
 

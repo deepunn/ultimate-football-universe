@@ -741,6 +741,20 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 			target.x += ball2.x * 0.18
 			if poss_side == side:
 				target.y += sign * (5.0 + float(_team_tac(side).get("mentality", 3)) * 1.2)
+				# Off-ball movement: drift away from the nearest opponent to
+				# offer a cleaner passing option.
+				var nearest_d := 1e9
+				var nearest_p := Vector2.ZERO
+				for j in range(22):
+					var op = _players[j]
+					if int(op["side"]) == side or _off(op):
+						continue
+					var dd: float = target.distance_to(op["pos"])
+					if dd < nearest_d:
+						nearest_d = dd
+						nearest_p = op["pos"]
+				if nearest_d < 6.0:
+					target += (target - nearest_p).normalized() * (6.0 - nearest_d) * 0.6
 			else:
 				target.y -= sign * 4.0
 			if pl["role"] == "DEF" and _mark_cache.has(i):
@@ -936,6 +950,8 @@ func _owner_decide(tick: int) -> void:
 		shoot_p *= 0.6 + float(pl["p"].attr("finishing")) / 140.0
 		shoot_p *= 1.0 + (float(tac.get("mentality", 3)) - 3.0) * 0.10
 		shoot_p *= clampf(1.15 - pressure * 0.25, 0.3, 1.2)
+		# Role matters: strikers are shooters, defenders usually recycle.
+		shoot_p *= 1.15 if pl["role"] == "ATT" else (0.85 if pl["role"] == "DEF" else 1.0)
 		if goal_dist < 12.0:
 			shoot_p = maxf(shoot_p, 0.5)
 		if goal_dist < 8.0:

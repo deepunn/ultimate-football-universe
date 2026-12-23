@@ -121,3 +121,9 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 - Same simulation cost: the passing changes are arithmetic on existing decisions (one crowding loop in `_best_pass`, one reach bonus), corners reuse the existing routine, and no extra match passes were added to the game. Core suite grows by two positional matches for the quality guards.
 - After this pass, over 20 positional matches: ~3 goals, ~27 shots, ~8 corners, ~17 fouls, ~0.45 penalties, xG ~2.5, pass completion ~44%. The statistical engine stays at ~2.8 goals, ~19 shots, ~22 fouls, ~9.6 corners.
 - Core suite: 483 checks in ~107 s. UI suite: 153 checks.
+
+## v0.24.0 checks
+
+- Off-ball drift and the role shot weighting are a few extra vector operations in the existing per-tick movement/decision code; no extra passes over the world and no extra match simulations in the game.
+- The core suite is ~132 s because the injury scenario now searches seeds at runtime (a handful of first-half simulations) instead of relying on a pinned seed.
+- Core suite: 497 checks. UI suite: 153 checks.

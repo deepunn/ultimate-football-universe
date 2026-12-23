@@ -96,3 +96,7 @@ Chronological log of autonomous development iterations. Details per session are 
 ## Iteration 21 - match engine deepening 1 (v0.23.0)
 - Passing model, receiver chasing, open-man preference, corner sources, foul/penalty balance, xG calibration, interceptions stat.
 - Tests: 483 core / 153 UI.
+
+## Iteration 22 - match engine deepening 2 (v0.24.0)
+- Off-ball drift into space, role-weighted shooting, self-healing red-card/injury scenarios.
+- Tests: 497 core / 153 UI.

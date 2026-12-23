@@ -2,9 +2,16 @@
 
 ## Current phase
 
-Phase 23 - match engine deepening pass 1 (passing model, receiver behaviour, open-man decisions, corners, foul/penalty balance, xG calibration, interceptions stat), on top of the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.23.0, unreleased on main).
+Phase 24 - match engine deepening pass 2 (off-ball movement into space, role-weighted shooting, self-healing scenario tests), on top of deepening pass 1, the engine correctness pass, national cup, phone-width layout, procedural audio, colour modes, set-piece variety, commentary variety, loans/free agents, goal replays, promotion/relegation, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.24.0, unreleased on main).
 
-## Completed in the latest iteration (v0.23.0 work)
+## Completed in the latest iteration (v0.24.0 work)
+
+- Off-ball movement: players whose team has the ball now drift away from their nearest opponent to create a cleaner passing option (and the passer already prefers open receivers).
+- Player roles now weight shot decisions: attackers shoot more often, defenders recycle the ball more.
+- Test robustness: the rare red-card scenario is injected deterministically into a half-time session (no more fragile pinned seeds), and the injury scenario searches for a suitable seed at runtime, excluding goalkeeper injuries; the substitute assertion checks the actual substitution event.
+- 497 core checks + 153 UI checks pass.
+
+## Completed in the v0.23.0 iteration
 
 Match-engine deepening (measured over 20 positional matches before/after):
 - Passing: reduced aim error, the intended receiver now chases the ball and gets extended reach, the passer prefers open receivers (crowding penalty) and the lane-clearance check matches the real pickup reach. Pass completion (correctly counted) rose from ~19% to ~44% and a new `interceptions` stat makes the remaining gap visible.

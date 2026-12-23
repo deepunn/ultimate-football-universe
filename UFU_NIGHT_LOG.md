@@ -173,3 +173,10 @@
 - Shooting/xG: tighter spread, calibrated xG (~2.5 vs ~3 goals).
 - Refreshed the scripted red-card (seed 4) and injury (seed 2) scenarios; the no-substitution injury control now uses the same seed.
 - Tests: 483 core / 153 UI.
+
+## Iteration 23 - match engine deepening pass 2 (v0.24.0 work)
+
+- Files: `scripts/sim/positional_match.gd`, `tests/run_tests.gd`.
+- Off-ball movement: players in possession drift away from their nearest marker to offer a cleaner passing option; role now weights shooting (attackers shoot more, defenders recycle).
+- Test robustness: the rare red-card scenario is now injected deterministically into a half-time session instead of hunting a seed; the injury scenario searches a seed at runtime (excluding goalkeeper injuries) and the substitute assertion checks the sub event plus minutes instead of exactly 45.
+- Tests: 497 core / 153 UI.

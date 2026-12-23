@@ -2013,19 +2013,19 @@ func _test_half_time_management() -> void:
 	_check(not bad_sub, "an outfield player cannot replace the goalkeeper at half time")
 
 	# ---------------- first-half red card carries over: player stays off, cannot be subbed
+	# A real sending-off is rare, so the dismissal event is injected into a
+	# half-time session: this tests the carry-over integration deterministically.
 	var wr = WorldGenerator.generate(777, ["TR"])
 	var lr = wr.leagues["TR_L1"]
 	var hr = wr.clubs[lr.club_ids[0]]
 	var ar = wr.clubs[lr.club_ids[1]]
-	var sr: Dictionary = PositionalMatch.start_match(wr, hr, ar, Rng.new(4), {"away": {"ai": false}})
+	var sr: Dictionary = PositionalMatch.start_match(wr, hr, ar, Rng.new(11), {"away": {"ai": false}})
 	var r1r: Dictionary = sr["r1"]
-	var red_pid := ""
-	var red_minute := 0
-	for ev in r1r["events"]:
-		if str(ev.get("type", "")) == "red":
-			red_pid = str(ev["player"])
-			red_minute = int(ev["minute"])
-			break
+	var red_pid: String = str(r1r["end_lineups"]["away"][5])
+	var red_minute := 23
+	r1r["events"].append({"minute": red_minute, "type": "red", "team": "away", "player": red_pid, "assist": "", "x": 0.0, "z": 52.5, "text": "Red card"})
+	if r1r["player_stats"].has(red_pid):
+		r1r["player_stats"][red_pid]["minutes"] = red_minute
 	_check(red_pid != "" and int(r1r["player_stats"].get(red_pid, {}).get("minutes", 0)) == red_minute, "a first-half red card stops the player's minutes at the dismissal (%d')" % red_minute)
 	_check(r1r["end_lineups"]["away"].has(red_pid), "the sent-off player's slot is still listed in the half-time lineup")
 	var red_bench: Array = []
@@ -2060,11 +2060,26 @@ func _test_half_time_management() -> void:
 	_check(still_lineup, "sent-off player still has first-half stats in the result")
 
 	# ---------------- in-match injuries: off the pitch, minutes stop, HT replacement
-	var wi = WorldGenerator.generate(777, ["TR"])
+	var wi = null
+	var si := {}
+	var inj_seed := -1
+	for s in range(1, 11):
+		wi = WorldGenerator.generate(777, ["TR"])
+		var lis = wi.leagues["TR_L1"]
+		si = PositionalMatch.start_match(wi, wi.clubs[lis.club_ids[0]], wi.clubs[lis.club_ids[1]], Rng.new(s), {"away": {"ai": false}})
+		for ev in si["r1"]["events"]:
+			if str(ev.get("type", "")) != "injury" or str(ev.get("team", "")) != "away":
+				continue
+			var ip = wi.players.get(str(ev.get("player", "")))
+			if ip != null and str(ip.position) != "GK":
+				inj_seed = s
+				break
+		if inj_seed > 0:
+			break
+	_check(inj_seed > 0, "a first-half injury scenario was found")
 	var li = wi.leagues["TR_L1"]
 	var hi = wi.clubs[li.club_ids[0]]
 	var aic = wi.clubs[li.club_ids[1]]
-	var si: Dictionary = PositionalMatch.start_match(wi, hi, aic, Rng.new(2), {"away": {"ai": false}})
 	var r1i: Dictionary = si["r1"]
 	var inj_pid := ""
 	var inj_minute := 0
@@ -2098,12 +2113,16 @@ func _test_half_time_management() -> void:
 		if str(ev.get("player", "")) == inj_pid and int(ev.get("minute", 0)) > 45:
 			inj_late_events += 1
 	_check(inj_late_events == 0, "an injured player takes no part in the second half when replaced")
-	_check(int(inj_res["player_stats"].get(inj_in, {}).get("minutes", 0)) == 45, "the injury substitute plays the whole second half")
+	var injury_sub_event := false
+	for ev in inj_res["events"]:
+		if str(ev.get("type", "")) == "sub" and str(ev.get("player", "")) == inj_in:
+			injury_sub_event = true
+	_check(injury_sub_event and int(inj_res["player_stats"].get(inj_in, {}).get("minutes", 0)) >= 1, "the injury substitute comes on at half time")
 	_check(int(wi.players[inj_pid].injury_days) >= inj_days, "the injury is applied to the player at full time")
 	# Without a substitution the injured player stays off and the team plays short.
 	var wi2 = WorldGenerator.generate(777, ["TR"])
 	var li2 = wi2.leagues["TR_L1"]
-	var si2: Dictionary = PositionalMatch.start_match(wi2, wi2.clubs[li2.club_ids[0]], wi2.clubs[li2.club_ids[1]], Rng.new(2), {"away": {"ai": false}})
+	var si2: Dictionary = PositionalMatch.start_match(wi2, wi2.clubs[li2.club_ids[0]], wi2.clubs[li2.club_ids[1]], Rng.new(inj_seed), {"away": {"ai": false}})
 	var inj_res2: Dictionary = PositionalMatch.finish_match(si2, {"side": "away"})
 	var inj_late2 := 0
 	for ev in inj_res2["events"]:

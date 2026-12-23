@@ -2,13 +2,13 @@
 
 Consolidated test evidence. Detailed per-release history is in `TEST_STATUS.md`; visual checks are in `VISUAL_QA_REPORT.md`; mobile limits are in `MOBILE_UI_QA_REPORT.md`.
 
-Last run: 2026-12-23, v0.23.0 work (unreleased).
+Last run: 2026-12-23, v0.24.0 work (unreleased).
 
 ## Automated suites
 
 | Suite | Command | Result | Time |
 |---|---|---|---|
-| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **483 passed, 0 failed** | ~107 s |
+| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **497 passed, 0 failed** | ~132 s |
 | UI flow (`tests/test_ui.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/test_ui.gd` | **153 passed, 0 failed** | not separately timed |
 | Main scene boot | `godot --headless --path godot --quit-after 3` | PASS, no errors | <5 s |
 | Rendered screenshots (`tests/_shot.gd`) | `xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --rendering-driver opengl3 --resolution 1280x800 --script res://tests/_shot.gd` | 27 PNGs written, inspected | ~1-2 min |
@@ -16,7 +16,7 @@ Last run: 2026-12-23, v0.23.0 work (unreleased).
 
 Run core and UI suites sequentially: both use `user://saves` and would race on slot files.
 
-## Core coverage (483 checks)
+## Core coverage (497 checks)
 
 - RNG determinism, name generation, world generation (fictional and real), real database integrity.
 - Player/club data: attributes, overall/potential, value/wage, contracts, best XI, formations.
@@ -55,4 +55,4 @@ Boot -> new career -> dashboard -> squad -> player profile -> player talk (held 
 - No on-device (Android tablet) test run: PRoot cannot install APKs; requires the user.
 - No phone-width or portrait layout tests.
 - No automated performance regression test; numbers are measured manually (see `UFU_PERFORMANCE_REPORT.md`).
-- No CI run recorded yet for the v0.23.0 commit; CI runs core + UI tests before export on push/tag.
+- No CI run recorded yet for the v0.24.0 commit; CI runs core + UI tests before export on push/tag.

@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.24.0 work (match engine deepening 2)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (497 checks: off-ball/role changes plus robust red-card/injury scenarios) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 497/497** (~132 s) |
+| UI smoke test (153 checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 153/153** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.23.0 work (match engine deepening 1)
 
 | Test | Command | Result |
