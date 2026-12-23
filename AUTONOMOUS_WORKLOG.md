@@ -54,3 +54,9 @@ Chronological log of autonomous development iterations. Details per session are 
 ## Iteration 12 - goal replay (v0.14.0)
 - 2D/3D slow-motion replay of the last goal with a REPLAY button, score-aware goal commentary, replay-safe skip/half-time.
 - Tests: 372 core / 121 UI.
+
+## Iteration 13 - loans & free agents (v0.15.0)
+- `loans.gd`: season loans with no fee, full wage on the borrowing club, parent-club key-player/min-squad rules, max 5, saved on the career and returned automatically at rollover.
+- `free_agents.gd`: bounded unattached-player pool seeded at career start, contract-expiry releases at rollover (deterministic renew/release), wage-only signings (no window), AI signings; persisted in saves with old-save defaults.
+- UI: loan summary, free-agent SIGN list, LOAN button, ON LOAN markers, no selling loanees, free agents removed from the paid market.
+- Tests: 401 core / 136 UI.

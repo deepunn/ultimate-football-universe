@@ -46,6 +46,8 @@ static func can_buy(world, buyer, player) -> Dictionary:
 		return {"ok": false, "reason": "Player not found."}
 	if player.club_id == buyer.id:
 		return {"ok": false, "reason": "Already at your club."}
+	if str(player.club_id) == "":
+		return {"ok": false, "reason": "Free agent: sign from the free-agent list (wage only)."}
 	if buyer.player_ids.size() >= MAX_SQUAD:
 		return {"ok": false, "reason": "Squad limit reached (%d players)." % MAX_SQUAD}
 	var seller = world.clubs.get(player.club_id)
@@ -167,6 +169,9 @@ static func evaluate_bid(world, buyer, player, fee: int, wage_offer: int) -> Dic
 		return base
 	if player.club_id == buyer.id:
 		base["reason"] = "Already at your club."
+		return base
+	if str(player.club_id) == "":
+		base["reason"] = "Free agent: sign from the free-agent list (wage only)."
 		return base
 	if buyer.player_ids.size() >= MAX_SQUAD:
 		base["reason"] = "Squad limit reached (%d players)." % MAX_SQUAD

@@ -91,3 +91,9 @@
 
 - Slow-motion replay of the last goal in 2D and 3D, replay button with availability state, score in the goal line.
 - Tests now 372 core + 121 UI. No release tagged; publishing needs your authorization.
+
+## Update - loans and free agents (v0.15.0 work)
+
+- Loans: borrow a player until the end of the season, no fee, wage covered by your club, returns automatically at the next season rollover; shown in the transfer tab, squad and profile.
+- Free agents: a persistent pool of unattached players (contract expiries at rollover plus generated players), signable for wage only even outside the window; AI clubs sign them too.
+- Tests now 401 core + 136 UI. No release tagged; publishing needs your authorization.

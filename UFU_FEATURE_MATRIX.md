@@ -2,7 +2,7 @@
 
 This file maps the master development prompt's feature areas to what actually exists in the codebase, with evidence and honest gaps. Levels match `FEATURE_COMPLETION_MATRIX.md`: 0 Not started, 1 Designed, 2 Basic, 3 Functional, 4 Integrated, 5 Tested and polished, 6 Production-ready.
 
-Last updated: 2026-12-23 (v0.14.0 work, unreleased).
+Last updated: 2026-12-23 (v0.15.0 work, unreleased).
 
 | Master prompt area | Level | Implemented (evidence) | Gaps / next |
 |---|---|---|---|
@@ -13,7 +13,7 @@ Last updated: 2026-12-23 (v0.14.0 work, unreleased).
 | 3D match presentation | 5 | Stadium bowl, crowd MultiMesh, floodlights, ad boards, nets, procedural player figures, ball shadow, broadcast camera, celebrations; driven by the real timeline | Procedural animation, not skeletal; device GPU performance unverified |
 | In-match management | 5 | Interactive half time in the live 2D/3D match: first-half stats/ratings, 5 team talks with previews, substitutions (GK rule, max 5, undo), formation + mentality/pressing/passing-risk changes, red-card carry-over, injury handling (INJURED rows, AI/assistant replacement); fatigue carry-over, ratings/MOTM, AI half-time responses, assistant auto-subs toggle | No live in-play (mid-half) user subs or instructions yet; no mid-half injury prompt |
 | Tactics | 4 | 4 formations, 5 sliders wired to engine multipliers and pass accuracy, projected best XI | No player instructions, set-piece takers, or opposition scouting report |
-| Transfers | 5 | Transfer windows (Jan/Jul/Aug), negotiated bids with fee/wage sliders and counter offers, wage demands, budget/wage/squad rules, AI-to-AI windows | No loans, free agents, installments, or sell-on clauses |
+| Transfers | 5 | Transfer windows (Jan/Jul/Aug), negotiated bids with fee/wage sliders and counter offers, wage demands, budget/wage/squad rules, AI-to-AI windows, season loans until rollover (no fee, wage covered, parent-club rules, auto-return), free-agent pool with wage-only signings and AI signings, old-save defaults | No installments or sell-on clauses; no loan fee/option-to-buy negotiation |
 | Scouting | 5 | 3 concurrent assignments, two-week reports with ability/potential ranges and confidence from scout quality | No shortlist/watchlist or opposition scouting |
 | Youth academy | 5 | Seasonal intake, weekly development, promote/release, facility multiplier, compact real-save safety | No U21/U19 league matches or individual training plans |
 | Training | 4 | 8 weekly focuses, attribute development, fitness/injury/morale effects, weekly report, training-ground facility multiplier | No per-player training or coaching staff |
@@ -22,7 +22,7 @@ Last updated: 2026-12-23 (v0.14.0 work, unreleased).
 | Media & social | 4 | Pre-match press conferences (3x3 deterministic, real effects), press history, phone news, social posts with consequences | No reactive media after transfers/form, no pundit/commentary layer |
 | Economy & finances | 4 | Weekly club income/expenses, club ledger, personal salary/living costs, finances screen, stadium matchday bonus | No sponsorships negotiation, ticket pricing, or transfer installments |
 | In-game phone | 4 | 8 working apps (messages, news, bank, calendar, contacts, social, table, settings) reading real career data | No email/media app, no interactive transfer offers on phone |
-| World simulation | 5 | All 53 leagues play each matchday, standings, AI managers (tactics, adaptation, transfers, academy repair), season rollover with aging/development/contracts, promotion/relegation between divisions (career league follows the club) | No cup competitions, no continental tournaments |
+| World simulation | 5 | All 53 leagues play each matchday, standings, AI managers (tactics, adaptation, transfers, free-agent signings, academy repair), season rollover with aging/development/contracts and contract expiry into the free-agent pool, promotion/relegation between divisions (career league follows the club) | No cup competitions, no continental tournaments |
 | Save system | 5 | 8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON loads, compact real-world format, autosave after matches; new state persists with old-save defaults | No cloud sync (offline by design) |
 | Database editor / mods | 0 | Not started | Planned: JSON world overrides + mod folder + in-game editor |
 | Audio | 0 | Not started | Planned: SFX + crowd ambience + settings |
@@ -33,4 +33,4 @@ Last updated: 2026-12-23 (v0.14.0 work, unreleased).
 
 ## Honest summary
 
-The game is a working, tested football management game with a real-world database, a positional match simulation, 2D/3D match views, transfers/scouting/youth/media/boardroom/player-talk systems and a working phone. It is not yet the full studio-scale product described in the master prompt: live in-play management, more set-piece variety, loans/free agents, cup competitions, editor/mods, audio, colour-blind/high-contrast accessibility and phone-width UI polish remain on the backlog.
+The game is a working, tested football management game with a real-world database, a positional match simulation, 2D/3D match views, transfers/loans/free agents/scouting/youth/media/boardroom/player-talk systems and a working phone. It is not yet the full studio-scale product described in the master prompt: live in-play management, more set-piece variety, cup competitions, editor/mods, audio, colour-blind/high-contrast accessibility and phone-width UI polish remain on the backlog.

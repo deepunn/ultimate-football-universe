@@ -2,9 +2,16 @@
 
 ## Current phase
 
-Phase 14 - goal replays in 2D/3D and richer goal commentary, plus accessibility and persistent settings (UI/text scale, reduced motion) on top of promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.14.0, unreleased on main).
+Phase 15 - loans and free agents (wage-only free-agent pool, season loans that return at rollover) on top of goal replays, accessibility and persistent settings, promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/negotiation/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances (v0.15.0, unreleased on main).
 
-## Completed in the latest iteration (v0.14.0 work)
+## Completed in the latest iteration (v0.15.0 work)
+
+- Free agents: a career-level pool of unattached players (`career.free_agent_ids`) seeded at career start, fed by contract expiry at the season rollover (deterministic policy: veterans leave, young/key players and small squads renew, capped so the pool stays bounded) and topped up with generated players. Signing costs wage only (no fee), needs no transfer window, respects the squad limit and wage budget, and never duplicates a player into a club. AI clubs also sign free agents in the weekly market block and at preseason. The pool persists in saves; old saves load with an empty default and get a seeded pool.
+- Loans: take a player from another club until the end of the season - no transfer fee, the borrowing club covers the full wage (same wage-budget rule as transfers), parent-club key-player and squad-size rules, max 5 loans. The loanee joins the squad, can be selected/trained/played, is marked "ON LOAN from X" in the squad and profile, cannot be sold, and returns to the parent club at the next season rollover. Loan state lives on Career (`loans`) with safe defaults for older saves.
+- Transfer tab: loans summary, free-agent section with SIGN buttons, LOAN button next to BID, and free agents removed from the paid market (they can no longer be "bought").
+- 401 core checks + 136 UI checks pass.
+
+## Completed in the v0.14.0 iteration
 
 - Goal replay in both match views: a REPLAY button (enabled once a goal has happened) rewinds to just before the last goal, plays the segment at 45% speed and returns to the live minute; it is purely presentational and never changes the result.
 - Goal ticker lines now include the running score ("GOAL! Name 2-1 (34')").
@@ -70,17 +77,17 @@ Phase 14 - goal replays in 2D/3D and richer goal commentary, plus accessibility 
 
 ## Remaining backlog (priority order)
 
-1. Live in-play substitutions/instructions and richer 2D presentation: replays, commentary variety; more set-piece choreography (short corners, indirect free kicks, penalty rebounds).
-2. Loans and free agents; dynamic events; media questions reacting to form and transfers.
-3. Expanded world: promotion/relegation, cup competitions, more leagues from the pipeline.
-4. Database editor, mod manager, audio (SFX + crowd ambience), accessibility settings.
+1. Live in-play substitutions/instructions and richer 2D presentation: commentary variety; more set-piece choreography (short corners, indirect free kicks, penalty rebounds).
+2. Dynamic events; media questions reacting to form and transfers.
+3. Expanded world: cup competitions and continental qualification, more leagues from the pipeline.
+4. Database editor, mod manager, audio (SFX + crowd ambience), colour-blind/high-contrast accessibility.
 5. Mobile narrow-layout pass (collapsible sidebar, table columns) guided by `MOBILE_UI_QA_REPORT.md`.
 6. Skeletal animation and richer player sprites in the 2D/3D match.
 
 ## Latest tests
 
-- `run_tests.gd`: 372 passed, 0 failed (~71 s).
-- `test_ui.gd`: 119 passed, 0 failed.
+- `run_tests.gd`: 401 passed, 0 failed (~73 s).
+- `test_ui.gd`: 136 passed, 0 failed.
 
 ## Known bugs
 

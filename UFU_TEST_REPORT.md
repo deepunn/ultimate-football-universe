@@ -2,21 +2,21 @@
 
 Consolidated test evidence. Detailed per-release history is in `TEST_STATUS.md`; visual checks are in `VISUAL_QA_REPORT.md`; mobile limits are in `MOBILE_UI_QA_REPORT.md`.
 
-Last run: 2026-12-23, v0.14.0 work (unreleased).
+Last run: 2026-12-23, v0.15.0 work (unreleased).
 
 ## Automated suites
 
 | Suite | Command | Result | Time |
 |---|---|---|---|
-| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **372 passed, 0 failed** | ~71 s |
-| UI flow (`tests/test_ui.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/test_ui.gd` | **121 passed, 0 failed** | not separately timed |
+| Core logic (`tests/run_tests.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/run_tests.gd` | **401 passed, 0 failed** | ~73 s |
+| UI flow (`tests/test_ui.gd`) | `GODOT_SILENCE_ROOT_WARNING=1 godot --headless --path godot --script res://tests/test_ui.gd` | **136 passed, 0 failed** | not separately timed |
 | Main scene boot | `godot --headless --path godot --quit-after 3` | PASS, no errors | <5 s |
 | Rendered screenshots (`tests/_shot.gd`) | `xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --rendering-driver opengl3 --resolution 1280x800 --script res://tests/_shot.gd` | 27 PNGs written, inspected | ~1-2 min |
 | 3D match screenshots (`tests/_shot_match.gd`) | same Xvfb command with `_shot_match.gd` | 5 PNGs written (kickoff, mid, half time, late, end), inspected | ~1 min |
 
 Run core and UI suites sequentially: both use `user://saves` and would race on slot files.
 
-## Core coverage (372 checks)
+## Core coverage (401 checks)
 
 - RNG determinism, name generation, world generation (fictional and real), real database integrity.
 - Player/club data: attributes, overall/potential, value/wage, contracts, best XI, formations.
@@ -25,6 +25,7 @@ Run core and UI suites sequentially: both use `user://saves` and would race on s
 - League simulation: fixtures, round simulation, standings, season rollover, aging/development/contracts.
 - Career: weekly loop, finances, training, press conferences, board expectations/review, season archive, bye weeks, save/load roundtrips (fictional + compact real + legacy JSON).
 - Transfers: windows, asking price, wage demand, bid evaluation (accept/counter/reject), submit, sell rules.
+- Loans and free agents: seeded pool (unattached, unique, separate from the academy), wage-only free-agent signing, wage-budget block, single-club registration, loan acceptance (window, squad, wage, parent-club rules), no fee, wage moves to the borrowing club, loan persistence through save/load, old-save defaults (no loans, seeded pool), deterministic contract-expiry policy (veteran released, young keeper renewed), loan return at the season rollover.
 - Scouting: assignments, report ranges bracket true values, confidence, expiry.
 - Youth: intake, weekly development, promote/release, compact real-save safety (prospects do not leak into senior squads).
 - Boardroom: funding request approval tiers (full/half/reject), cooldown, confidence costs, facility upgrade rules (cost, board confidence, budget, max level), real effects on training/youth/medical/matchday income, persistence and old-save defaults.
@@ -36,9 +37,9 @@ Run core and UI suites sequentially: both use `user://saves` and would race on s
 - App settings: defaults without a file, ConfigFile roundtrip, clamping of the text scale.
 - AI manager: tactics selection, in-match adaptation, AI transfers, academy repair, weekly refresh.
 
-## UI coverage (121 checks)
+## UI coverage (136 checks)
 
-Boot -> new career -> dashboard -> squad -> player profile -> player talk (held + weekly block) -> boardroom (funds request, cooldown block, facility upgrade) -> tactics (incl. auto-subs toggle) -> transfers (buy/sell, bid panel, closed window, scouting) -> youth academy (promote/release) -> media (press conference + history) -> training -> finances -> phone apps -> social -> table -> 2D/3D match -> half-time panel (halt at 45, talk, formation, tactics, GK rule, GK-for-GK sub + undo, outfield sub) -> replay availability/start -> second half -> camera -> ratings panel -> MOTM -> skip -> autosave -> load (persistence of training focus, facility level, talk history) -> next season.
+Boot -> new career -> dashboard -> squad -> player profile -> player talk (held + weekly block) -> boardroom (funds request, cooldown block, facility upgrade) -> tactics (incl. auto-subs toggle) -> transfers (buy/sell, bid panel, closed window, scouting, free-agent signing outside the window, LOAN with squad/profile status, loan blocked outside the window) -> youth academy (promote/release) -> media (press conference + history) -> training -> finances -> phone apps -> social -> table -> 2D/3D match -> half-time panel (halt at 45, talk, formation, tactics, GK rule, GK-for-GK sub + undo, outfield sub) -> replay availability/start -> second half -> camera -> ratings panel -> MOTM -> skip -> autosave -> load (persistence of training focus, facility level, talk history, loans) -> next season (loans returned, free-agent pool carried over).
 
 ## Visual QA
 
@@ -49,4 +50,4 @@ Boot -> new career -> dashboard -> squad -> player profile -> player talk (held 
 - No on-device (Android tablet) test run: PRoot cannot install APKs; requires the user.
 - No phone-width or portrait layout tests.
 - No automated performance regression test; numbers are measured manually (see `UFU_PERFORMANCE_REPORT.md`).
-- No CI run recorded yet for the v0.14.0 commit; CI runs core + UI tests before export on push/tag.
+- No CI run recorded yet for the v0.15.0 commit; CI runs core + UI tests before export on push/tag.

@@ -10,6 +10,8 @@ const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const Career = preload("res://scripts/core/career.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
+const Loans = preload("res://scripts/core/loans.gd")
+const FreeAgents = preload("res://scripts/core/free_agents.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
 const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const Weather = preload("res://scripts/core/weather.gd")
@@ -51,6 +53,7 @@ func _init() -> void:
 	_test_tactics()
 	_test_transfers()
 	_test_windows_scouting_youth()
+	_test_loans_and_free_agents()
 	_test_media_and_board()
 	_test_boardroom_and_talks()
 	_test_ai_manager()
@@ -494,6 +497,136 @@ func _test_transfers() -> void:
 		_check(loaded.world.players[bought.id].club_id == club2.id and loaded.current_club().player_ids.has(bought.id), "signed player persists in the saved career")
 		_check(loaded.current_club().budget == club2.budget, "post-transfer budget persists in the save")
 		SaveSystem.delete_slot(6)
+
+
+func _test_loans_and_free_agents() -> void:
+	print("[loans and free agents]")
+	var w = WorldGenerator.generate(8642, ["TR"])
+	var club_id: String = w.leagues["TR_L1"].club_ids[0]
+	var career = Career.create_with_world("Market Tester", club_id, w)
+	var club = career.current_club()
+	# ---------------- Free agents
+	_check(career.free_agent_ids.size() == FreeAgents.POOL_TARGET, "free-agent pool is seeded at career start (%d)" % career.free_agent_ids.size())
+	var pool_ok := true
+	var pool_seen := {}
+	for pid in career.free_agent_ids:
+		var fp = w.players.get(pid)
+		if fp == null or str(fp.club_id) != "" or career.youth_ids.has(pid) or pool_seen.has(pid):
+			pool_ok = false
+		pool_seen[pid] = true
+	_check(pool_ok, "free agents are unattached, unique and separate from the academy")
+	var fa_id: String = career.free_agent_ids[0]
+	var fa = w.players[fa_id]
+	var budget_before: int = club.budget
+	var wages_before: int = Transfers.wage_bill(w, club)
+	var squad_before: int = club.player_ids.size()
+	var sign_res: Dictionary = FreeAgents.sign(w, career, fa_id)
+	_check(sign_res["ok"], "a free agent can be signed")
+	_check(club.budget == budget_before, "signing a free agent costs no transfer fee")
+	_check(Transfers.wage_bill(w, club) == wages_before + int(fa.wage), "the free agent's wage joins the wage bill")
+	_check(club.player_ids.has(fa_id) and fa.club_id == club.id and not career.free_agent_ids.has(fa_id), "the free agent joins the squad and leaves the pool")
+	_check(club.player_ids.size() == squad_before + 1, "the squad grows by one after signing")
+	var registrations := 0
+	for cid in w.clubs.keys():
+		if w.clubs[cid].player_ids.has(fa_id):
+			registrations += 1
+	_check(registrations == 1, "the signed free agent is registered at exactly one club")
+	var saved_wage_budget: int = club.wage_budget
+	club.wage_budget = 1
+	var blocked: Dictionary = FreeAgents.sign(w, career, career.free_agent_ids[0])
+	_check(not blocked["ok"] and str(blocked["reason"]).contains("Wage"), "free-agent signing is blocked by the wage budget")
+	club.wage_budget = saved_wage_budget
+	# ---------------- Loans
+	var target = null
+	for cid in w.clubs.keys():
+		if cid == club.id:
+			continue
+		for pid in w.clubs[cid].player_ids:
+			if Loans.can_loan(w, career, pid)["ok"]:
+				target = w.players[pid]
+				break
+		if target != null:
+			break
+	_check(target != null, "a loanable target exists")
+	if target == null:
+		return
+	var parent = w.clubs[target.club_id]
+	var parent_size: int = parent.player_ids.size()
+	var loan_budget: int = club.budget
+	var loan_wages: int = Transfers.wage_bill(w, club)
+	var loan_res: Dictionary = Loans.take(w, career, target.id)
+	_check(loan_res["ok"], "the loan completes")
+	_check(target.club_id == club.id and club.player_ids.has(target.id) and not parent.player_ids.has(target.id), "the loanee joins the user squad and leaves the parent")
+	_check(club.budget == loan_budget, "the loan costs no transfer fee")
+	_check(Transfers.wage_bill(w, club) == loan_wages + int(target.wage), "the borrowing club covers the loanee's wage")
+	_check(career.loans.has(target.id) and Loans.parent_of(career, target.id) == parent.id, "the loan records the parent club")
+	_check(parent.player_ids.size() == parent_size - 1, "the parent squad shrinks by one")
+	var saved_loan_wage: int = club.wage_budget
+	club.wage_budget = 1
+	var loan_blocked: Dictionary = Loans.take(w, career, w.clubs[parent.id].player_ids[0])
+	_check(not loan_blocked["ok"] and str(loan_blocked["reason"]).contains("Wage"), "a loan is blocked by the wage budget")
+	club.wage_budget = saved_loan_wage
+	# Save/load roundtrip of loans and the free-agent pool.
+	SaveSystem.delete_slot(5)
+	SaveSystem.save_slot(5, career.to_dict(), {"manager": "Market Tester"})
+	var loaded = Career.from_dict(SaveSystem.load_slot(5))
+	_check(loaded.loans.has(target.id) and Loans.parent_of(loaded, target.id) == parent.id, "loan state persists in the save")
+	_check(loaded.current_club().player_ids.has(target.id) and not loaded.world.clubs[parent.id].player_ids.has(target.id), "the loanee is still at the borrowing club after loading")
+	_check(loaded.free_agent_ids.size() == career.free_agent_ids.size() and not loaded.free_agent_ids.has(fa_id), "the free-agent pool persists (the signed player is not duplicated)")
+	_check(loaded.world.players.has(fa_id) and loaded.world.players[fa_id].club_id == club.id, "the signed free agent stays at the club after loading")
+	SaveSystem.delete_slot(5)
+	# Old saves without the new keys load with safe defaults.
+	var old_d: Dictionary = career.to_dict()
+	old_d.erase("loans")
+	old_d.erase("free_agent_ids")
+	var old_loaded = Career.from_dict(old_d)
+	_check(old_loaded.loans.is_empty() and old_loaded.free_agent_ids.size() >= FreeAgents.POOL_TARGET, "older saves load with no loans and a seeded free-agent pool")
+	# ---------------- Controlled contract expiry
+	var w2 = WorldGenerator.generate(9753, ["TR"])
+	var career2 = Career.create_with_world("Rollover Market", w2.leagues["TR_L1"].club_ids[10], w2)
+	for pid in w2.players.keys():
+		w2.players[pid].contract_years = 3
+	var exp_club = null
+	for cid in w2.clubs.keys():
+		if cid != career2.club_id and w2.clubs[cid].player_ids.size() >= Transfers.MIN_SQUAD + 4:
+			exp_club = w2.clubs[cid]
+			break
+	_check(exp_club != null, "a club with squad room exists for the expiry test")
+	if exp_club != null:
+		var expiring = null
+		var keeper = null
+		for pid in exp_club.player_ids:
+			var ep = w2.players[pid]
+			if expiring == null or ep.overall < expiring.overall:
+				expiring = ep
+			if keeper == null or ep.overall > keeper.overall:
+				keeper = ep
+		expiring.age = 31
+		expiring.contract_years = 0
+		keeper.age = 24
+		keeper.contract_years = 0
+		var released: Array = FreeAgents.process_contract_expiry(w2, career2)
+		_check(released.has(expiring.id) and expiring.club_id == "" and not exp_club.player_ids.has(expiring.id), "an expired veteran contract leaves the club")
+		_check(career2.free_agent_ids.has(expiring.id), "the released player joins the free-agent pool")
+		_check(not released.has(keeper.id) and int(keeper.contract_years) == 1 and exp_club.player_ids.has(keeper.id), "young key players renew instead of leaving")
+	# ---------------- Season rollover returns loanees
+	var loan2 = null
+	for cid in w2.clubs.keys():
+		if cid == career2.club_id:
+			continue
+		for pid in w2.clubs[cid].player_ids:
+			if Loans.can_loan(w2, career2, pid)["ok"]:
+				loan2 = w2.players[pid]
+				break
+		if loan2 != null:
+			break
+	_check(loan2 != null, "a loanable target exists before the rollover")
+	if loan2 != null:
+		var parent2 = w2.clubs[loan2.club_id]
+		Loans.take(w2, career2, loan2.id)
+		_check(career2.loans.has(loan2.id), "the loan is active before the rollover")
+		career2.start_next_season()
+		_check(not career2.loans.has(loan2.id) and loan2.club_id == parent2.id and parent2.player_ids.has(loan2.id), "season rollover returns the loanee to the parent club")
 
 
 func _test_ai_manager() -> void:

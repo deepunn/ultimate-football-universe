@@ -73,3 +73,9 @@ Measured locally on the target tablet (Android, MT6789, Debian 13 PRoot, Godot 4
 ## v0.14.0 checks
 
 - Goal replay only rewinds the existing recorded timeline at 45% speed for ~1 match minute; no extra simulation and no effect on the result. Core suite 372 checks, UI suite 121 checks.
+
+## v0.15.0 checks
+
+- Loans/free agents add no per-match cost: the pool and loan maps are career-level dictionaries; AI free-agent signings run only in the every-four-rounds market block and preseason (bounded by `max_deals` and a pool of at most 48 players). Contract expiry is one pass over the world at rollover (920 clubs / ~24k players in the real world), alongside the existing aging pass.
+- Save impact: `loans` (max 5 entries) and `free_agent_ids` (at most 48 ids) - a few hundred bytes; the compact real-world player columns already carry free agents as unattached players.
+- Core suite: 401 checks in ~73 s. UI suite: 136 checks. World/matchday/save timings were not re-measured this iteration.

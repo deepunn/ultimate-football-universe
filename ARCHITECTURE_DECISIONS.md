@@ -386,3 +386,25 @@ UI preferences were in-memory only (the match view reset on every launch) and th
 - Preferences survive restarts and are shared across careers.
 - Scaling is a final canvas transform: layout logic and tests are unaffected, but very large scales on small screens may require scrolling (the screens already scroll).
 - A colour-blind palette and high-contrast theme are still open.
+
+## ADR-022: Loans and free agents
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+The transfer market only handled permanent moves between clubs. Players whose contracts ran out stayed at their club forever, and a manager could never borrow a player. The master prompt asks for loans and free agents as part of the transfer system.
+
+### Decision
+
+- A loan is a squad move with ownership recorded separately: the loanee is removed from the parent's `player_ids` and added to the user's, while `career.loans[player_id] = {parent_club_id, season, wage}` remembers the parent. This keeps selection, training, ratings and the match engine unchanged. The borrowing club covers the full wage (the existing wage-budget rule), pays no fee, and the parent keeps key players and a minimum squad. `Loans.return_all` runs at the start of `start_next_season` before the world rolls over.
+- Free agents are normal world players with `club_id == ""`, tracked in `career.free_agent_ids`. Keeping them in the world (instead of a separate table) means the compact real-world save already persists them (club index 65535 / extras) and every existing squad query ignores them. The pool is seeded at career start, fed by contract expiry at rollover and drained by wage-only signings (user or AI). Signing needs no transfer window; loans do.
+- Contract expiry is a deterministic policy rather than a random cull: small squads, the user's club and young/key players renew; capped releases feed the bounded pool. This keeps tests stable and avoids gutting AI squads.
+- Both states are saved as career-level dicts/arrays with defaults on load; older saves simply load without loans and get a seeded pool.
+
+### Consequences
+
+- Loanees can be injured, trained and played like any squad member, but cannot be sold (UI blocks it) and leave automatically at season end.
+- Free agents never appear in a club squad twice; a signed free agent leaves the pool and a stale pool id is dropped on load.
+- The user's own expiring players are renewed automatically for now (there is no renewal UI yet); this is noted as a future improvement.

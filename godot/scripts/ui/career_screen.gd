@@ -4,6 +4,8 @@ extends Control
 const UI = preload("res://scripts/ui/ui.gd")
 const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
+const Loans = preload("res://scripts/core/loans.gd")
+const FreeAgents = preload("res://scripts/core/free_agents.gd")
 const ClubData = preload("res://scripts/data/club.gd")
 const PlayerData = preload("res://scripts/data/player.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
@@ -393,10 +395,15 @@ func _build_squad() -> void:
 		var num := UI.label(str(p.squad_number), 14, UI.MUTED)
 		num.custom_minimum_size = Vector2(40, 0)
 		h.add_child(num)
+		var name_v := UI.vbox(1)
+		name_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(name_v)
 		var name_lbl := UI.label(p.full_name(), 16, UI.TEXT, true)
-		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.clip_text = true
-		h.add_child(name_lbl)
+		name_v.add_child(name_lbl)
+		if _career.loans.has(p.id):
+			var loan_parent = _career.world.clubs.get(Loans.parent_of(_career, p.id))
+			name_v.add_child(UI.label("ON LOAN from %s · returns at season end" % (loan_parent.name if loan_parent != null else "-"), 11, UI.GOLD))
 		var pos := UI.label(p.position, 14, UI.GOLD, true)
 		pos.custom_minimum_size = Vector2(56, 0)
 		pos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -445,7 +452,7 @@ func _show_player(player_id: String) -> void:
 	top.add_child(UI.button("BACK TO SQUAD", Callable(self, "_show_tab").bind("squad"), false, 42))
 	top.add_child(UI.label("PLAYER PROFILE", 22, UI.GOLD, true))
 	top.add_child(UI.spacer())
-	if p.club_id == _career.club_id:
+	if p.club_id == _career.club_id and not _career.loans.has(p.id):
 		var sell_info: Dictionary = Transfers.can_sell(_career.world, _career.current_club(), p.id)
 		var sell_btn := UI.button("SELL · %s" % UI.money(int(sell_info.get("fee", Transfers.sell_fee(p)))), Callable(self, "_on_sell_player").bind(p.id), false, 42)
 		sell_btn.disabled = not sell_info["ok"]
@@ -463,6 +470,9 @@ func _show_player(player_id: String) -> void:
 	name_v.add_child(UI.label(p.full_name(), 30, UI.TEXT, true))
 	name_v.add_child(UI.label("%s  ·  %d years  ·  %s  ·  #%d  ·  %s foot" % [p.position, p.age, p.country, p.squad_number, p.foot], 15, UI.MUTED))
 	name_v.add_child(UI.label("Club: %s" % _career.world.clubs.get(p.club_id, _career.current_club()).name, 14, UI.MUTED))
+	if _career.loans.has(p.id):
+		var loan_parent = _career.world.clubs.get(Loans.parent_of(_career, p.id))
+		name_v.add_child(UI.label("ON LOAN from %s · returns at the end of the season" % (loan_parent.name if loan_parent != null else "-"), 14, UI.GOLD, true))
 	var ovr_v := UI.vbox(0)
 	hv.add_child(ovr_v)
 	ovr_v.add_child(UI.label("OVERALL", 11, UI.MUTED, true))
@@ -694,10 +704,48 @@ func _on_buy_player(player_id: String) -> void:
 	_show_tab("transfers")
 
 
+func _on_loan_player(player_id: String) -> void:
+	var p = _career.world.players.get(player_id)
+	if p == null:
+		return
+	var res: Dictionary = Loans.take(_career.world, _career, player_id)
+	if res["ok"]:
+		var parent = res["parent"]
+		_transfer_notice = "Loaned %s from %s until the end of the season (wage %s/wk, no fee)." % [
+			p.full_name(), parent.name, UI.money(int(res["wage"]))]
+		_career.add_news("Loan: %s joins %s from %s until the end of the season." % [p.full_name(), _career.current_club().name, parent.name])
+		_toast.text = "Loan completed"
+		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
+		_toast_time = 2.5
+	else:
+		_transfer_notice = "Loan rejected: %s" % str(res["reason"])
+	_show_tab("transfers")
+
+
+func _on_sign_free_agent(player_id: String) -> void:
+	var p = _career.world.players.get(player_id)
+	if p == null:
+		return
+	var res: Dictionary = FreeAgents.sign(_career.world, _career, player_id)
+	if res["ok"]:
+		_transfer_notice = "Signed free agent %s on %s per week (no transfer fee)." % [p.full_name(), UI.money(int(res["wage"]))]
+		_career.add_news("Free agent: %s signs for %s." % [p.full_name(), _career.current_club().name])
+		_toast.text = "Free agent signed"
+		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
+		_toast_time = 2.5
+	else:
+		_transfer_notice = "Cannot sign free agent: %s" % str(res["reason"])
+	_show_tab("transfers")
+
+
 func _on_sell_player(player_id: String) -> void:
 	var club = _career.current_club()
 	var p = _career.world.players.get(player_id)
 	if p == null:
+		return
+	if _career.loans.has(player_id):
+		_transfer_notice = "On loan: %s returns to his parent club at the end of the season and cannot be sold." % p.full_name()
+		_show_tab("squad")
 		return
 	if not Transfers.window_open(_career.date_month):
 		_transfer_notice = "The transfer window is closed. It opens again in January."
@@ -832,13 +880,70 @@ func _build_transfers() -> void:
 	head.add_child(UI.label(summary, 14, UI.MUTED))
 
 	var window_open: bool = Transfers.window_open(_career.date_month)
-	var window_lbl := UI.label("TRANSFER WINDOW OPEN — deals allowed this month." if window_open else "TRANSFER WINDOW CLOSED — opens in January. Scouting and the academy still run.", 14, UI.GREEN_LIGHT if window_open else UI.RED, true)
+	var window_lbl := UI.label("TRANSFER WINDOW OPEN — deals and loans allowed this month." if window_open else "TRANSFER WINDOW CLOSED — opens in January. Free agents, scouting and the academy still run.", 14, UI.GREEN_LIGHT if window_open else UI.RED, true)
 	_content.add_child(window_lbl)
 
 	if _transfer_notice != "":
 		var notice_panel := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
 		_content.add_child(notice_panel)
 		notice_panel.add_child(UI.wrapped_label(_transfer_notice, 15, UI.GOLD))
+
+	# Active loans: they play for you but belong to the parent club.
+	if not _career.loans.is_empty():
+		var loans_panel := UI.panel(UI.SURFACE, 12, 12, UI.OUTLINE)
+		_content.add_child(loans_panel)
+		var lv := UI.vbox(6)
+		loans_panel.add_child(lv)
+		lv.add_child(UI.label("LOANS THIS SEASON  ·  %d / %d" % [_career.loans.size(), Loans.MAX_LOANS], 12, UI.MUTED, true))
+		for lpid in _career.loans.keys():
+			var lp = _career.world.players.get(lpid)
+			if lp == null:
+				continue
+			var lparent = _career.world.clubs.get(Loans.parent_of(_career, lpid))
+			lv.add_child(UI.label("%s  ·  %s  ·  on loan from %s  ·  wage %s/wk  ·  returns at season end" % [
+				lp.full_name(), lp.position, lparent.name if lparent != null else "-", UI.money(int(lp.wage))], 14, UI.GOLD))
+
+	# Free agents: wage only, no fee, and no transfer window needed.
+	var fa_pool: Array = FreeAgents.pool_of(_career.world, _career)
+	var fa_head := UI.hbox(12)
+	_content.add_child(fa_head)
+	fa_head.add_child(UI.label("FREE AGENTS", 20, UI.GOLD, true))
+	fa_head.add_child(UI.label("%d available  ·  wage only, no fee  ·  can be signed outside the window" % fa_pool.size(), 13, UI.MUTED))
+	if fa_pool.is_empty():
+		_content.add_child(UI.label("No free agents available right now. More arrive when contracts expire at the end of the season.", 14, UI.MUTED))
+	for i in range(mini(fa_pool.size(), 10)):
+		var fp = fa_pool[i]
+		var frow := UI.panel(UI.SURFACE, 8, 10)
+		_content.add_child(frow)
+		var fh := UI.hbox(10)
+		frow.add_child(fh)
+		var fname := UI.label(fp.full_name(), 15, UI.TEXT, true)
+		fname.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fname.clip_text = true
+		fh.add_child(fname)
+		var fpos := UI.label(fp.position, 14, UI.GOLD, true)
+		fpos.custom_minimum_size = Vector2(56, 0)
+		fpos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		fh.add_child(fpos)
+		var fage := UI.label(str(fp.age), 14, UI.MUTED)
+		fage.custom_minimum_size = Vector2(48, 0)
+		fage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		fh.add_child(fage)
+		var fovr := UI.label(str(fp.overall), 16, _ovr_color(fp.overall), true)
+		fovr.custom_minimum_size = Vector2(52, 0)
+		fovr.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		fh.add_child(fovr)
+		var fwage := UI.label(UI.money(fp.wage) + "/wk", 14, UI.TEXT, true)
+		fwage.custom_minimum_size = Vector2(110, 0)
+		fwage.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		fh.add_child(fwage)
+		var fcheck: Dictionary = FreeAgents.can_sign(_career.world, _career, fp.id)
+		var sign_btn := UI.small_button("SIGN", Callable(self, "_on_sign_free_agent").bind(fp.id))
+		sign_btn.custom_minimum_size = Vector2(62, 36)
+		sign_btn.disabled = not fcheck["ok"]
+		if not fcheck["ok"]:
+			sign_btn.tooltip_text = str(fcheck["reason"])
+		fh.add_child(sign_btn)
 
 	if _bid_player_id != "":
 		var target = _career.world.players.get(_bid_player_id)
@@ -950,6 +1055,10 @@ func _build_transfers() -> void:
 		var p = _career.world.players[pid]
 		if p.club_id == club.id:
 			continue
+		# Unattached players (free agents, academy prospects) are handled by
+		# their own sections, not the transfer market.
+		if str(p.club_id) == "":
+			continue
 		if _pos_filter != "ALL" and p.position != _pos_filter:
 			continue
 		var fee: int = Transfers.asking_price(_career.world, p)
@@ -1060,6 +1169,13 @@ func _build_transfers() -> void:
 		bid_btn.custom_minimum_size = Vector2(62, 36)
 		bid_btn.disabled = not check["ok"] or not window_open
 		h.add_child(bid_btn)
+		var loan_check: Dictionary = Loans.can_loan(_career.world, _career, p.id)
+		var loan_btn := UI.small_button("LOAN", Callable(self, "_on_loan_player").bind(p.id))
+		loan_btn.custom_minimum_size = Vector2(62, 36)
+		loan_btn.disabled = not loan_check["ok"]
+		if not loan_check["ok"]:
+			loan_btn.tooltip_text = str(loan_check["reason"])
+		h.add_child(loan_btn)
 		var scout_check: Dictionary = Scouting.can_scout(_career.world, _career, p.id)
 		var scout_btn := UI.small_button("SCOUT", Callable(self, "_on_scout_player").bind(p.id))
 		scout_btn.custom_minimum_size = Vector2(62, 36)

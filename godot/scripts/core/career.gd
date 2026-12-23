@@ -9,6 +9,8 @@ const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
+const Loans = preload("res://scripts/core/loans.gd")
+const FreeAgents = preload("res://scripts/core/free_agents.gd")
 const Training = preload("res://scripts/core/training.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
@@ -55,6 +57,8 @@ var player_relations := {}
 var player_talks := {}
 var player_promises := {}
 var transfer_requests := {}
+var loans := {}
+var free_agent_ids := []
 var _pending_match := {}
 
 
@@ -92,6 +96,7 @@ static func create_with_world(p_manager_name: String, p_club_id: String, p_world
 func _init_backroom() -> void:
 	scout_quality = clampi(35 + int(current_club().reputation) / 2, 35, 90)
 	ensure_youth_intake(false)
+	FreeAgents.ensure_pool(world, self, Rng.new(world.seed_value * 43 + world.season * 101 + 11))
 
 
 func ensure_youth_intake(force: bool) -> void:
@@ -322,6 +327,8 @@ func _complete_matchday(user_res: Dictionary, round_idx: int, rng) -> void:
 		var deals: Array = AiManager.run_transfer_window(world, market_rng, club_id, 2)
 		for line in deals:
 			_add_news(str(line))
+		for line in FreeAgents.ai_sign(world, self, market_rng, 1, club_id):
+			_add_news(str(line))
 		AiManager.ensure_squad_valid(world, market_rng, club_id)
 	last_match = user_res
 	_record_result(user_res)
@@ -412,6 +419,8 @@ func run_preseason(transfer_deals: int = 40) -> void:
 	for line in deals:
 		_add_news(str(line))
 		notable += 1
+	for line in FreeAgents.ai_sign(world, self, rng, 4, club_id):
+		_add_news(str(line))
 	AiManager.ensure_squad_valid(world, rng, club_id)
 	if notable > 0:
 		_add_news("Transfer window: %d deals completed across the football world." % notable)
@@ -498,6 +507,9 @@ func start_next_season() -> void:
 	var review: Dictionary = Media.review_objective(self, final_table, user_pos)
 	season_archive.append({"season": world.season, "champion": champion, "user_position": user_pos,
 		"objective_met": bool(review["met"]), "objective_target": int(review["target_pos"])})
+	# Loanees return to their parent clubs before the world rolls over.
+	for line in Loans.return_all(world, self):
+		_add_news(str(line))
 	var previous_league_id: String = league_id
 	var previous_tier: int = int(current_league().tier)
 	var previous_name: String = str(current_league().name)
@@ -514,6 +526,12 @@ func start_next_season() -> void:
 	board_request_round = -10
 	player_promises = {}
 	transfer_requests = {}
+	# Expiring contracts leave their clubs and feed the free-agent pool.
+	var market_rng = Rng.new(world.seed_value * 47 + world.season * 2017 + 13)
+	var released: Array = FreeAgents.process_contract_expiry(world, self)
+	if not released.is_empty():
+		_add_news("%d player(s) left their clubs at contract expiry and are now free agents." % released.size())
+	FreeAgents.ensure_pool(world, self, market_rng)
 	if league_id != previous_league_id:
 		if int(current_league().tier) < previous_tier:
 			_add_news("PROMOTED! %s will play in %s next season." % [current_club().name, current_league().name])
@@ -577,6 +595,7 @@ func to_dict() -> Dictionary:
 		"board_history": board_history.duplicate(true),
 		"player_relations": player_relations.duplicate(true), "player_talks": player_talks.duplicate(true),
 		"player_promises": player_promises.duplicate(true), "transfer_requests": transfer_requests.duplicate(true),
+		"loans": loans.duplicate(true), "free_agent_ids": free_agent_ids.duplicate(),
 	}
 
 
@@ -621,4 +640,23 @@ static func from_dict(d: Dictionary):
 	c.player_talks = d.get("player_talks", {}).duplicate(true)
 	c.player_promises = d.get("player_promises", {}).duplicate(true)
 	c.transfer_requests = d.get("transfer_requests", {}).duplicate(true)
+	c.loans = d.get("loans", {}).duplicate(true)
+	c.free_agent_ids = d.get("free_agent_ids", []).duplicate()
+	# Drop loan entries that no longer match the loaded world (older saves,
+	# or a loan that was already returned before saving).
+	var stale: Array = []
+	for pid in c.loans.keys():
+		var entry: Dictionary = c.loans[pid]
+		if not c.world.players.has(pid) or not c.world.clubs.has(str(entry.get("parent_club_id", ""))):
+			stale.append(pid)
+		elif str(c.world.players[pid].club_id) != c.club_id:
+			stale.append(pid)
+	for pid in stale:
+		c.loans.erase(pid)
+	# Older saves have no free-agent pool: seed one deterministically. Modern
+	# saves just drop stale entries so the world roundtrips exactly.
+	if d.has("free_agent_ids"):
+		FreeAgents.sync(c.world, c)
+	else:
+		FreeAgents.ensure_pool(c.world, c, Rng.new(c.world.seed_value * 43 + c.world.season * 101 + 11))
 	return c

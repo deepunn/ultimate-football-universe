@@ -98,3 +98,12 @@
 - Fixed: a replay interrupted by skip/half-time left the slow replay speed active for the second half; `_cancel_replay` restores it.
 - Tests: 372 core / 121 UI.
 - Follow-up: goals now queue an automatic slow-motion replay after the celebration, and corner/free-kick/penalty/injury events get their own ticker lines.
+
+## Iteration 14 - loans and free agents (v0.15.0 work)
+
+- Files: `scripts/core/loans.gd` (new), `scripts/core/free_agents.gd` (new), `scripts/core/career.gd`, `scripts/core/transfers.gd`, `scripts/ui/career_screen.gd`, tests.
+- Loans move a player from the parent squad into the user's squad for the rest of the season: no fee, the borrowing club covers the full wage, parent key-player/min-squad rules, max 5. Parent ownership is stored in `career.loans`; `return_all` runs first in `start_next_season`.
+- Free agents are unattached world players tracked in `career.free_agent_ids`: seeded at career start, fed by contract expiry at rollover with a deterministic renew/release policy, topped up with generated players, signed for wage only (no window) by the user or AI.
+- Transfer tab gained a loan summary, a free-agent list with SIGN and a LOAN button next to BID; the squad list/profile mark loanees and block selling them. Free agents were removed from the paid market.
+- Kept the compact real-world save intact: free agents are stored as unattached players (club 65535/extras) and loans as a career-level dict.
+- Tests: 401 core / 136 UI (new core checks for pool seeding/roundtrip, wage limits, no duplication, loan rules, save/load, expiry policy and rollover return; new UI checks for free-agent signing outside the window, LOAN status and the closed window).

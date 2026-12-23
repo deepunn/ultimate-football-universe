@@ -1,6 +1,6 @@
 # UFU ARCHITECTURE
 
-Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-021); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
+Consolidated architecture reference. Decisions and rationale are recorded in `ARCHITECTURE_DECISIONS.md` (ADR-001..ADR-022); environment constraints are in `DEVELOPMENT_ARCHITECTURE.md` and `ENVIRONMENT_REPORT.md`.
 
 ## Stack
 
@@ -18,6 +18,8 @@ scripts/core/               pure logic, no scene dependencies
   save_system.gd            8 slots, gzip binary v2 + SHA-256, backup fallback, legacy JSON
   career.gd                 career state, weekly loop, season rollover, save dict
   transfers.gd              windows, valuation, wage demand, bid evaluation/submit
+  loans.gd                  season loans: eligibility, take, return at rollover
+  free_agents.gd            free-agent pool, contract expiry, wage-only signings, AI signings
   scouting.gd               assignments, deterministic reports, expiry
   youth.gd                  intake, weekly development, promote/release
   training.gd               8 weekly focuses, development/fitness/injury/morale
@@ -54,8 +56,8 @@ tests/                      headless suites and developer helpers
 1. **World:** `WorldGenerator.generate_real(seed, countries)` parses `res://data/world_real.json` (shipped real database) and builds clubs, players, leagues and fixtures deterministically; `generate` builds a fictional world. Attributes, form, finances and values are derived from the seed.
 2. **Career:** `Career.create_with_world(manager, club_id, world)` initializes backroom state (scout quality, youth intake), facilities, board/talk state and the first league round.
 3. **Match week:** `Career.play_next_match(use_positional)` runs the user's match (positional engine by default, or statistical), simulates all other leagues, applies the weekly hooks in order: training (with training-facility multiplier), scouting/youth (with youth-facility multiplier), squad care (talks/promises/transfer requests + medical recovery), finances (with stadium multiplier), then advances the date and round. `MatchScreen` runs the same simulation for the user's match and calls back into `Career` to apply results.
-4. **Season rollover:** `Career.start_next_season` runs the board objective review, then `LeagueSim.advance_season` finishes any incomplete lower-division seasons, promotes/relegates between divisions of the same country, ages/develops players, counts down contracts and regenerates fixtures. The career updates `league_id` to the user's club's new division, resets per-season state (press round, promises, transfer requests, board cooldown) and triggers the youth intake.
-5. **Saves:** `Career.to_dict()` is stored by `SaveSystem`. For real-world careers the world is saved compactly (`World._to_real_dict`: packed columns per player, club state arrays, extra runtime players) and the shipped database is re-read on load. New career-level state is stored as named keys in the career dict with defaults on load, so older saves keep working.
+4. **Season rollover:** `Career.start_next_season` returns every loan to its parent club, then runs the board objective review and `LeagueSim.advance_season` finishes any incomplete lower-division seasons, promotes/relegates between divisions of the same country, ages/develops players, counts down contracts and regenerates fixtures. Back in the career, contract expiries are resolved (renew or release into the free-agent pool), the pool is topped up, the career updates `league_id` to the user's club's new division, resets per-season state (press round, promises, transfer requests, board cooldown) and triggers the youth intake plus preseason AI business.
+5. **Saves:** `Career.to_dict()` is stored by `SaveSystem`. For real-world careers the world is saved compactly (`World._to_real_dict`: packed columns per player, club state arrays, extra runtime players) and the shipped database is re-read on load. New career-level state is stored as named keys in the career dict with defaults on load, so older saves keep working. Free agents and loanees are ordinary world players (unattached / registered at the borrowing club), so the compact player columns already carry them; `career.free_agent_ids` and `career.loans` restore the logical state.
 
 ## Match simulation
 
@@ -78,7 +80,14 @@ tests/                      headless suites and developer helpers
 - Set pieces are ordinary simulation states: corners place attackers and markers in the box and cross a physical ball; direct free kicks line up a wall, use set-piece attributes and reuse the shot pipeline; penalties emit an event and count as a shot with 0.76 xG.
 - Injuries are recorded as `injury` events with a `days` field. The player is parked and finalized at the injury minute. `finish_match` passes injured ids as `unavailable` (parked) and `injured` (substitutable) to the second half; `InMatchAI.halftime` replaces them when the side is AI-managed. `apply_match_stats` writes the recovery time to `injury_days`.
 
+## Loans and free agents (v0.15.0)
+
+- `Loans` (core) owns loan eligibility and state. A loan moves the player from the parent squad into the user squad (so selection, training, ratings and the match engine treat him normally), charges no fee and puts the full wage on the borrowing club (the same wage-budget rule as a transfer). `career.loans[player_id] = {parent_club_id, season, wage}` records ownership; `return_all` puts the player back at the parent (or the free-agent pool if the parent is gone) and runs first in `start_next_season`.
+- `FreeAgents` (core) owns the unattached-player pool (`career.free_agent_ids`). Free agents are normal world players with `club_id == ""`, which keeps them out of every club squad and lets the compact real-world save store them as extras/65535. The pool is seeded at career start, topped up with generated players, fed by contract expiry at rollover (`process_contract_expiry`: deterministic renew/release policy with squad and pool caps) and drained by user or AI signings. Signing costs wage only and works outside the transfer window.
+- The transfer tab shows the active-loan summary, the free-agent list with SIGN, and a LOAN button beside BID; the squad list and player profile mark loanees "ON LOAN from X" and block selling them.
+
 ## UI architecture
+
 
 - `AppSettings` stores UI preferences in `user://settings.cfg` (ConfigFile); `App` loads them at boot, applies `content_scale_factor` and passes reduced motion to the match views.
 - `App` owns the current screen and career; screens are plain `Control` trees built in code with the `UI` helper library (dark/gold palette, panels, buttons, labels, progress bars, wrapped labels).
@@ -87,8 +96,8 @@ tests/                      headless suites and developer helpers
 
 ## Testing architecture
 
-- `tests/run_tests.gd`: headless core checks (372) using slots 4-7.
-- `tests/test_ui.gd`: headless full-flow UI checks (121) driving the real `main.tscn` with slot 1.
+- `tests/run_tests.gd`: headless core checks (401) using slots 4-7.
+- `tests/test_ui.gd`: headless full-flow UI checks (136) driving the real `main.tscn` with slot 1.
 - `tests/_shot.gd`: Xvfb screenshot harness (27 shots) driving the real UI; `_shot_match.gd` captures the 3D view (5 shots); both clean slot 1 before and after.
 - Run suites sequentially (shared `user://saves`).
 

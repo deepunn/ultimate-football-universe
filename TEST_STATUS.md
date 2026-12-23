@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-23 - v0.15.0 work (loans and free agents)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (401 checks: adds free-agent pool seeding/roundtrip, wage-only signing, no duplication, loan rules and save/load, contract-expiry policy, loan return at rollover) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 401/401** (~73 s) |
+| UI smoke test (136 checks: adds free-agent signing outside the window, LOAN with squad/profile status, loan blocked outside the window, loan persistence and return) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 136/136** |
+| Godot APK build (CI) | GitHub Actions `build-apk` | Runs on push/tag; latest published release v0.5.0 |
+| Godot APK install/launch on device | - | PENDING (user action) |
+
 ## 2026-12-23 - v0.14.0 work (goal replay)
 
 | Test | Command | Result |

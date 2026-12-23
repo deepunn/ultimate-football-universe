@@ -5,6 +5,7 @@ extends SceneTree
 
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
+const Loans = preload("res://scripts/core/loans.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
@@ -311,6 +312,72 @@ func _run() -> void:
 		_check(not Scouting.assignment_for(app.career, scout_id).is_empty() and app.career.current_club().budget == budget_b4 - Scouting.COST, "scout can be assigned from the transfer tab")
 		_check(cs._content.get_child_count() > 3, "transfer tab re-renders with the scouting section")
 
+	# Free agents through the UI handlers (free agents need no transfer window).
+	cs._show_tab("transfers")
+	await _frames(2)
+	_check(app.career.free_agent_ids.size() > 0, "free-agent pool is shown in the transfers tab")
+	var fa_id: String = app.career.free_agent_ids[0]
+	var fa_budget: int = app.career.current_club().budget
+	var fa_squad: int = app.career.current_club().player_ids.size()
+	var fa_wage: int = int(app.career.world.players[fa_id].wage)
+	var fa_wages: int = Transfers.wage_bill(app.career.world, app.career.current_club())
+	app.career.date_month = 10
+	cs._on_sign_free_agent(fa_id)
+	await _frames(2)
+	_check(app.career.current_club().player_ids.has(fa_id) and not app.career.free_agent_ids.has(fa_id), "free agent signed via the transfers tab")
+	_check(app.career.current_club().player_ids.size() == fa_squad + 1 and app.career.current_club().budget == fa_budget, "free agent costs wage only (no transfer fee)")
+	_check(Transfers.wage_bill(app.career.world, app.career.current_club()) == fa_wages + fa_wage and cs._transfer_notice.begins_with("Signed free agent"), "free-agent wage and notice updated")
+	_check(app.career.current_club().player_ids.has(fa_id), "free agents can be signed outside the transfer window")
+	app.career.date_month = 8
+	cs._show_tab("transfers")
+	await _frames(2)
+	var loan_id := ""
+	for pid in app.career.world.players.keys():
+		if Loans.can_loan(app.career.world, app.career, pid)["ok"]:
+			loan_id = pid
+			break
+	_check(loan_id != "", "a loanable target exists in the UI")
+	if loan_id != "":
+		var loan_parent: String = str(app.career.world.players[loan_id].club_id)
+		var loan_budget: int = app.career.current_club().budget
+		cs._on_loan_player(loan_id)
+		await _frames(2)
+		_check(app.career.current_club().player_ids.has(loan_id) and app.career.loans.has(loan_id), "player loaned via the transfers tab")
+		_check(str(app.career.loans[loan_id]["parent_club_id"]) == loan_parent and app.career.current_club().budget == loan_budget, "loan records the parent club and costs no fee")
+		_check(cs._transfer_notice.begins_with("Loaned"), "loan notice shown")
+		cs._show_tab("squad")
+		await _frames(2)
+		var loan_note := false
+		for lbl in cs._content.find_children("*", "Label", true, false):
+			if str(lbl.text).contains("ON LOAN"):
+				loan_note = true
+		_check(loan_note, "squad tab marks the loanee")
+		cs._show_player(loan_id)
+		await _frames(2)
+		var profile_note := false
+		for lbl in cs._content.find_children("*", "Label", true, false):
+			if str(lbl.text).contains("ON LOAN"):
+				profile_note = true
+		_check(profile_note, "player profile shows the loan status")
+		cs._show_tab("transfers")
+		await _frames(2)
+	# Loans are blocked outside the transfer window.
+	app.career.date_month = 10
+	cs._show_tab("transfers")
+	await _frames(2)
+	var closed_loan := ""
+	for pid in app.career.world.players.keys():
+		if app.career.world.players[pid].club_id != app.career.club_id:
+			closed_loan = pid
+			break
+	var loans_before: int = app.career.loans.size()
+	cs._on_loan_player(closed_loan)
+	await _frames(2)
+	_check(app.career.loans.size() == loans_before and cs._transfer_notice.contains("closed"), "loans are blocked when the window is closed")
+	app.career.date_month = 8
+	cs._show_tab("transfers")
+	await _frames(2)
+
 	# Youth academy tab: promote and release through handlers.
 	cs._show_tab("youth")
 	await _frames(2)
@@ -430,6 +497,7 @@ func _run() -> void:
 	_check(app.career.training_focus == "attacking", "training focus persists in the save")
 	_check(Boardroom.level(app.career, "training") == 1, "facility upgrade persists after loading the save")
 	_check(app.career.player_talks.has(talk_pid) and app.career.player_talks[talk_pid].size() == 1, "player talk history persists after loading the save")
+	_check(loan_id == "" or app.career.loans.has(loan_id), "loan state persists through the app save/load")
 	cs = app.current_screen
 
 	# Season end -> next season through the app (second half skipped after the break).
@@ -449,6 +517,8 @@ func _run() -> void:
 	await _frames(3)
 	_check(app.career.world.season == 2027, "next season started through the app")
 	_check(not app.career.next_fixture().is_empty(), "new season has a next fixture")
+	_check(app.career.loans.is_empty(), "loans return to their clubs at the season rollover")
+	_check(app.career.free_agent_ids.size() > 0, "free-agent pool survives into the next season")
 
 	SaveSystem.delete_slot(1)
 	print("== UI RESULT: %d passed, %d failed ==" % [_passed, _failed])

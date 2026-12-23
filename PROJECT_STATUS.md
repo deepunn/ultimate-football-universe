@@ -1,9 +1,9 @@
 # PROJECT STATUS
 
-- **Phase:** 13 - Accessibility (UI scale, reduced motion) and persistent settings on top of promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
+- **Phase:** 14 - Loans and free agents (wage-only free-agent pool, season loans) on top of goal replays, accessibility/persistent settings, promotion/relegation, set pieces, weather, in-match injuries, interactive half-time management, red-card carry-over, boardroom/facilities/player talks, media/press conferences, transfer windows/scouting/youth, match depth, 2D broadcast presentation, smartphone, training and finances
 - **Date:** 2026-12-23
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.14.0 (versionCode 14, unreleased)
+- **Version:** 0.15.0 (versionCode 15, unreleased)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 
 ## Milestones
@@ -39,14 +39,16 @@
 - [x] Promotion/relegation between divisions at every season rollover, with the manager's league following the club
 - [x] Persistent settings and accessibility: UI/text scale, reduced motion, applied at boot
 - [x] Slow-motion goal replay in the 2D and 3D match views with score-aware goal commentary
-- [x] Automated tests: 372 core checks + 121 UI flow checks, all headless (run in CI before export)
+- [x] Loans: take a player from another club until the end of the season (no fee, borrowing club covers the wage, squad/wage/parent-club rules), LOAN button + status in the squad/profile, loan state saved on the career and returned automatically at the season rollover
+- [x] Free agents: career-level pool of unattached players fed by contract expiry at rollover and generated players, wage-only signings (no window needed), AI clubs sign from the pool too, pool persists in saves with old-save defaults
+- [x] Automated tests: 401 core checks + 136 UI flow checks, all headless (run in CI before export)
 - [x] Positional match simulation: 22 agents, ball physics, passing/shooting/tackling/fouls/cards/penalties/offside/GK, tactics influence, stamina; halves with swapped roles for symmetry
 - [x] 3D match driven by the simulation timeline (player positions and ball path), not a scripted animation
 - [x] Match loading screen; timeline stripped from saves
 - [x] Professional 2D broadcast match view (default) with player figures, numbers, run cycles, five camera modes; 3D kept as a toggle
 - [ ] Godot APK installed and launched on device (user action pending)
-- [ ] Live in-play management, more set-piece variety, loans/free agents, cup competitions, editor, audio, colour-blind palette (see FEATURE_COMPLETION_MATRIX.md)
+- [ ] Live in-play management, more set-piece variety, cup competitions, editor, audio, colour-blind palette (see FEATURE_COMPLETION_MATRIX.md)
 
 ## Honest scope statement
 
-The original master prompt describes a studio-scale football life sim (158 countries, 298 leagues, 4,393 clubs, realistic 3D match, life simulation, media, in-game phone, editor...). The project now has a real-world database with 39 countries / 53 leagues / 920 clubs / 23,753 players, a working career loop, AI managers, a deterministic match engine, compact saves, a stadium-level 3D presentation, a 2D broadcast view, transfer/scouting/youth/media/boardroom/player-talk systems and a working phone. It is still not that full studio product: live in-play management, more set-piece variety, loans, editor, audio, cups/promotion-relegation and the remaining depth are tracked honestly in `FEATURE_COMPLETION_MATRIX.md` and `UFU_FEATURE_MATRIX.md`.
+The original master prompt describes a studio-scale football life sim (158 countries, 298 leagues, 4,393 clubs, realistic 3D match, life simulation, media, in-game phone, editor...). The project now has a real-world database with 39 countries / 53 leagues / 920 clubs / 23,753 players, a working career loop, AI managers, a deterministic match engine, compact saves, a stadium-level 3D presentation, a 2D broadcast view, transfer/loan/free-agent/scouting/youth/media/boardroom/player-talk systems and a working phone. It is still not that full studio product: live in-play management, more set-piece variety, cup competitions, editor, audio, colour-blind accessibility and the remaining depth are tracked honestly in `FEATURE_COMPLETION_MATRIX.md` and `UFU_FEATURE_MATRIX.md`.
