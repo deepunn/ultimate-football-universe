@@ -73,6 +73,12 @@ var value := 100000
 var personality := {"ambition": 50, "loyalty": 50, "temperament": 50, "professionalism": 50}
 var season_stats := {"apps": 0, "goals": 0, "assists": 0}
 var career_stats := {"apps": 0, "goals": 0, "assists": 0}
+# Transfer market realism fields
+var release_clause := 0          # fee that triggers automatic transfer (0 = none)
+var agent_fee_percent := 5       # agent commission % of transfer fee
+var transfer_listed := false     # player is on the transfer list
+var transfer_listed_price := 0   # asking price when listed
+var contract_extension_fee := 0  # one-off fee paid when extending contract
 
 
 func full_name() -> String:

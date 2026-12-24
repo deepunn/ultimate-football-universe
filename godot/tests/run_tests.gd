@@ -551,6 +551,58 @@ func _test_transfers() -> void:
 		_check(loaded.world.players[bought.id].club_id == club2.id and loaded.current_club().player_ids.has(bought.id), "signed player persists in the saved career")
 		_check(loaded.current_club().budget == club2.budget, "post-transfer budget persists in the save")
 		SaveSystem.delete_slot(6)
+	# Release clause: trigger a release clause on another club's player.
+	var release_target = null
+	for cid in w.clubs.keys():
+		if cid == user_club.id:
+			continue
+		var c = w.clubs[cid]
+		for pid in c.player_ids:
+			var p = w.players[pid]
+			if p.release_clause > 0 and p.club_id != user_club.id and p.release_clause <= user_club.budget:
+				release_target = p
+				break
+		if release_target != null:
+			break
+	if release_target != null:
+		var clause_fee: int = release_target.release_clause
+		var seller_club = w.clubs[release_target.club_id]
+		var seller_club_budget: int = seller_club.budget
+		var pres: Dictionary = Transfers.trigger_release_clause(w, user_club, release_target.id)
+		_check(pres["ok"], "release clause can be triggered for an affordable target")
+		_check(release_target.club_id == user_club.id and user_club.player_ids.has(release_target.id), "player moves on release clause")
+		_check(user_club.budget == initial_budget - clause_fee - int(pres.get("agent_fee", 0)), "release clause fee + agent fee deducted")
+		_check(seller_club.budget == seller_club_budget + clause_fee, "selling club receives the release clause fee")
+		_check(int(pres.get("agent_fee", 0)) > 0, "agent commission charged on release clause")
+	# Contract extension.
+	var ext_player = null
+	for pid in user_club.player_ids:
+		var p = w.players[pid]
+		if p.contract_years < 4:
+			ext_player = p
+			break
+	if ext_player != null:
+		var old_years: int = ext_player.contract_years
+		var old_wage: int = ext_player.wage
+		var ext_res: Dictionary = Transfers.extend_contract(w, ext_player.id, 3, old_wage + 1000)
+		_check(ext_res["ok"], "contract extension succeeds")
+		_check(ext_player.contract_years == old_years + 3, "contract years increased")
+		_check(ext_player.wage == old_wage + 1000, "contract wage updated")
+		_check(ext_player.contract_extension_fee > 0, "extension fee charged")
+	# List for transfer.
+	var list_player = null
+	for pid in user_club.player_ids:
+		var p = w.players[pid]
+		if not int(p.transfer_listed):
+			list_player = p
+			break
+	if list_player != null:
+		var list_res: Dictionary = Transfers.list_for_transfer(w, list_player.id, int(list_player.value))
+		_check(list_res["ok"], "player can be listed for transfer")
+		_check(int(list_player.transfer_listed), "player is marked as transfer listed")
+		var unlist_res: Dictionary = Transfers.unlist_transfer(w, list_player.id)
+		_check(unlist_res["ok"], "player can be unlisted")
+		_check(not int(list_player.transfer_listed), "player is no longer listed")
 
 
 func _test_loans_and_free_agents() -> void:
