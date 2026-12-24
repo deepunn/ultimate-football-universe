@@ -5,6 +5,7 @@ extends RefCounted
 ## always produces the same press conference for a given round.
 
 const Rng = preload("res://scripts/core/rng.gd")
+const Transfers = preload("res://scripts/core/transfers.gd")
 
 
 static func can_hold(career) -> Dictionary:
@@ -241,3 +242,181 @@ static func review_objective(career, final_table: Array, user_pos: int) -> Dicti
 	var text := "Board review: target %s — finished %s. Objective %s." % [
 		str(exp["label"]), _ordinal(user_pos), ("met" if met else "missed")]
 	return {"text": text, "met": met, "target_pos": target, "user_pos": user_pos}
+
+
+## ------------------------------------------------------------------ Dynamic media & supporters
+
+static func generate_rumour(world, career, rng) -> Dictionary:
+	## Generate a transfer rumour: a player linked to a club.
+	var club = career.current_club()
+	var candidates: Array = []
+	for cid in world.clubs.keys():
+		if cid == club.id:
+			continue
+		var c = world.clubs[cid]
+		if c.player_ids.size() <= Transfers.MIN_SQUAD:
+			continue
+		for pid in c.player_ids:
+			var p = world.players[pid]
+			if p == null or int(p.age) > 32:
+				continue
+			if int(p.overall) >= 60:
+				candidates.append(pid)
+	if candidates.is_empty():
+		return {}
+	var target_id: String = candidates[rng.range_i(0, candidates.size())]
+	var target = world.players[target_id]
+	var fee: int = Transfers.asking_price(world, target)
+	return {
+		"type": "rumour",
+		"player": target_id,
+		"player_name": target.short_name(),
+		"from_club": target.club_id,
+		"to_club": club.id,
+		"fee": fee,
+		"week": career.date_string(),
+		"text": "Rumour: %s linked with %s (€%s)." % [target.short_name(), club.name, _short_money(fee)]
+	}
+
+
+static func manager_statement(career, tone: String, rng) -> Dictionary:
+	## Manager statement/social media post affecting morale, fans, board.
+	var statements: Dictionary = {
+		"confident": [
+			{"text": "We are ready to challenge for the top spots.", "effects": {"morale": 2, "fans": 1, "board": 1, "rep": 1}},
+			{"text": "Our squad has the quality to succeed.", "effects": {"morale": 1, "fans": 2, "board": 0, "rep": 0}},
+		],
+		"defiant": [
+			{"text": "We will not be intimidated by anyone.", "effects": {"morale": 1, "fans": 1, "board": -1, "rep": 0}},
+			{"text": "Critics will be proven wrong on the pitch.", "effects": {"morale": 2, "fans": 0, "board": -1, "rep": 1}},
+		],
+		"measured": [
+			{"text": "We take each match as it comes.", "effects": {"morale": 0, "fans": 0, "board": 1, "rep": 0}},
+			{"text": "Focus is on the next fixture only.", "effects": {"morale": 0, "fans": 0, "board": 1, "rep": 0}},
+		],
+		"apologetic": [
+			{"text": "We apologize to the fans for the recent results.", "effects": {"morale": -1, "fans": 1, "board": 1, "rep": -1}},
+			{"text": "We will work harder to restore faith.", "effects": {"morale": 0, "fans": 1, "board": 1, "rep": 0}},
+		],
+	}
+	var opts: Array = statements.get(tone, statements["measured"])
+	var choice: Dictionary = opts[rng.range_i(0, opts.size())]
+	var text: String = choice["text"]
+	var effects: Dictionary = choice["effects"]
+	var club = career.current_club()
+	var world = career.world
+	club.board_confidence = clampi(int(club.board_confidence) + int(effects.get("board", 0)), 0, 100)
+	club.fan_confidence = clampi(int(club.fan_confidence) + int(effects.get("fans", 0)), 0, 100)
+	career.manager_reputation = clampi(int(career.manager_reputation) + int(effects.get("rep", 0)), 1, 100)
+	for pid in club.player_ids:
+		var p = world.players.get(pid)
+		if p != null:
+			p.morale = clampi(int(p.morale) + int(effects.get("morale", 0)), 0, 100)
+	return {"text": text, "tone": tone, "effects": effects, "week": career.date_string()}
+
+
+static func supporter_reaction(career, hg: int, ag: int) -> Dictionary:
+	## Supporter reaction to a match result.
+	var club = career.current_club()
+	var world = career.world
+	var reaction: String = ""
+	var morale_delta: int = 0
+	var fans_delta: int = 0
+	if hg > ag:
+		reaction = "Celebration"
+		morale_delta = 2
+		fans_delta = 1
+	elif hg == ag:
+		reaction = "Mixed"
+		morale_delta = 0
+		fans_delta = 0
+	else:
+		reaction = "Protest"
+		morale_delta = -1
+		fans_delta = -1
+	club.fan_confidence = clampi(int(club.fan_confidence) + fans_delta, 0, 100)
+	for pid in club.player_ids:
+		var p = world.players.get(pid)
+		if p != null:
+			p.morale = clampi(int(p.morale) + morale_delta, 0, 100)
+	return {"reaction": reaction, "morale_delta": morale_delta, "fans_delta": fans_delta,
+		"text": "Supporters %s after the %d-%d result." % [reaction.to_lower(), hg, ag]}
+
+
+static func derby_event(home_name: String, away_name: String, hg: int, ag: int) -> Dictionary:
+	## Derby match special event text.
+	var is_derby: bool = _is_derby_match(home_name, away_name)
+	if not is_derby:
+		return {"derby": false, "text": ""}
+	var winner: String = str(hg > ag and home_name or (ag > hg and away_name or "neither"))
+	var text: String = "Derby: %s %d-%d %s — bragging rights to %s." % [home_name, hg, ag, away_name, winner]
+	return {"derby": true, "text": text, "winner": winner}
+
+
+static func _is_derby_match(home_name: String, away_name: String) -> bool:
+	## Simple derby detection: famous rivalries.
+	var derbies: Array = [
+		["Galatasaray", "Fenerbahçe"],
+		["Galatasaray", "Beşiktaş"],
+		["Fenerbahçe", "Beşiktaş"],
+		["Arsenal", "Tottenham Hotspur"],
+		["Manchester United", "Manchester City"],
+		["Liverpool", "Manchester United"],
+		["FC Barcelona", "Real Madrid"],
+		["FC Barcelona", "Espanyol"],
+		["Bayern München", "Borussia Dortmund"],
+		["Juventus", "Inter Milan"],
+		["AC Milan", "Inter Milan"],
+		["Paris Saint-Germain", "Olympique de Marseille"],
+		["Celtic", "Rangers"],
+		["Boca Juniors", "River Plate"],
+		["Al Hilal", "Al Nassr"],
+	]
+	for pair in derbies:
+		if (home_name == pair[0] and away_name == pair[1]) or (home_name == pair[1] and away_name == pair[0]):
+			return true
+	return false
+
+
+## ------------------------------------------------------------------ media week summary
+
+static func current_league_round(career) -> int:
+	var league = career.current_league()
+	if league == null:
+		return 0
+	return int(league.round_index)
+
+static func media_week_summary(career, last_match: Dictionary) -> Array:
+	## Generate a weekly media summary: rumours, manager statement option,
+	## supporter reaction, derby event.
+	var lines: Array = []
+	var rng = Rng.new(int(career.world.seed_value) * 97 + int(career.world.season) * 131 + int(current_league_round(career)) * 17 + 41)
+	# Rumour
+	var rumour: Dictionary = generate_rumour(career.world, career, rng)
+	if not rumour.is_empty():
+		lines.push_back(rumour["text"])
+	# Manager statement
+	var tones: Array = ["confident", "measured", "defiant", "apologetic"]
+	var tone: String = tones[rng.range_i(0, tones.size())]
+	var statement: Dictionary = manager_statement(career, tone, rng)
+	lines.push_back("Manager statement: %s" % statement["text"])
+	# Supporter reaction
+	if last_match != null and not last_match.is_empty():
+		var hg: int = int(last_match.get("home_goals", 0))
+		var ag: int = int(last_match.get("away_goals", 0))
+		var reaction: Dictionary = supporter_reaction(career, hg, ag)
+		lines.push_back(reaction["text"])
+		# Derby
+		var home_name: String = str(last_match.get("home_name", ""))
+		var away_name: String = str(last_match.get("away_name", ""))
+		var derby: Dictionary = derby_event(home_name, away_name, hg, ag)
+		if bool(derby.get("derby", false)):
+			lines.push_back(derby["text"])
+	return lines
+
+static func _short_money(v: int) -> String:
+	if v >= 1_000_000:
+		return "€%.1fM" % (float(v) / 1_000_000.0)
+	if v >= 1_000:
+		return "€%.0fK" % (float(v) / 1_000.0)
+	return "€%d" % v

@@ -153,5 +153,5 @@ static func apply_international_duty(world, career) -> Array:
 	## Process international duty: return players whose duty is over, and
 	## call up players for upcoming international windows.
 	var lines: Array = []
-	lines.extend(return_from_duty(world, career))
+	lines.append_array(return_from_duty(world, career))
 	return lines

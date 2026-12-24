@@ -287,79 +287,66 @@ static func apply_result(table: Array, home_id: String, away_id: String, hg: int
 ## ------------------------------------------------------------------ weekly advance
 
 static func advance_week(world, career, rng) -> Array:
-	## Advance youth competitions by one week: simulate youth matches for the
-	## user's club against other clubs in the same league, apply development,
-	## and return news lines.
+	## Advance youth competitions by one week: simulate one youth match for the
+	## user's club against a generated opponent, apply development to youth
+	## players who featured, and return news lines.
 	var lines: Array = []
 	var club = career.current_club()
 	if club == null:
 		return lines
-	var league = world.leagues.get(club.league_id)
-	if league == null:
+	var squad: Array = youth_squad(world, club, career)
+	if squad.size() < YOUTH_SQUAD_MIN:
+		# Not enough youth players for a match; just train them.
+		for pid in squad:
+			if world.players.has(pid):
+				var p = world.players[pid]
+				if int(p.overall) < int(p.potential) - 1 and rng.chance(0.15):
+					var key: String = _best_attr_for_position(p.position)
+					if int(p.attr(key)) < 95:
+						p.set_attr(key, int(p.attr(key)) + 1)
+						p.overall = p.compute_overall()
+						p.recompute_value()
 		return lines
-	var club_ids: Array = league.club_ids.duplicate()
-	# Build youth squads for all clubs in the league.
-	var youth_squads: Dictionary = {}
-	for cid in club_ids:
-		var c = world.clubs.get(cid)
-		if c == null:
-			continue
-		var squad: Array = youth_squad(world, c, career)
-		if squad.size() >= YOUTH_SQUAD_MIN:
-			youth_squads[cid] = squad
-	# Simulate one match per club pair per week (round-robin cycling).
-	# Use the round index to determine which fixture to play.
-	var round_idx: int = int(league.round_index)
-	var fixtures: Array = build_youth_fixtures(club_ids, rng)
-	if fixtures.is_empty():
+	# Generate a generic opponent squad from free agents / unattached players.
+	var opp_squad: Array = _generate_opponent_squad(world, rng)
+	if opp_squad.size() < YOUTH_SQUAD_MIN:
 		return lines
-	var round_fixtures: Array = fixtures[round_idx % fixtures.size()]
-	var played_any: bool = false
-	for pair in round_fixtures:
-		var home_id: String = pair[0]
-		var away_id: String = pair[1]
-		var home_squad: Array = youth_squads.get(home_id, [])
-		var away_squad: Array = youth_squads.get(away_id, [])
-		if home_squad.size() < YOUTH_SQUAD_MIN or away_squad.size() < YOUTH_SQUAD_MIN:
-			continue
-		var res: Dictionary = simulate_youth_match(world, home_squad, away_squad, rng)
-		# Apply development to youth players who featured.
-		var dev_home: Array = apply_match_development(world, career, res, home_squad)
-		var dev_away: Array = apply_match_development(world, career, res, away_squad)
-		for line in dev_home:
-			lines.push(line)
-		for line in dev_away:
-			lines.push(line)
-		# News for the user's club matches only.
-		if home_id == club.id or away_id == club.id:
-			var hg: int = int(res.get("home_goals", 0))
-			var ag: int = int(res.get("away_goals", 0))
-			var opp: String = away_id if home_id == club.id else home_id
-			var opp_name: String = ""
-			var opp_club = world.clubs.get(opp)
-			if opp_club != null:
-				opp_name = opp_club.name
-			var outcome: String = "drew"
-			if (home_id == club.id && hg > ag) or (away_id == club.id && ag > hg):
-				outcome = "beat"
-			elif hg != ag:
-				outcome = "lost to"
-			lines.append("Youth: %s %s %s %d-%d." % [club.name, outcome, opp_name, hg, ag])
-			played_any = true
-	# If no match was played this week (not enough youth players), just train.
-	if not played_any:
-		for cid in club_ids:
-			var c = world.clubs.get(cid)
-			if c == null:
-				continue
-			var squad: Array = youth_squads.get(cid, [])
-			for pid in squad:
-				if world.players.has(pid):
-					var p = world.players[pid]
-					if int(p.overall) < int(p.potential) - 1 and rng.chance(0.15):
-						var key: String = _best_attr_for_position(p.position)
-						if int(p.attr(key)) < 95:
-							p.set_attr(key, int(p.attr(key)) + 1)
-							p.overall = p.compute_overall()
-							p.recompute_value()
+	var res: Dictionary = simulate_youth_match(world, squad, opp_squad, rng)
+	# Apply development to the user's youth players who featured.
+	var dev: Array = apply_match_development(world, career, res, squad)
+	for line in dev:
+		lines.push_back(line)
+	var hg: int = int(res.get("home_goals", 0))
+	var ag: int = int(res.get("away_goals", 0))
+	var outcome: String = "drew"
+	if hg > ag:
+		outcome = "beat"
+	elif ag > hg:
+		outcome = "lost to"
+	lines.append("Youth: %s %s %s %d-%d." % [club.name, outcome, "opponents", hg, ag])
 	return lines
+
+
+static func _generate_opponent_squad(world, rng) -> Array:
+	## Generate a generic opponent youth squad from free agents or unattached
+	## players of the right age.
+	var out: Array = []
+	for pid in world.players.keys():
+		var p = world.players[pid]
+		if p == null:
+			continue
+		if str(p.club_id) != "":
+			continue
+		if int(p.age) > YOUTH_AGE_MAX:
+			continue
+		if int(p.injury_days) > 0:
+			continue
+		out.append(pid)
+		if out.size() >= YOUTH_SQUAD_MAX:
+			break
+	out.sort_custom(func(a, b):
+		var pa = world.players[a]
+		var pb = world.players[b]
+		return int(pb.overall) - int(pa.overall)
+	)
+	return out.slice(0, YOUTH_SQUAD_MAX)
