@@ -358,6 +358,21 @@ func _draw_pitch() -> void:
 	var pitch := Rect2(tl, br - tl)
 	# Surrounding track.
 	draw_rect(pitch.grow(18), Color("1B2028"))
+	# Crowd around the pitch (stadium atmosphere).
+	var crowd_color := Color("2A2A3A")
+	var crowd_highlight := Color("3A3A4A")
+	var crowd_pitch := pitch.grow(18).grow(60)
+	draw_rect(crowd_pitch, crowd_color)
+	# Crowd blocks (simple blocks representing stands)
+	var crowd_block_w := crowd_pitch.size.x / 8
+	var crowd_block_h := crowd_pitch.size.y / 6
+	for i in range(8):
+		for j in range(6):
+			var block_x := crowd_pitch.position.x + i * crowd_block_w
+			var block_y := crowd_pitch.position.y + j * crowd_block_h
+			var block := Rect2(block_x, block_y, crowd_block_w, crowd_block_h)
+			var shade: Color = crowd_highlight if (i + j) % 2 == 0 else crowd_color
+			draw_rect(block, shade)
 	# Grass with mowing stripes.
 	var stripes := 14
 	var stripe_w: float = pitch.size.x / float(stripes)
