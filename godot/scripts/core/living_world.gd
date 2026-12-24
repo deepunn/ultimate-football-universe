@@ -1,0 +1,231 @@
+extends RefCounted
+## Living world: player personalities, relationships, AI manager careers,
+## rivalries, referee profiles, and ownership events.
+
+const Rng = preload("res://scripts/core/rng.gd")
+const Transfers = preload("res://scripts/core/transfers.gd")
+
+## ------------------------------------------------------------------ Player relationships
+
+static func player_relationship(world, pid1: String, pid2: String) -> int:
+	var p1 = world.players.get(pid1)
+	if p1 == null:
+		return 0
+	var rel: int = int(p1.season_stats.get("rel_" + pid2, 50))
+	return clampi(rel, -100, 100)
+
+
+static func set_player_relationship(world, pid1: String, pid2: String, value: int) -> void:
+	var p1 = world.players.get(pid1)
+	if p1 == null:
+		return
+	p1.season_stats["rel_" + pid2] = clampi(value, -100, 100)
+	var p2 = world.players.get(pid2)
+	if p2 != null:
+		p2.season_stats["rel_" + pid1] = clampi(value, -100, 100)
+
+
+static func adjust_relationship(world, pid1: String, pid2: String, delta: int) -> void:
+	var p1 = world.players.get(pid1)
+	if p1 == null:
+		return
+	var current: int = int(p1.season_stats.get("rel_" + pid2, 50))
+	set_player_relationship(world, pid1, pid2, current + delta)
+
+
+static func relationship_effect_on_morale(p1: Dictionary, p2: Dictionary) -> float:
+	var rel: int = int(p1.season_stats.get("rel_" + str(p2.id), 50))
+	if rel > 70:
+		return 0.1
+	if rel > 40:
+		return 0.05
+	if rel < -70:
+		return -0.15
+	if rel < -40:
+		return -0.05
+	return 0.0
+
+
+## ------------------------------------------------------------------ AI manager careers
+
+static func ai_manager_quality(club) -> float:
+	return clampf(0.60 + float(club.reputation) / 300.0, 0.50, 1.0)
+
+
+static func ai_manager_satisfaction(club, world) -> float:
+	var recent_form: float = 0.0
+	var recent_results: Array = club.season_stats.get("recent_results", [])
+	if recent_results.size() > 0:
+		var total: float = 0.0
+		for r in recent_results:
+			if r == "W":
+				total += 1.0
+			elif r == "D":
+				total += 0.5
+		recent_form = total / float(recent_results.size())
+	var rep_factor: float = clampf(float(club.reputation) / 100.0, 0.5, 1.5)
+	return clampf(recent_form * rep_factor, 0.0, 1.0)
+
+
+static func should_dismiss_ai_manager(club, world) -> bool:
+	var satisfaction: float = ai_manager_satisfaction(club, world)
+	var board_conf: float = float(club.board_confidence) / 100.0
+	return satisfaction < 0.25 and board_conf < 0.30
+
+
+static func ai_manager_dismissal(world, career) -> Array:
+	var lines: Array = []
+	for cid in world.clubs.keys():
+		if cid == career.club_id:
+			continue
+		var club = world.clubs[cid]
+		if club == null:
+			continue
+		if should_dismiss_ai_manager(club, world):
+			var new_quality: float = clampf(rng_value() * 0.4 + 0.6, 0.6, 1.0)
+			var old_quality: float = ai_manager_quality(club)
+			if new_quality > old_quality + 0.1:
+				club.board_confidence = clampi(int(club.board_confidence) + 5, 0, 100)
+				lines.push_back("%s dismissed their manager. New appointment: %s." % [club.name, _manager_quality_label(new_quality)])
+	return lines
+
+
+static func _manager_quality_label(q: float) -> String:
+	if q >= 0.85:
+		return "top-tier"
+	elif q >= 0.70:
+		return "experienced"
+	elif q >= 0.55:
+		return "competent"
+	else:
+		return "average"
+
+
+## ------------------------------------------------------------------ Referee profiles
+
+const REFEREE_STRICTNESS := {
+	"lenient": 0.7,
+	"standard": 1.0,
+	"strict": 1.4
+}
+
+
+static func referee_profile() -> Dictionary:
+	var refs: Array = [
+		{"name": "Mark Clattenburg", "style": "lenient", "personality": "player-manager"},
+		{"name": "Pierluigi Collina", "style": "strict", "personality": "authoritative"},
+		{"name": "Howard Webb", "style": "standard", "personality": "communicator"},
+		{"name": "Bjorn Kuipers", "style": "lenient", "personality": "player-manager"},
+		{"name": "Cuneyt Cakir", "style": "strict", "personality": "authoritative"}
+	]
+	var r = Rng.new()
+	return refs[r.range_i(0, refs.size())].duplicate()
+
+
+static func referee_card_factor(ref_style: String) -> float:
+	return REFEREE_STRICTNESS.get(ref_style, 1.0)
+
+
+## ------------------------------------------------------------------ Ownership events
+
+static func ownership_event(club, world, rng) -> Dictionary:
+	var events: Array = [
+		{"type": "investment", "prob": 0.05, "effect": {"budget": 0.2, "conf": 5}},
+		{"type": "takeover", "prob": 0.02, "effect": {"budget": 0.5, "conf": 10}},
+		{"type": "financial_trouble", "prob": 0.03, "effect": {"budget": -0.3, "conf": -10}},
+		{"type": "stadium_investment", "prob": 0.04, "effect": {"capacity": 0.1, "conf": 5}}
+	]
+	var roll: float = rng.range_f(0.0, 1.0)
+	var cumulative: float = 0.0
+	for ev in events:
+		cumulative += ev["prob"]
+		if roll <= cumulative:
+			return apply_ownership_event(club, ev)
+	return {}
+
+
+static func apply_ownership_event(club, ev: Dictionary) -> Dictionary:
+	var eff: Dictionary = ev.get("effect", {})
+	var text: String = ""
+	if ev["type"] == "investment":
+		var amount: int = int(float(club.budget) * eff.get("budget", 0.0))
+		club.budget = int(club.budget) + amount
+		club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
+		text = "New investment: %s injected into %s." % [_short_money(amount), club.name]
+	elif ev["type"] == "takeover":
+		var amount: int = int(float(club.budget) * eff.get("budget", 0.0))
+		club.budget = int(club.budget) + amount
+		club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
+		text = "New ownership: %s invested in %s." % [_short_money(amount), club.name]
+	elif ev["type"] == "financial_trouble":
+		var amount: int = int(float(club.budget) * abs(eff.get("budget", 0.0)))
+		club.budget = maxi(0, int(club.budget) - amount)
+		club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
+		text = "Financial trouble: %s lost from %s budget." % [_short_money(amount), club.name]
+	elif ev["type"] == "stadium_investment":
+		var seats: int = int(float(club.stadium_capacity) * eff.get("capacity", 0.0))
+		club.stadium_capacity = int(club.stadium_capacity) + seats
+		club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
+		text = "Stadium investment: %s expanded by %d seats." % [club.name, seats]
+	return {"text": text, "type": ev["type"]}
+
+
+static func _short_money(v: int) -> String:
+	if v >= 1_000_000:
+		return "€%.1fM" % (float(v) / 1_000_000.0)
+	if v >= 1_000:
+		return "€%.0fK" % (float(v) / 1_000.0)
+	return "€%d" % v
+
+
+## ------------------------------------------------------------------ Weekly living world update
+
+static func weekly_living_world(world, career, rng) -> Array:
+	var lines: Array = []
+	var dismissal_lines: Array = ai_manager_dismissal(world, career)
+	for line in dismissal_lines:
+		lines.push_back(line)
+	if rng.chance(0.02):
+		var event: Dictionary = ownership_event(career.current_club(), world, rng)
+		if not event.is_empty():
+			lines.push_back(event["text"])
+	for pid in career.current_club().player_ids:
+		var p = world.players.get(pid)
+		if p == null:
+			continue
+		for key in p.season_stats.keys():
+			if str(key).begins_with("rel_"):
+				var rel: int = int(p.season_stats[key])
+				if rel > 50:
+					p.season_stats[key] = rel - 1
+				elif rel < 50:
+					p.season_stats[key] = rel + 1
+	return lines
+
+
+## ------------------------------------------------------------------ Rivalry/derby match bonus
+
+static func rivalry_bonus(home_name: String, away_name: String) -> float:
+	var derbies: Array = [
+		["Galatasaray", "Fenerbahçe"],
+		["Galatasaray", "Besiktas"],
+		["Fenerbahce", "Besiktas"],
+		["Arsenal", "Tottenham Hotspur"],
+		["Manchester United", "Manchester City"],
+		["Liverpool", "Manchester United"],
+		["FC Barcelona", "Real Madrid"],
+		["Bayern Munchen", "Borussia Dortmund"],
+		["Juventus", "Inter Milan"],
+		["AC Milan", "Inter Milan"],
+		["Paris Saint-Germain", "Olympique de Marseille"],
+		["Celtic", "Rangers"],
+		["Boca Juniors", "River Plate"],
+		["Al Hilal", "Al Nassr"],
+		["Besiktas", "Trabzonspor"],
+		["Fenerbahce", "Trabzonspor"],
+		["Galatasaray", "Trabzonspor"]
+	]
+	for pair in derbies:
+		if (home_name == pair[0] and away_name == pair[1]) or (home_name == pair[1] and away_name == pair[0]):
+			return 0.15
+	return 0.0
