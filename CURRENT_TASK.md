@@ -1,23 +1,19 @@
 # CURRENT TASK
 
-**Task:** Player personalities & living world batch (v1.0.0-rc2), on top of v1.0.0-rc1 (`d88796e`).
+**Task:** Live in-play management batch (v1.0.0-rc3), on top of v1.0.0-rc2 (`70180e8`).
 
-**Committed baseline:** v1.0.0-rc1 (`d88796e`, main pushed) - media & supporters + national teams (768 core + 173 UI).
+**Committed baseline:** v1.0.0-rc2 (`70180e8`, main pushed) - player personalities & living world (768 core + 173 UI).
 
 **Uncommitted working-tree changes:** None yet - starting fresh on next system.
 
-**Next roadmap priority: Player personalities & living world**
-- Player personalities (professionalism, leadership, ambition, temperament, adaptability, consistency)
-- Dressing-room hierarchy and relationships
-- Morale/confidence/pressure system with gameplay effects
-- AI manager recruitment/dismissal/career progression
-- Rivalries/derbies/club identities
-- Referee profiles
-- Dynamic events (ownership changes, etc.)
+**Next roadmap priority: Live in-play management**
+- Mid-half substitutions (user can sub players during match, not just at half time)
+- Mid-half tactical changes (mentality, pressing, tempo, width, passing risk)
+- Live instruction changes for individual players
+- Determinism preserved: match replays identically from same state/seed
+- Segmented approach: match state saved at each substitution point
 
-**After personalities/living world:**
-- Save reliability (corruption recovery, migration, large DB stress)
-- Live in-play management
+**After live in-play management:**
 - Skeletal animation
 - Final presentation polish (2D/3D graphics, menus, phone, press conference, camera)
 - v1.0.0 final release
