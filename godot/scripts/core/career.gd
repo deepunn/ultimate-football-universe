@@ -23,6 +23,7 @@ const Talks = preload("res://scripts/core/talks.gd")
 const InMatchAI = preload("res://scripts/sim/in_match_ai.gd")
 const Staff = preload("res://scripts/core/staff.gd")
 const Instructions = preload("res://scripts/core/instructions.gd")
+const MatchAnalytics = preload("res://scripts/core/match_analytics.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -37,6 +38,7 @@ var date_day := 1
 var news := []
 var personal := {"bank": 50000, "salary": 8000}
 var last_match := {}
+var last_match_analytics := {}
 var season_archive := []
 var matches_managed := 0
 var wins := 0
@@ -577,6 +579,30 @@ func _continental_match_report(res: Dictionary) -> String:
 	var theirs: int = int(res["away_goals"]) if is_home else int(res["home_goals"])
 	var outcome := "win" if ours > theirs else ("loss" if ours < theirs else "draw")
 	return "Continental (%s): %s %d-%d %s (%s)" % [Continental.user_comp_name(self), res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
+
+
+func get_match_analytics() -> Dictionary:
+	## Returns computed analytics for the last match, all derived from real
+	## simulation data (events, stats, timeline). Nothing is fabricated.
+	## Keys: home/away team summaries (incl. xA/PPDA), shot maps, passing
+	## networks, team heatmaps, opponent weaknesses, and a written report.
+	if last_match.is_empty():
+		return {}
+	var home_weak := MatchAnalytics.opponent_weaknesses(last_match, "home")
+	var away_weak := MatchAnalytics.opponent_weaknesses(last_match, "away")
+	return {
+		"home": MatchAnalytics.team_summary(last_match, "home"),
+		"away": MatchAnalytics.team_summary(last_match, "away"),
+		"shots_home": MatchAnalytics.shot_map(last_match, "home"),
+		"shots_away": MatchAnalytics.shot_map(last_match, "away"),
+		"passing_home": MatchAnalytics.passing_network(last_match, "home"),
+		"passing_away": MatchAnalytics.passing_network(last_match, "away"),
+		"heatmap_home": MatchAnalytics.team_heatmap(last_match, "home"),
+		"heatmap_away": MatchAnalytics.team_heatmap(last_match, "away"),
+		"weaknesses_home": home_weak,
+		"weaknesses_away": away_weak,
+		"report": MatchAnalytics.match_report(last_match, club_id),
+	}
 
 
 func next_match() -> Dictionary:

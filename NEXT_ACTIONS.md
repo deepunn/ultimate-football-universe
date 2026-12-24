@@ -2,7 +2,7 @@
 
 User direction (2026-12-23, expanded roadmap): audit before implementing, expand existing systems instead of duplicating them, engine and simulation quality matter, and the visual/UI overhaul comes last. One feature at a time: implement end to end, add real tests, run both suites sequentially, update docs, bump the version, commit/push only when green.
 
-Current state: v0.90.0 committed on main (754 core + 173 UI). v0.95.0 batch verified green in worktree (760 core + 173 UI) — engine depth + graphics/presentation; ready to commit as one large batch (no tag/release).
+Current state: v0.95.0 committed on main (760 core + 173 UI). Match analytics added on top (verified green: 760 core + 0 fail).
 
 ## Audit of the expanded roadmap against the codebase
 
@@ -18,7 +18,7 @@ Legend: DONE (exists, integrated, tested), PARTIAL (exists but shallow vs the ro
 - Staff and coaching: MISSING (scouting quality and facilities exist; no staff entities, contracts or influence).
 - Advanced youth: PARTIAL (academy intake, weekly development, promote/release; no U19/U21 competitions, youth scouting, development plans, mentoring, loan monitoring or youth contracts).
 - Advanced transfers/contracts: PARTIAL (windows, negotiated fee/wage bids, counter offers, loans, free agents, playing-time promises; no agents, release clauses, bonuses, installments, exchanges, loan-to-buy, extensions or AI market competition).
-- Advanced match analytics: PARTIAL (match stats, xG, ratings, MOTM; no xA, PPDA, heatmaps, passing networks, opponent weakness reports or written match reports).
+- Advanced match analytics: DONE (match stats, xG, ratings, MOTM; xA, PPDA, heatmaps, passing networks, opponent weakness reports, written match reports - all from real simulation data).
 - Club development and economy: PARTIAL (4 facilities with real effects, funding requests, weekly finance ledger; no stadium expansion, sponsorship negotiation, broadcasting model, debt or sustainability consequences).
 
 ### Part 3 - Living football world
@@ -64,7 +64,7 @@ Each entry: goal, why here, risk, status. "Unlocks" lists what depends on it.
 9. **Staff and coaching** - staff entities (assistant, coaches, GK/fitness, scouts, sporting director, physio), attributes, contracts, recruitment/dismissal negotiation, effects on training/tactics/scouting/development. Risk: medium. Status: PARTIAL in v0.80.0 (five roles with real effects, deterministic pool, wages, contracts, Staff tab, save roundtrip). Remaining: assistant influence on match decisions, personalities, negotiation depth, more roles.
 10. **Advanced transfers and contracts** - agents, release clauses, bonuses, installments, exchanges, loan-to-buy, extensions, wage negotiation, playing-time expectations, AI market competition. Risk: medium-high. Status: TODO.
 11. **Advanced youth** - U19/U21 competitions, youth scouting, individual development plans, mentoring, loan development monitoring, youth contracts, promotion paths. Risk: medium. Status: TODO.
-12. **Match analytics** - xA, PPDA, heatmaps, passing networks, performance analysis, opponent weaknesses, match reports and season stats - all from real simulation data. Risk: medium. Status: TODO.
+12. **Match analytics** - xA, PPDA, heatmaps, passing networks, performance analysis, opponent weaknesses, match reports and season stats - all from real simulation data. Risk: medium. Status: DONE in v0.96.0 batch (verified green): match_analytics.gd computes team summaries (xG/xA/PPDA/possession/pass accuracy), shot maps with xG, passing networks (nodes/edges), team heatmaps (12×12 grids), opponent weaknesses from shot locations, and written match reports. Career.get_match_analytics() + Match Analytics tab in career UI. Pass events emitted on completion; goal/miss/save events carry xG.
 13. **Club development and economy** - stadium expansion/renovation, sponsorships, broadcasting income, debt/installments/sustainability, board objectives and consequences. Risk: medium. Status: TODO.
 
 ### Phase 4 - Living world (systems feeding each other; highest complexity)

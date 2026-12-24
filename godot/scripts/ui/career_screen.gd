@@ -133,6 +133,7 @@ func _ready() -> void:
 	_add_nav(nav, "staff", "Staff")
 	_add_nav(nav, "table", "League Table")
 	_add_nav(nav, "media", "Media & Press")
+	_add_nav(nav, "analytics", "Match Analytics")
 	_add_nav(nav, "editor", "Database Editor")
 	nav.add_child(UI.divider())
 	_status_lbl = UI.wrapped_label("", 13, UI.MUTED)
@@ -257,6 +258,8 @@ func _show_tab(key: String) -> void:
 			_build_table()
 		"media":
 			_build_media()
+		"analytics":
+			_build_analytics()
 		"editor":
 			_build_editor()
 		_:
@@ -1477,6 +1480,167 @@ func _build_media() -> void:
 				int(eff.get("morale", 0)), int(eff.get("fans", 0)), int(eff.get("board", 0)), int(eff.get("rep", 0))], 12, UI.MUTED))
 
 
+
+
+# ---------------------------------------------------------------- Match Analytics
+
+func _build_analytics() -> void:
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label("MATCH ANALYTICS", 26, UI.GOLD, true))
+	head.add_child(UI.label("All figures are computed from the real match simulation — no fabricated data.", 14, UI.MUTED))
+
+	var analytics: Dictionary = _career.get_match_analytics()
+	if analytics.is_empty():
+		_content.add_child(UI.label("No match data yet. Play a match to unlock match analytics (heatmaps, passing network, xG/xA, PPDA).", 15, UI.MUTED))
+		return
+
+	var home: Dictionary = analytics.get("home", {})
+	var away: Dictionary = analytics.get("away", {})
+
+	# Team summary cards side by side.
+	var cards := UI.hbox(14)
+	cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_child(cards)
+	cards.add_child(_analytics_team_card("HOME", home, UI.GOLD))
+	cards.add_child(_analytics_team_card("AWAY", away, UI.RED))
+
+	# Report text.
+	var report_panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+	_content.add_child(report_panel)
+	var rp := UI.vbox(8)
+	report_panel.add_child(rp)
+	rp.add_child(UI.label("MATCH REPORT", 12, UI.MUTED, true))
+	for line in analytics.get("report", {}).get("summary", []):
+		rp.add_child(UI.wrapped_label(line, 15, UI.TEXT))
+
+	# xG / xA / PPDA row.
+	var stats_row := UI.hbox(14)
+	stats_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_child(stats_row)
+	stats_row.add_child(_analytics_stat("EXPECTED GOALS (xG)", "%s vs %s" % [snapped(home.get("xg", 0.0)), snapped(away.get("xg", 0.0))], "Quality of chances created."))
+	stats_row.add_child(_analytics_stat("EXPECTED ASSISTS (xA)", "%s vs %s" % [snapped(home.get("xa", 0.0)), snapped(away.get("xa", 0.0))], "Assist quality from real passes."))
+	stats_row.add_child(_analytics_stat("PPDA", "%s vs %s" % [snapped(home.get("ppda", 0.0)), snapped(away.get("ppda", 0.0))], "Defensive actions per opponent pass (lower = higher press)."))
+
+	# Passing network summary.
+	var net_panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+	_content.add_child(net_panel)
+	var np := UI.vbox(8)
+	net_panel.add_child(np)
+	np.add_child(UI.label("PASSING NETWORK (completed passes)", 12, UI.MUTED, true))
+	var net_row := UI.hbox(14)
+	net_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	np.add_child(net_row)
+	net_row.add_child(_analytics_stat("HOME PASSES", "%d / %d (%.0f%%)" % [home.get("completed", 0), home.get("passes", 0), home.get("accuracy", 0.0)], "Completed vs attempted."))
+	net_row.add_child(_analytics_stat("AWAY PASSES", "%d / %d (%.0f%%)" % [away.get("completed", 0), away.get("passes", 0), away.get("accuracy", 0.0)], "Completed vs attempted."))
+	net_row.add_child(_analytics_stat("THIRD-MAN PASSES", "%d vs %d" % [home.get("third_man", 0), away.get("third_man", 0)], "Third-man combination passes."))
+
+	# Shot map / xG locations.
+	var shot_panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+	_content.add_child(shot_panel)
+	var sp := UI.vbox(8)
+	shot_panel.add_child(sp)
+	sp.add_child(UI.label("SHOT MAP (xG by location)", 12, UI.MUTED, true))
+	var shot_text := ""
+	var hshots: Array = analytics.get("shots_home", {}).get("shots", [])
+	var ashots: Array = analytics.get("shots_away", {}).get("shots", [])
+	for s in hshots:
+		shot_text += "· Home %s %.2f xG at (%.0f, %.0f) %s
+" % [s["player"], float(s["xg"]), float(s["x"]), float(s["z"]), s["type"]]
+	for s in ashots:
+		shot_text += "· Away %s %.2f xG at (%.0f, %.0f) %s
+" % [s["player"], float(s["xg"]), float(s["x"]), float(s["z"]), s["type"]]
+	if shot_text == "":
+		shot_text = "No shot events recorded."
+	sp.add_child(UI.wrapped_label(shot_text, 13, UI.MUTED))
+
+	# Opponent weaknesses.
+	var weak_panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+	_content.add_child(weak_panel)
+	var wp := UI.vbox(8)
+	weak_panel.add_child(wp)
+	wp.add_child(UI.label("OPPONENT WEAKNESS AREAS (shot locations)", 12, UI.MUTED, true))
+	var weak_text := ""
+	for s in home_weak.get("shots", []):
+		weak_text += "· vs Away %.2f xG shot at (%.0f, %.0f)
+" % [float(s["xg"]), float(s["x"]), float(s["z"])]
+	for s in away_weak.get("shots", []):
+		weak_text += "· vs Home %.2f xG shot at (%.0f, %.0f)
+" % [float(s["xg"]), float(s["x"]), float(s["z"])]
+	if weak_text == "":
+		weak_text = "No zone data available yet."
+	wp.add_child(UI.wrapped_label(weak_text, 13, UI.MUTED))
+
+	# Heatmap grids (numeric, small).
+	var hm_panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
+	_content.add_child(hm_panel)
+	var hmp := UI.vbox(8)
+	hm_panel.add_child(hmp)
+	hmp.add_child(UI.label("POSSESSION HEATMAP (visit counts, 12×12 grid)", 12, UI.MUTED, true))
+	var hm_row := UI.hbox(14)
+	hm_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hmp.add_child(hm_row)
+	hm_row.add_child(_analytics_heatmap("HOME", analytics.get("heatmap_home", [])))
+	hm_row.add_child(_analytics_heatmap("AWAY", analytics.get("heatmap_away", [])))
+
+
+func _analytics_team_card(title: String, st: Dictionary, accent: Color) -> PanelContainer:
+	var card := UI.panel(UI.SURFACE2, 14, 14, UI.OUTLINE)
+	card.custom_minimum_size = Vector2(320, 220)
+	var v := UI.vbox(10)
+	card.add_child(v)
+	v.add_child(UI.label(title, 13, accent, true))
+	v.add_child(UI.label("Pos %d%%  ·  Shots %d  ·  On target %d" % [st.get("possession", 50), st.get("shots", 0), st.get("on_target", 0)], 14, UI.TEXT, true))
+	v.add_child(UI.label("xG %.2f  ·  xA %.2f" % [float(st.get("xg", 0.0)), float(st.get("xa", 0.0))], 14, UI.TEXT, true))
+	v.add_child(UI.label("Passes %d/%d (%.0f%%)" % [st.get("completed", 0), st.get("passes", 0), st.get("accuracy", 0.0)], 14, UI.TEXT, true))
+	v.add_child(UI.label("Fouls %d  ·  Corners %d  ·  Tackles %d" % [st.get("fouls", 0), st.get("corners", 0), st.get("tackles", 0)], 13, UI.MUTED, true))
+	v.add_child(UI.label("PPDA %.2f" % float(st.get("ppda", 0.0)), 13, UI.MUTED, true))
+	v.add_child(UI.spacer())
+	v.add_child(UI.label("3rd-man passes: %d" % int(st.get("third_man", 0)), 12, UI.MUTED, true))
+	return card
+
+
+func _analytics_stat(title: String, value: String, note: String) -> PanelContainer:
+	var card := UI.panel(UI.SURFACE2, 10, 10, UI.OUTLINE)
+	card.custom_minimum_size = Vector2(200, 110)
+	var v := UI.vbox(8)
+	card.add_child(v)
+	v.add_child(UI.label(title, 12, UI.MUTED, true))
+	v.add_child(UI.label(value, 20, UI.GOLD, true))
+	v.add_child(UI.label(note, 11, UI.MUTED, true))
+	v.add_child(UI.spacer())
+	return card
+
+
+func _analytics_heatmap(title: String, grid: Array) -> PanelContainer:
+	var card := UI.panel(UI.SURFACE2, 8, 8, UI.OUTLINE)
+	card.custom_minimum_size = Vector2(150, 160)
+	var v := UI.vbox(6)
+	card.add_child(v)
+	v.add_child(UI.label(title, 11, UI.MUTED, true))
+	var maxv := 1
+	for row in grid:
+		for c in row:
+			if int(c) > maxv:
+				maxv = int(c)
+	var cells := GridContainer.new()
+	cells.columns = 12
+	cells.add_theme_constant_override("h_separation", 1)
+	cells.add_theme_constant_override("v_separation", 1)
+	for row in grid:
+		for c in row:
+			var cell := ColorRect.new()
+			var intensity: float = maxv > 0 ? float(int(c)) / float(maxv) : 0.0
+			cell.color = Color(0.15, 0.35, 0.6, 0.35 + intensity * 0.65)
+			cell.custom_minimum_size = Vector2(10, 10)
+			cells.add_child(cell)
+	v.add_child(cells)
+	v.add_child(UI.label("max %d visits" % maxv, 10, UI.MUTED, true))
+	return card
+
+
+func snapped(v: float) -> String:
+	return "%.2f" % float(v)
 # ---------------------------------------------------------------- Table
 
 func _build_table() -> void:

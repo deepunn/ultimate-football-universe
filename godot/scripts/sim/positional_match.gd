@@ -1549,6 +1549,14 @@ func _try_pickup() -> bool:
 			if _pass_is_third_man:
 				_stats[key]["third_man"] += 1
 				_pass_is_third_man = false
+			# Real pass event for passing-network analytics.
+			var prx: float = float(_players[_passer]["pos"].x)
+			var prz: float = float(_players[_passer]["pos"].y)
+			var rrx: float = float(pl["pos"].x)
+			var rrz: float = float(pl["pos"].y)
+			_add_event("pass", int(_players[_passer]["side"]), _passer,
+				"%d'  Pass  %s -> %s" % [_minute, _players[_passer]["p"].short_name(), pl["p"].short_name()],
+				prx, prz, "", "", {"pass_to": int(pl["id"]), "pass_x": rrx, "pass_z": rrz, "third_man": _pass_is_third_man})
 			# A completed pass sets up the third-man combination: a teammate
 			# ahead of the receiver runs into space for the next ball.
 			if _players[_passer]["role"] != "GK" and _passer != best:
@@ -2640,7 +2648,7 @@ func _resolve_goal_line() -> void:
 	if not in_goal:
 		if _shot_active and _shot_by >= 0:
 			var shooter = _players[_shot_by]
-			_add_event("miss", attack_side, _shot_by, "%d'  Off target  %s" % [_minute, shooter["p"].short_name()], bp.x, bp.z)
+			_add_event("miss", attack_side, _shot_by, "%d'  Off target  %s" % [_minute, shooter["p"].short_name()], bp.x, bp.z, "", "", {"xg": _shot_xg})
 			_shot_active = false
 			_shot_by = -1
 			_shot_saved = false
@@ -2670,7 +2678,7 @@ func _resolve_goal_line() -> void:
 				_stats["home" if 1 - attack_side == 0 else "away"]["saves"] += 1
 				gk["acts"]["saves"] += 1
 				gk["confidence"] = clampf(float(gk.get("confidence", 0.5)) + 0.05, 0.0, 1.0)
-				_add_event("save", 1 - attack_side, gk_idx, "%d'  Save!  %s" % [_minute, gk["p"].short_name()], bp.x, bp.z)
+				_add_event("save", 1 - attack_side, gk_idx, "%d'  Save!  %s" % [_minute, gk["p"].short_name()], bp.x, bp.z, "", "", {"xg": _shot_xg})
 				# The shot is over once the keeper has dealt with it; clear the
 				# shot state before a parried corner so the follow-up cannot be
 				# counted as another on-target shot for the original shooter.
@@ -2705,7 +2713,7 @@ func _resolve_goal_line() -> void:
 		assist = _players[_passer]["id"]
 	var sname: String = scorer["p"].full_name() if scorer != null else "Unknown"
 	_add_event("goal", attack_side, scorer_idx,
-		"%d-%d" % [_home_goals, _away_goals], bp.x, bp.z, scorer["id"] if scorer != null else "", assist)
+		"%d-%d" % [_home_goals, _away_goals], bp.x, bp.z, scorer["id"] if scorer != null else "", assist, {"xg": _shot_xg})
 	_shot_active = false
 	_shot_by = -1
 	_shot_saved = false

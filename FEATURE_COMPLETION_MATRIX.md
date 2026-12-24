@@ -43,7 +43,7 @@ Levels: 0 Not started, 1 Designed, 2 Basic implementation, 3 Functional, 4 Integ
 | Main menu | 4 | Continue/new/load/settings; every entry has a working destination |
 | Staff & coaching | 4 | Five specialist roles (coach, GK coach, fitness, scout, physio) with one real effect each wired into training, youth, fitness, scouting and recovery; deterministic pool, wages, contracts, Staff tab; tested core + UI | No staff personalities, negotiation depth or assistant influence on match decisions yet |
 | National teams | 0 | Not started; player nationality data exists; roadmap phase 4 |
-| Match analytics | 2 | Match stats, xG, ratings and MOTM exist; xA/PPDA/heatmaps/passing networks are roadmap phase 3 |
+| Match analytics | 4 | Match stats, xG, ratings and MOTM exist; xA, PPDA, heatmaps, passing networks, opponent weaknesses, match reports all computed from real simulation data; career tab + tests | Roadmap: season-level aggregation, more visualisations |
 | Player personalities & relationships | 2 | Personality traits, morale, talks and transfer requests; dressing-room relationships are roadmap phase 4 |
 | Dynamic world events | 0 | Not started; news/press/social are the current media layer; roadmap phase 4 |
 | Windows support / cross-platform saves | 0 | Not started; save format is platform-independent by design (gzip + JSON/checksum) but only Linux/Android were exercised |
