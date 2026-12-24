@@ -389,6 +389,26 @@ func _draw_pitch() -> void:
 			if k > 0:
 				draw_line(prev, pt, line, lw)
 			prev = pt
+			# Corner arcs.
+		for cx in [-HALF_W, HALF_W]:
+			var corner_center := _screen(Vector2(cx, goal_x))
+			var start_a := 0.0
+			var end_a := PI * 0.5
+			if cx < 0 and side < 0:
+				start_a = 0.0; end_a = PI * 0.5
+			elif cx > 0 and side < 0:
+				start_a = PI * 0.5; end_a = PI
+			elif cx < 0 and side > 0:
+				start_a = -PI * 0.5; end_a = 0.0
+			else:
+				start_a = PI; end_a = PI * 1.5
+			var prevc := Vector2.ZERO
+			for k in range(7):
+				var a := lerpf(start_a, end_a, float(k) / 6.0)
+				var ptc := corner_center + Vector2(cos(a), sin(a)) * (1.0 * _scale)
+				if k > 0:
+					draw_line(prevc, ptc, line, lw)
+				prevc = ptc
 		# Goal + net.
 		var g1 := _screen(Vector2(-3.66, goal_x))
 		var g2 := _screen(Vector2(3.66, goal_x))
@@ -503,12 +523,13 @@ func _draw_overlay() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.25 * a))
 		var fs: int = clampi(int(size.y * 0.10), 24, 72)
 		var text := "GOAL!"
-		var tw: float = _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var tw: float = _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if _font != null else 120.0
 		draw_string(_font, Vector2((size.x - tw) * 0.5 + 3, size.y * 0.30 + 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.5 * a))
 		draw_string(_font, Vector2((size.x - tw) * 0.5, size.y * 0.30), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.85, 0.2, a))
 		var sub := _scorer_name
-		var sw: float = _font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.45)).x
-		draw_string(_font, Vector2((size.x - sw) * 0.5, size.y * 0.30 + fs * 0.8), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.45), Color(1, 1, 1, a))
+		if sub != "":
+			var sw: float = _font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.45)).x if _font != null else 80.0
+			draw_string(_font, Vector2((size.x - sw) * 0.5, size.y * 0.30 + fs * 0.8), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.45), Color(1, 1, 1, a))
 
 
 # ------------------------------------------------------------------ control

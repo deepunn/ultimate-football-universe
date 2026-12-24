@@ -130,7 +130,7 @@ static func generate_real(seed_value: int) -> WorldData:
 			club.city = str(cdef.get("city", ""))
 			club.country = league.country
 			club.league_id = league.id
-			club.reputation = int(cdef.get("reputation", 50))
+			club.reputation = _real_reputation_anchor(str(cdef.get("name", "")), league.id, int(cdef.get("reputation", 50)))
 			club.budget = maxi(2_000_000, int(pow(float(club.reputation), 2.2) * 4000.0))
 			club.wage_budget = int(club.budget * 0.02)
 			club.stadium_name = str(cdef.get("stadium", ""))
@@ -156,6 +156,8 @@ static func generate_real(seed_value: int) -> WorldData:
 			club.wage_budget = maxi(int(club.budget * 0.02), int(float(wage_bill) * 1.6))
 			world.clubs[club.id] = club
 			league.club_ids.append(club.id)
+		# Normalize compressed reputation ranges so leagues don't feel flat.
+		_normalize_league_reputations(world, league)
 		world.leagues[league.id] = league
 		world.league_order.append(league.id)
 	for lid in world.league_order:
@@ -307,6 +309,78 @@ static func _unique_club_name(city: String, suffixes: Array, used: Dictionary, r
 	var final_name := "%s %d" % [base, n]
 	used[final_name] = true
 	return final_name
+
+
+static func _normalize_league_reputations(world, league) -> void:
+	## Some source leagues have a compressed reputation range (everyone 58-70),
+	## which makes table/match outcomes feel samey. Stretch gently around the
+	## mean while preserving order and anchored clubs.
+	var reps: Array = []
+	for cid in league.club_ids:
+		if world.clubs.has(cid):
+			reps.append(float(world.clubs[cid].reputation))
+	if reps.size() < 4:
+		return
+	var rmin: float = reps[0]
+	var rmax: float = reps[0]
+	var sum := 0.0
+	for r in reps:
+		rmin = minf(rmin, r)
+		rmax = maxf(rmax, r)
+		sum += r
+	var mean: float = sum / float(reps.size())
+	var spread: float = rmax - rmin
+	# Only fix obviously compressed leagues; leave healthy spreads alone.
+	if spread >= 18.0:
+		return
+	var target_spread: float = 20.0
+	var scale: float = target_spread / maxf(spread, 1.0)
+	# Keep within a sensible band relative to league strength.
+	var floor_r: float = clampf(mean - 14.0, 35.0, 85.0)
+	var ceil_r: float = clampf(mean + 14.0, 45.0, 96.0)
+	for cid in league.club_ids:
+		if not world.clubs.has(cid):
+			continue
+		var c = world.clubs[cid]
+		var nr: float = mean + (float(c.reputation) - mean) * scale
+		c.reputation = clampi(int(round(nr)), int(floor_r), int(ceil_r))
+		# Keep budget consistent with the adjusted reputation.
+		c.budget = maxi(2_000_000, int(pow(float(c.reputation), 2.2) * 4000.0))
+		c.wage_budget = maxi(int(c.budget * 0.02), int(c.wage_budget))
+
+
+static func _real_reputation_anchor(club_name: String, league_id: String, fallback: int) -> int:
+	## Fixes obvious reputation outliers in the shipped real-world snapshot so
+	## famous/original clubs keep believable proportions. Only anchors clubs
+	## that are clearly wrong; others keep the data value.
+	var anchors := {
+		"Tottenham Hotspur": 91, "Chelsea": 89, "Liverpool": 93, "Manchester City": 95,
+		"Manchester United": 92, "Arsenal": 94, "Newcastle United": 84, "Aston Villa": 84,
+		"West Ham United": 80, "Brighton & Hove Albion": 81, "Brentford": 74, "Bournemouth": 73,
+		"Crystal Palace": 76, "Fulham": 76, "Everton": 77, "Nottingham Forest": 77,
+		"Wolverhampton Wanderers": 78, "Leicester City": 78, "Southampton": 74,
+		"Ipswich Town": 72, "Leeds United": 76, "Sunderland": 72, "Burnley": 74,
+		"Sheffield United": 73, "Coventry City": 68, "Hull City": 68,
+		"FC Barcelona": 95, "Barcelona": 95, "Real Madrid": 96, "Atlético Madrid": 90,
+		"Atletico Madrid": 90, "Sevilla": 84, "Real Sociedad": 82, "Athletic Club": 82,
+		"Villarreal": 83, "Valencia": 80, "Real Betis": 81,
+		"Bayern München": 96, "Bayern Munich": 96, "Borussia Dortmund": 90, "Bayer Leverkusen": 88,
+		"RB Leipzig": 86, "Eintracht Frankfurt": 82, "VfB Stuttgart": 82,
+		"Juventus": 91, "Inter": 92, "Inter Milan": 92, "AC Milan": 91, "Milan": 91,
+		"Napoli": 89, "Roma": 85, "AS Roma": 85, "Lazio": 83, "Atalanta": 84,
+		"Paris Saint-Germain": 94, "PSG": 94, "Olympique de Marseille": 84, "Marseille": 84,
+		"Olympique Lyonnais": 82, "Lyon": 82, "AS Monaco": 83, "Monaco": 83, "Lille": 81,
+		"Ajax": 86, "PSV": 84, "Feyenoord": 82,
+		"Benfica": 86, "FC Porto": 86, "Porto": 86, "Sporting CP": 85, "Sporting": 85,
+		"Celtic": 78, "Rangers": 78,
+		"Galatasaray": 84, "Fenerbahçe": 83, "Fenerbahce": 83, "Beşiktaş": 80, "Besiktas": 80,
+		"Trabzonspor": 76,
+		"Al Hilal": 84, "Al-Hilal": 84, "Al Nassr": 83, "Al-Nassr": 83, "Al Ahli": 82, "Al-Ahli Saudi FC": 82,
+		"Inter Miami": 78, "LA Galaxy": 74,
+	}
+	if anchors.has(club_name):
+		return int(anchors[club_name])
+	return fallback
 
 
 static func _short_name(full: String) -> String:

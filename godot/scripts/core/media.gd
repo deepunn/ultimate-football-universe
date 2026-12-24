@@ -54,6 +54,12 @@ static func _star_player(world, club):
 	return best
 
 
+static func _journalist(rng) -> Dictionary:
+	var names := ["Mert Aksoy", "Sofia Bianchi", "James Carter", "Léa Martin", "Daniel Ortega", "Hanna Weiss", "Omar Haddad", "Yuki Tanaka", "Emma Clarke", "Lucas Pereira", "Aisha Diallo", "Tomáš Novák"]
+	var outlets := ["UFU Sport", "Matchday Live", "The Football Desk", "Global Goal", "Press Box", "Club Weekly"]
+	return {"name": str(names[rng.range_i(0, names.size() - 1)]), "outlet": str(outlets[rng.range_i(0, outlets.size() - 1)])}
+
+
 static func conference(career) -> Dictionary:
 	## Builds the pre-match press conference for the next fixture.
 	var fx: Dictionary = career.next_fixture()
@@ -130,6 +136,8 @@ static func conference(career) -> Dictionary:
 				_opt("We fear nobody on our day.", "defiant", {"morale": 1, "fans": 1, "board": -1, "rep": 1}),
 			],
 		})
+	for i in range(questions.size()):
+		questions[i]["journalist"] = _journalist(rng)
 	return {
 		"round": round_idx, "opponent": opp.name, "opponent_id": opp.id, "opponent_pos": opp_pos,
 		"is_home": is_home, "venue": ("home" if is_home else "away"), "star": star_name, "questions": questions,

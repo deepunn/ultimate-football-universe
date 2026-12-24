@@ -739,3 +739,28 @@ Team instructions existed (five sliders wired into the engine) but no per-player
 - The engine stays deterministic: default instructions are exactly neutral, so calibration and every existing regression are unchanged.
 - The AI side currently plays balanced (the same default); AI managers choosing instructions remains in NEXT_ACTIONS.md.
 - Instructions are per player id, so a sold player's entry is pruned on load instead of leaking into his new club.
+
+### ADR-038: Engine depth + graphics presentation batch (v0.95.0)
+
+- **Date:** 2026-12-24
+- **Status:** Accepted
+
+### Context
+
+The match engine needed deeper tactical behaviour beyond per-player instructions: AI managers should adapt duties mid-match, off-ball movement should be meaningful (runs in behind, drops, overlaps, underlaps, third-man combinations), goalkeepers should choose distribution (short/long/counter) rather than a fixed behaviour, and xA/PPDA analytics should derive from real simulation events. On the presentation side, the press conference needed people on screen (manager + random journalists) and the 2D pitch needed corner arcs; the broadcast scoreboard already lived in match_screen.gd for both views.
+
+### Decision
+
+- **AI instruction adaptation:** `_refresh_ai_instructions` runs at coach review points (10/20/.../86 min) for AI-managed sides only (`ai_plan` flag), redrawing per-player duties via `_situational_tactics_for_instructions` (score deficit/lead, man down, squad fit) while leaving the human side's instructions untouched.
+- **Off-ball runs & third-man:** `_assign_runs` selects runs in behind, drops, overlaps, underlaps and third-man runners deterministically from attributes, positions and lane openness; `_track_runs` counts each run once; `_choose_third_man` designates a runner after a completed pass; passing favors third-man/in_behind runners.
+- **GK distribution:** `_gk_distribute` uses `gk_release_weights` (bounded short/long/counter weights by pressure, tactics, keeper instruction, score, minute) with `_gk_short_best`/`_gk_long_best`/`_gk_counter_best` target selection.
+- **xA / PPDA:** `xa` credited to the passer on a shot following a recent completed pass; `def_actions_opp_half`/`opp_passes_own_half`/`ppda` tracked.
+- **Penalties:** keeper read/dive driven by anticipation/composure/reflexes vs taker composure; centre share; shot_side/keeper_side recorded.
+- **Presentation:** press-conference journalist randomization (`_journalist`) + press-room people panel (`_press_person_card`); 2D corner arcs; removed duplicate canvas scoreboard from match_2d.gd (match_screen.gd overlay serves both 2D and 3D).
+
+### Consequences
+
+- Determinism preserved: all new behaviour is seeded-RNG or rule-based; calibration band (nine real-football lines) still holds.
+- AI side now chooses instructions mid-match; human side keeps full control of its own instructions.
+- Graphics additions are lightweight procedural draws (panels, labels, arcs) with no asset dependencies, safe for Android/Windows.
+- Version bumped to 0.95.0 / versionCode 95 consistently across project.godot, export_presets.cfg, menu_screen.gd, settings_screen.gd.

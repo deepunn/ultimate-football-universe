@@ -9,6 +9,7 @@ extends RefCounted
 ## from the same world state and seed.
 
 const ClubData = preload("res://scripts/data/club.gd")
+const AiManager = preload("res://scripts/sim/ai_manager.gd")
 
 const ROLE_GROUP := {
 	"GK": "GK", "DL": "DEF", "DC": "DEF", "DR": "DEF",
@@ -251,7 +252,27 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 	for s in subs2:
 		if not stamina.has(str(s["in"])):
 			stamina[str(s["in"])] = 1.0
-	return {"lineup": lineup2, "formation": formation, "tactics": tactics, "ht_subs": ht_subs, "subs": subs2, "stamina": stamina}
+	# When the AI manager has his own instruction plan, a half-time change of
+	# formation or tactics redraws the duties for the new shape and lineup.
+	var updated_instructions := {}
+	var given_instr = given.get("instructions", {})
+	if ai_managed and bool(given.get("ai_plan", false)) and typeof(given_instr) == TYPE_DICTIONARY and not given_instr.is_empty():
+		# Map the XI to its formation slots, then give the rest of the
+		# available squad a duty by natural position so in-half substitutes
+		# still carry their own instruction.
+		var map_lineup: Array = lineup2.duplicate()
+		var map_slots: Array = slots.duplicate()
+		for pid in club.player_ids:
+			if map_lineup.has(pid) or not world.players.has(pid):
+				continue
+			var bp = world.players[pid]
+			if int(bp.injury_days) > 0 or used_out.has(pid):
+				continue
+			map_lineup.append(pid)
+			map_slots.append(str(bp.position))
+		updated_instructions = AiManager.instructions_for(world, map_lineup, map_slots, tactics)
+	return {"lineup": lineup2, "formation": formation, "tactics": tactics, "ht_subs": ht_subs,
+		"subs": subs2, "stamina": stamina, "instructions": updated_instructions}
 
 
 static func _available_bench(world, club, on_pitch: Array) -> Array:

@@ -151,10 +151,11 @@ func _run() -> void:
 	var gk_out := ""
 	var field_out := ""
 	for pid in ht_line:
-		if str(app.career.world.players[pid].position) == "GK":
-			gk_out = str(pid)
-		elif field_out == "":
-			field_out = str(pid)
+		var pid_s := str(pid)
+		if str(app.career.world.players[pid].position) == "GK" and not ms._ht_sent_off.has(pid_s):
+			gk_out = pid_s
+		elif field_out == "" and not ms._ht_sent_off.has(pid_s):
+			field_out = pid_s
 	var field_in := ""
 	var gk_in := ""
 	for pid in ms._ht_bench:

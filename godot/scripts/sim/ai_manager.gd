@@ -6,6 +6,7 @@ extends RefCounted
 const Rng = preload("res://scripts/core/rng.gd")
 const PlayerData = preload("res://scripts/data/player.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
+const Instructions = preload("res://scripts/core/instructions.gd")
 
 const NEUTRAL := {"atk": 1.0, "def": 1.0, "chance": 1.0}
 
@@ -131,10 +132,154 @@ static func _league_avg_rep(world, league_id: String) -> float:
 	return avg
 
 
-static func prepare_club(world, club, opponent = null, is_home: bool = false) -> void:
-	## AI manager sets formation and instructions before a match.
+static func _instruction_for(slot: String, p, tactics: Dictionary) -> String:
+	## One player's duty from his slot, the manager's team instructions and his
+	## own profile. Every branch returns a catalogue instruction, so the AI's
+	## choices flow through the same bounded factors as the user's.
+	var mentality: int = clampi(int(tactics.get("mentality", 3)), 1, 5)
+	var pressing: int = clampi(int(tactics.get("pressing", 3)), 1, 5)
+	var tempo: int = clampi(int(tactics.get("tempo", 3)), 1, 5)
+	var width: int = clampi(int(tactics.get("width", 3)), 1, 5)
+	var risk: int = clampi(int(tactics.get("passing_risk", 3)), 1, 5)
+	var fit_slot: String = slot
+	if fit_slot == "":
+		fit_slot = str(p.position)
+	match fit_slot:
+		"GK":
+			# Keepers asked to play out from the back look for the short pass;
+			# direct sides keep the balanced clearance.
+			if mentality >= 3 and tempo >= 4 and risk >= 3:
+				return "pass"
+			return Instructions.DEFAULT
+		"DC":
+			if mentality <= 2:
+				return "defend"
+			if pressing >= 4:
+				return "tight" if int(p.attr("anticipation")) >= 55 else "defend"
+			if tempo <= 2 and risk <= 2:
+				return "zonal"
+			return Instructions.DEFAULT
+		"DL", "DR":
+			if mentality <= 2:
+				return "defend"
+			if width >= 4 or tempo >= 4:
+				return "wide"
+			if width <= 2:
+				return "inside"
+			if mentality >= 4:
+				return "attack"
+			return Instructions.DEFAULT
+		"DM":
+			if mentality <= 2:
+				return "hold"
+			if pressing >= 4:
+				return "press"
+			if mentality >= 4:
+				return "hold"
+			return Instructions.DEFAULT
+		"MC":
+			if mentality <= 2:
+				return "hold"
+			if pressing >= 4:
+				return "press"
+			if tempo <= 2 and risk <= 2:
+				return "pass"
+			if mentality >= 4 and tempo >= 4:
+				return "attack"
+			return Instructions.DEFAULT
+		"ML", "MR":
+			if mentality <= 2:
+				return "defend"
+			if width >= 4:
+				return "wide"
+			if width <= 2:
+				return "inside"
+			return "attack" if mentality >= 4 else Instructions.DEFAULT
+		"AMC":
+			if mentality >= 4 and tempo >= 4:
+				return "shoot"
+			if pressing >= 4:
+				return "press"
+			if tempo <= 2:
+				return "pass"
+			return "attack" if mentality >= 4 else Instructions.DEFAULT
+		"AML", "AMR":
+			if width >= 4:
+				return "wide"
+			if width <= 2:
+				return "inside"
+			if mentality >= 4 or tempo >= 4:
+				return "shoot"
+			return "attack" if mentality == 3 and pressing >= 4 else Instructions.DEFAULT
+		"ST", "FW":
+			if mentality <= 2:
+				return "defend"
+			if pressing >= 4 and mentality <= 3:
+				return "press"
+			if mentality >= 4 or tempo >= 4:
+				return "shoot"
+			if tempo <= 2 and risk <= 2:
+				return "hold"
+			return "attack" if mentality >= 3 else Instructions.DEFAULT
+		_:
+			return Instructions.DEFAULT
+
+
+static func instructions_for(world, lineup: Array, slots: Array, tactics: Dictionary) -> Dictionary:
+	## Maps one XI to the formation's slots so a defender plays like a
+	## defender and a winger like a winger. Reused for the pre-match plan and
+	## for the half-time refresh when the AI changes shape or tactics.
+	var out := {}
+	for i in range(mini(lineup.size(), slots.size())):
+		var pid: String = str(lineup[i])
+		var p = world.players.get(pid)
+		if p == null:
+			continue
+		var iid: String = _instruction_for(str(slots[i]), p, tactics)
+		if iid != Instructions.DEFAULT:
+			out[pid] = iid
+	return out
+
+
+static func choose_instructions(world, club, opponent = null, is_home: bool = false) -> Dictionary:
+	## The AI manager's individual instruction plan. The starting XI is mapped
+	## to the formation's slots; the rest of the available squad gets a
+	## sensible duty by position so substitutes carry their own instruction.
+	## Deterministic.
+	var out := {}
+	if club == null:
+		return out
+	var slots: Array = club.slot_list()
+	var xi: Array = club.best_xi(world.players)
+	var on_pitch := {}
+	var tac: Dictionary = club.tactics
+	for i in range(mini(xi.size(), slots.size())):
+		var pid: String = str(xi[i])
+		on_pitch[pid] = true
+		var p = world.players.get(pid)
+		if p == null:
+			continue
+		var iid: String = _instruction_for(str(slots[i]), p, tac)
+		if iid != Instructions.DEFAULT:
+			out[pid] = iid
+	for pid in club.player_ids:
+		if on_pitch.has(pid):
+			continue
+		var pb = world.players.get(pid)
+		if pb == null or int(pb.injury_days) > 0:
+			continue
+		var iid_b: String = _instruction_for(str(pb.position), pb, tac)
+		if iid_b != Instructions.DEFAULT:
+			out[pid] = iid_b
+	return out
+
+
+static func prepare_club(world, club, opponent = null, is_home: bool = false) -> Dictionary:
+	## AI manager sets formation, team instructions and individual duties before
+	## a match. Returns the individual instruction plan for the match plan.
 	club.formation = choose_formation(world, club)
 	club.tactics = choose_tactics(world, club, opponent, is_home)
+	return choose_instructions(world, club, opponent, is_home)
 
 
 static func manager_quality(club) -> float:

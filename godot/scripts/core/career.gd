@@ -233,10 +233,10 @@ func _prepare_fixture() -> Dictionary:
 			var caway = world.clubs[tie["away"]]
 			var is_home: bool = str(tie["home"]) == club_id
 			var crng = Rng.new(world.seed_value * 31 + world.season * 1009 + int(cup.get("round_index", 0)) * 7919 + 23)
-			AiManager.prepare_club(world, caway if is_home else chome, current_club(), not is_home)
+			var cup_ai: Dictionary = AiManager.prepare_club(world, caway if is_home else chome, current_club(), not is_home)
 			var cweather: Dictionary = Weather.for_match(world, chome, date_day, date_month, date_year)
 			return {"kind": "cup", "fx": tie, "home": chome, "away": caway, "round_idx": int(cup.get("round_index", 0)),
-				"rng": crng, "is_user_home": is_home, "weather": cweather}
+				"rng": crng, "is_user_home": is_home, "weather": cweather, "ai_instructions": cup_ai}
 		# The user is out: resolve the round quietly, then continue the league.
 		for line in Cup.resolve_round(world, self, Rng.new(world.seed_value * 71 + world.season * 131 + int(cup.get("round_index", 0)))):
 			_add_news(str(line))
@@ -249,10 +249,10 @@ func _prepare_fixture() -> Dictionary:
 			var is_home: bool = str(cfx["home"]) == club_id
 			var md: int = int(continental.get("matchday", 0))
 			var crng = Rng.new(world.seed_value * 31 + world.season * 1009 + md * 7919 + 29)
-			AiManager.prepare_club(world, caway if is_home else chome, current_club(), not is_home)
+			var cont_ai: Dictionary = AiManager.prepare_club(world, caway if is_home else chome, current_club(), not is_home)
 			var cweather: Dictionary = Weather.for_match(world, chome, date_day, date_month, date_year)
 			return {"kind": "continental", "fx": {"home": cfx["home"], "away": cfx["away"], "comp": str(cfx["comp"])},
-				"home": chome, "away": caway, "round_idx": md, "rng": crng, "is_user_home": is_home, "weather": cweather}
+				"home": chome, "away": caway, "round_idx": md, "rng": crng, "is_user_home": is_home, "weather": cweather, "ai_instructions": cont_ai}
 		# The user is out (or not qualified): resolve the matchday quietly.
 		for line in Continental.resolve_matchday(world, self, Rng.new(world.seed_value * 79 + world.season * 137 + int(continental.get("matchday", 0)) * 7919)):
 			_add_news(str(line))
@@ -274,9 +274,10 @@ func _prepare_fixture() -> Dictionary:
 	# The opponent's AI manager sets up for this match.
 	var opponent = away if str(fx["home"]) == club_id else home
 	var is_user_home: bool = str(fx["home"]) == club_id
-	AiManager.prepare_club(world, opponent, current_club(), not is_user_home)
+	var league_ai: Dictionary = AiManager.prepare_club(world, opponent, current_club(), not is_user_home)
 	var weather: Dictionary = Weather.for_match(world, home, date_day, date_month, date_year)
-	return {"kind": "league", "fx": fx, "home": home, "away": away, "round_idx": round_idx, "rng": rng, "is_user_home": is_user_home, "weather": weather}
+	return {"kind": "league", "fx": fx, "home": home, "away": away, "round_idx": round_idx, "rng": rng,
+		"is_user_home": is_user_home, "weather": weather, "ai_instructions": league_ai}
 
 
 func begin_match() -> Dictionary:
@@ -293,8 +294,12 @@ func begin_match() -> Dictionary:
 	var round_idx: int = int(prep["round_idx"])
 	var rng = prep["rng"]
 	var user_side := "home" if bool(prep["is_user_home"]) else "away"
+	var opp_side := "away" if user_side == "home" else "home"
 	var plans := {}
 	plans[user_side] = {"ai": auto_subs, "instructions": instruction_plan()}
+	# The opponent's AI manager brings his own individual instruction plan;
+	# the engine refreshes it at half time if he changes shape or tactics.
+	plans[opp_side] = {"ai": true, "ai_plan": true, "instructions": prep.get("ai_instructions", {})}
 	plans["weather"] = prep.get("weather", {})
 	var session: Dictionary = PositionalMatch.start_match(world, home, away, rng, plans)
 	_pending_match = {"session": session, "round_idx": round_idx, "fx": prep["fx"], "user_side": user_side, "kind": str(prep.get("kind", "league"))}

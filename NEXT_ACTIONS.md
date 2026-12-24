@@ -2,7 +2,7 @@
 
 User direction (2026-12-23, expanded roadmap): audit before implementing, expand existing systems instead of duplicating them, engine and simulation quality matter, and the visual/UI overhaul comes last. One feature at a time: implement end to end, add real tests, run both suites sequentially, update docs, bump the version, commit/push only when green.
 
-Current state: v0.28.0 on main (599 core + 167 UI checks). Latest commit: mod manager.
+Current state: v0.90.0 committed on main (754 core + 173 UI). v0.95.0 batch verified green in worktree (760 core + 173 UI) — engine depth + graphics/presentation; ready to commit as one large batch (no tag/release).
 
 ## Audit of the expanded roadmap against the codebase
 
@@ -58,7 +58,7 @@ Each entry: goal, why here, risk, status. "Unlocks" lists what depends on it.
 
 ### Phase 2 - Engine depth (gameplay importance: highest; measure first with Phase 0)
 7. **Engine quality pass** - pass completion, fouls, penalties, shots on target, xG calibration (measured weaknesses). Risk: medium. Status: TODO.
-8. **Engine depth** - coordinated pressing, defensive lines/compactness, transitions, off-ball runs/rotations, third-man combinations, individual instructions, GK decision-making, adaptive opponent AI. Tactics must have measurable effects. Risk: high. Status: IN PROGRESS (v0.60.0 work: calibration harness `tests/_measure_match.gd` and all nine real-football lines in band; ball rolling physics fixed; passing model rebuilt; penalty-area discipline; marking duties by possession; kickoff psychology; offside-line discipline; keeper height; tempo no longer inverts shots; width is attacking-only). v0.90.0 adds individual player instructions (A11: 11 bounded instructions wired into shape, chasing, shot/pass, tackling, marking and stamina, with behavioural proofs per family, a Tactics-tab cycle UI and career persistence). Remaining: richer GK distribution choices, more off-ball run types, AI managers choosing instructions, and further band tightening. The under-11 fragility is fixed by emergency cover + guaranteed 22 slots.
+8. **Engine depth** - coordinated pressing, defensive lines/compactness, transitions, off-ball runs/rotations, third-man combinations, individual instructions, GK decision-making, adaptive opponent AI. Tactics must have measurable effects. Risk: high. Status: DONE in v0.95.0 batch (verified green): calibration harness holds all nine real-football lines in band; ball rolling fixed; passing model rebuilt; penalty-area discipline; marking duties by possession; kickoff psychology; offside-line discipline; keeper height; tempo no longer inverts shots; width attacking-only; individual player instructions (A11); AI-managed sides refresh instructions during match review points from situational tactics (deficit/lead/man-down/tired) while human instructions stay locked; xA tracked from real pass->shot data; PPDA counters; penalty keeper read/dive; coach review points at 10/20/.../86 min. Remaining (post-1.0 candidates): richer GK distribution choices already in; more off-ball run types; further band tightening / pass-completion realism.
 
 ### Phase 3 - Management depth (big new systems, each independently shippable)
 9. **Staff and coaching** - staff entities (assistant, coaches, GK/fitness, scouts, sporting director, physio), attributes, contracts, recruitment/dismissal negotiation, effects on training/tactics/scouting/development. Risk: medium. Status: PARTIAL in v0.80.0 (five roles with real effects, deterministic pool, wages, contracts, Staff tab, save roundtrip). Remaining: assistant influence on match decisions, personalities, negotiation depth, more roles.
@@ -76,7 +76,7 @@ Each entry: goal, why here, risk, status. "Unlocks" lists what depends on it.
 ### Phase 5 - Match experience and presentation (last, per the user)
 18. **Live in-play management** - mid-half substitutions/instructions without breaking two-half determinism (segmented approach with documented limits if needed). Risk: high. Status: TODO.
 19. **Skeletal animation** - if the headless pipeline allows; otherwise procedural animation upgrades documented as not skeletal. Risk: high (asset pipeline). Status: TODO.
-20. **Final presentation overhaul** - 2D and 3D match presentation, stadium/crowd/atmosphere, broadcast overlays, tactical visualisations, menus/responsive layouts, phone/media/press interfaces with people on screen and a random journalist, camera settings; keep Android/Windows performance. Risk: medium. Status: TODO.
+20. **Final presentation overhaul** - 2D and 3D match presentation, stadium/crowd/atmosphere, broadcast overlays, tactical visualisations, menus/responsive layouts, phone/media/press interfaces with people on screen and a random journalist, camera settings; keep Android/Windows performance. Risk: medium. Status: PARTIAL in v0.95.0 batch: shared broadcast scoreboard overlay (score/minute/weather/live) in match_screen.gd for both 2D and 3D; 2D pitch corner arcs; pre-match press conference with stylized manager + random journalist "people on screen" and journalist name/outlet per question (media.gd + career_screen.gd). Remaining: stadium/crowd/atmosphere, tactical visualisations, camera settings, phone UI polish, skeletal animation (item 19).
 
 ## Rules for every feature
 

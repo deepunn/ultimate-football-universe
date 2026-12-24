@@ -74,6 +74,7 @@ func _init() -> void:
 		["positional_match", _test_positional_match],
 		["engine_quality", _test_engine_quality],
 		["individual_instructions", _test_instructions],
+		["ai_instruction_adaptation", _test_ai_instruction_adaptation],
 		["engine_calibration", _test_engine_calibration],
 		["match_quality", _test_match_quality],
 		["set_piece_variety", _test_set_piece_variety],
@@ -314,6 +315,31 @@ func _test_career_and_save() -> void:
 	if not recovered.is_empty():
 		var rec_career = Career.from_dict(recovered)
 		_check(rec_career.manager_name == "Test Manager", "recovered save is valid")
+	# Old-save migration: a v2-like career dict missing newer fields must load
+	# with safe defaults (continental, instructions, coeffs, staff, media).
+	var old: Dictionary = career.to_dict().duplicate(true)
+	for k in ["continental", "continental_v2", "continental_v3", "instructions", "country_coeffs", "staff", "staff_pool", "media", "boardroom", "talks"]:
+		old.erase(k)
+	var migrated = Career.from_dict(old)
+	_check(migrated.manager_name == "Test Manager", "old save keeps manager name")
+	_check(typeof(migrated.instructions) == TYPE_DICTIONARY, "old save gets default instructions dict")
+	_check(typeof(migrated.country_coeffs) == TYPE_DICTIONARY, "old save gets default country coeffs")
+	_check(typeof(migrated.staff) == TYPE_DICTIONARY, "old save gets default staff dict")
+	_check(typeof(migrated.continental) == TYPE_DICTIONARY, "old save gets default continental state")
+	# Roundtrip after migration remains saveable/loadable.
+	var saved2: bool = SaveSystem.save_slot(7, migrated.to_dict(), meta)
+	_check(saved2, "migrated save can be written")
+	var loaded2 = SaveSystem.load_slot(7)
+	_check(not loaded2.is_empty() and str(Career.from_dict(loaded2).manager_name) == "Test Manager", "migrated save roundtrips")
+	# Corrupt backup too -> load fails cleanly (returns empty, no crash).
+	var pmain: String = SaveSystem.slot_path(7)
+	var pbak: String = SaveSystem.backup_path(7)
+	for pth in [pmain, pbak]:
+		var ff := FileAccess.open(pth, FileAccess.WRITE)
+		if ff != null:
+			ff.store_string("broken")
+			ff.close()
+	_check(SaveSystem.load_slot(7).is_empty(), "corrupt main+backup returns empty without crash")
 	SaveSystem.delete_slot(7)
 	_check(SaveSystem.load_slot(7).is_empty(), "deleted slot no longer loads")
 
@@ -1268,7 +1294,7 @@ func _test_real_world() -> void:
 	_check(w.source == "real", "world source is real")
 	_check(w.countries.size() == 39, "39 countries in the real database")
 	_check(w.leagues.size() == 53, "53 leagues in the real database")
-	_check(w.clubs.size() == 920, "920 real clubs")
+	_check(w.clubs.size() == 919, "919 real clubs (deduped)")
 	_check(w.players.size() > 20000, "more than 20,000 real players (%d)" % w.players.size())
 	var gk_ok := true
 	var xi_ok := true
@@ -1868,6 +1894,109 @@ func _test_instructions() -> void:
 	_check(Career.from_dict(old).instructions.is_empty(), "older saves load with no instructions")
 	_check(not c.set_instruction(pid0, "nonsense"), "an unknown instruction is rejected")
 	_check(not c.set_instruction("nobody", "press"), "a player outside the club cannot be instructed")
+
+
+func _test_ai_instruction_adaptation() -> void:
+	print("[ai instruction adaptation]")
+	# Situational tactics: the AI redraws duties from the match state.
+	var base := {"mentality": 3, "pressing": 3, "tempo": 3, "width": 3, "passing_risk": 3}
+	var chase: Dictionary = PositionalMatch._situational_tactics_for_instructions(base, -2, 0, 0.8)
+	_check(int(chase["mentality"]) > 3 and int(chase["tempo"]) > 3 and int(chase["pressing"]) > 3, "trailing by two makes the AI more attacking and urgent")
+	var protect: Dictionary = PositionalMatch._situational_tactics_for_instructions(base, 2, 0, 0.8)
+	_check(int(protect["mentality"]) < 3 and int(protect["tempo"]) < 3, "leading by two makes the AI protect the lead")
+	var man_down: Dictionary = PositionalMatch._situational_tactics_for_instructions(base, -1, -1, 0.8)
+	var chase_even: Dictionary = PositionalMatch._situational_tactics_for_instructions(base, -1, 0, 0.8)
+	_check(int(man_down["mentality"]) <= int(chase_even["mentality"]) and int(man_down["pressing"]) <= int(chase_even["pressing"]), "a man down calms the chase")
+	var tired: Dictionary = PositionalMatch._situational_tactics_for_instructions(base, 0, 0, 0.45)
+	_check(int(tired["pressing"]) < 3 and int(tired["tempo"]) < 3, "tired legs reduce pressing and tempo")
+	# Duty picker reacts to the situational view (role-aware).
+	var att := {"p": null, "slot": "ST"}
+	_check(PositionalMatch._instruction_for_slot("ST", att, chase) == "shoot", "a trailing striker is told to shoot")
+	_check(PositionalMatch._instruction_for_slot("ST", att, protect) == "defend", "a protecting striker drops into a defensive duty")
+	_check(PositionalMatch._instruction_for_slot("DL", att, chase) == "attack" or PositionalMatch._instruction_for_slot("DL", att, chase) == "wide", "a chasing full-back pushes on")
+	_check(PositionalMatch._instruction_for_slot("DC", att, protect) in ["defend", "zonal", "tight", "balanced"], "a protecting centre-back keeps a defensive duty")
+	_check(PositionalMatch._instruction_for_slot("DM", att, protect) == "hold", "a protecting DM holds position")
+	# Live refresh: AI side gets redrawn duties, human side keeps its own.
+	var w = WorldGenerator.generate(9191, ["TR"])
+	var l = w.leagues["TR_L1"]
+	var home = w.clubs[l.club_ids[0]]
+	var away = w.clubs[l.club_ids[1]]
+	# Human side sets a custom instruction; opponent is AI-managed.
+	var human_pid: String = str(home.best_xi(w.players)[1])
+	var ai_pid: String = str(away.best_xi(w.players)[10])
+	var plans := {
+		"home": {"ai": false, "instructions": {human_pid: "shoot"}},
+		"away": {"ai": true, "ai_plan": true, "instructions": {ai_pid: "hold"}},
+	}
+	var S = load("res://scripts/sim/positional_match.gd")
+	# A human-plan/AI-plan match is deterministic and produces valid stats.
+	var w2 = WorldGenerator.generate(9191, ["TR"])
+	var l2 = w2.leagues["TR_L1"]
+	var res_a = S.simulate(w2, w2.clubs[l2.club_ids[0]], w2.clubs[l2.club_ids[1]], Rng.new(9194), plans)
+	var w3 = WorldGenerator.generate(9191, ["TR"])
+	var l3 = w3.leagues["TR_L1"]
+	var res_b = S.simulate(w3, w3.clubs[l3.club_ids[0]], w3.clubs[l3.club_ids[1]], Rng.new(9194), plans)
+	_check(int(res_a["home_goals"]) == int(res_b["home_goals"]) and int(res_a["away_goals"]) == int(res_b["away_goals"]), "AI-adapted instruction matches stay deterministic")
+	_check(res_a["stats"]["home"]["passes"] >= 0 and res_a["stats"]["away"]["passes"] >= 0, "AI-adapted match produces valid stats")
+	# Direct engine check: after a half, the AI side was marked ai-owned and the
+	# human side kept its explicit instruction.
+	var wr = WorldGenerator.generate(9196, ["TR"])
+	var lr = wr.leagues["TR_L1"]
+	var hh = wr.clubs[lr.club_ids[0]]
+	var aa = wr.clubs[lr.club_ids[1]]
+	var hxi: Array = hh.best_xi(wr.players)
+	var axi: Array = aa.best_xi(wr.players)
+	var human_pid2: String = str(hxi[1])
+	var eng = S.new()
+	var hp2 := {"home": {"lineup": hxi, "subs": [], "instructions": {human_pid2: "shoot"}, "ai_plan": false},
+		"away": {"lineup": axi, "subs": [], "instructions": {}, "ai_plan": true},
+		"weather": {}}
+	eng.run_half(wr, hh, aa, Rng.new(9197), 0, hp2)
+	_check(eng._ai_instr_side[0] == false and eng._ai_instr_side[1] == true, "AI plan flag is tracked per side")
+	var human_kept := false
+	var ai_has_instr := false
+	for i in range(eng._players.size()):
+		var pl = eng._players[i]
+		if str(pl.get("id", "")) == human_pid2:
+			human_kept = str(pl.get("instr_id", "")) == "shoot"
+		if int(pl.get("side", -1)) == 1 and str(pl.get("slot", "")) != "GK" and str(pl.get("instr_id", "")) != "":
+			ai_has_instr = true
+	_check(human_kept, "a human player's instruction is not overwritten by AI refresh")
+	_check(ai_has_instr, "AI-managed players carry instructions after setup/refresh")
+	# Refresh rewrites AI side for a deficit but leaves human side alone.
+	eng._refresh_ai_instructions(1, -2, 0, 0.8)
+	var ai_attacking := false
+	for i in range(eng._players.size()):
+		var pl2 = eng._players[i]
+		if int(pl2.get("side", -1)) != 1 or bool(pl2.get("sent_off", false)):
+			continue
+		var iid: String = str(pl2.get("instr_id", "balanced"))
+		if str(pl2.get("slot", "")) == "ST" and iid == "shoot":
+			ai_attacking = true
+	_check(ai_attacking, "a trailing AI striker is switched to shoot on refresh")
+	# Refresh must not touch the human side.
+	var before_human: String = ""
+	for i in range(eng._players.size()):
+		if str(eng._players[i].get("id", "")) == human_pid2:
+			before_human = str(eng._players[i].get("instr_id", ""))
+	eng._refresh_ai_instructions(0, -2, 0, 0.8)
+	var after_human: String = ""
+	for i in range(eng._players.size()):
+		if str(eng._players[i].get("id", "")) == human_pid2:
+			after_human = str(eng._players[i].get("instr_id", ""))
+	_check(before_human == "shoot" and after_human == "shoot", "refresh never overwrites a human-managed side")
+	# Human instruction survives: the user-side plan is not ai_plan, so a
+	# refresh must never touch it. The career plan only contains user players.
+	var wc = WorldGenerator.generate(9195, ["TR"])
+	var c = Career.create_with_world("Boss", str(wc.leagues["TR_L1"].club_ids[0]), wc)
+	var mypid: String = str(c.current_club().player_ids[0])
+	c.set_instruction(mypid, "press")
+	var before: Dictionary = c.instruction_plan()
+	_check(str(before.get(mypid, "")) == "press", "user instruction plan is explicit before a match")
+	# AI side plan is separate (prepared by AiManager), not written into user career instructions.
+	var opp = wc.clubs[wc.leagues["TR_L1"].club_ids[1]]
+	var ai_plan: Dictionary = AiManager.prepare_club(wc, opp, wc.clubs[wc.leagues["TR_L1"].club_ids[0]], false)
+	_check(not ai_plan.has(mypid), "AI plan never contains the user's player instructions")
 
 
 func _test_engine_calibration() -> void:

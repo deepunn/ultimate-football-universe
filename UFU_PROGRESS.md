@@ -2,7 +2,11 @@
 
 ## Current phase
 
-Phase 90 - individual player instructions (11 bounded instructions wired into the positional engine, Tactics-tab cycle UI, career persistence) on top of the v0.80.0 backroom staff batch.
+Phase 95 - engine depth + graphics/presentation batch (v0.95.0): AI-managed instruction adaptation, off-ball runs/third-man combinations, GK distribution, xA/PPDA, coach review points, penalty keeper logic; real-world reputation/composition fixes; press-conference people + random journalist; 2D pitch corner arcs; shared broadcast scoreboard.
+
+- Version bumped consistently to 0.95.0 / versionCode 95 across project.godot, export_presets.cfg, menu_screen.gd, settings_screen.gd.
+
+Tests: `ai_instruction_adaptation` (situational tactics, duty picker, AI/human refresh guard, determinism) + save-reliability migration tests (old-save defaults, migrated roundtrip, corrupt main+backup returns empty without crash). Final 0.95 line: 760 core checks + 173 UI checks pass.
 
 ## Completed in the latest iteration (v0.90.0 work)
 
