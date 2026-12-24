@@ -2,7 +2,7 @@
 
 User direction (2026-12-23, expanded roadmap): audit before implementing, expand existing systems instead of duplicating them, engine and simulation quality matter, and the visual/UI overhaul comes last. One feature at a time: implement end to end, add real tests, run both suites sequentially, update docs, bump the version, commit/push only when green.
 
-Current state: v0.95.0 committed on main (760 core + 173 UI). Club development & economy + match analytics added on top (verified green: 760 core + 0 fail).
+Current state: v0.96.0 committed on main (760 core + 173 UI). Transfer market realism added on top (verified green: 768 core + 0 fail, 173 UI + 0 fail).
 
 ## Audit of the expanded roadmap against the codebase
 
