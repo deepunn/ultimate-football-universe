@@ -18,6 +18,7 @@ const Training = preload("res://scripts/core/training.gd")
 const Scouting = preload("res://scripts/core/scouting.gd")
 const Youth = preload("res://scripts/core/youth.gd")
 const YouthCompetitions = preload("res://scripts/core/youth_competitions.gd")
+const NationalTeams = preload("res://scripts/core/national_teams.gd")
 const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
@@ -498,6 +499,9 @@ func _weekly_scouting_youth() -> void:
 		_add_news(str(line))
 	# Youth competition matches: U19 squads play weekly league matches.
 	for line in YouthCompetitions.advance_week(world, self, rng):
+		_add_news(str(line))
+	# International duty: return players from duty, call up for upcoming windows.
+	for line in NationalTeams.apply_international_duty(world, self):
 		_add_news(str(line))
 
 
