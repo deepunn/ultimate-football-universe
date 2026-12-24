@@ -61,6 +61,8 @@ var press_round := -1
 var press_history: Array = []
 var facilities := {"training": 0, "youth": 0, "medical": 0, "stadium": 0}
 var board_request_round := -10
+var club_debt := {}       # club_id -> outstanding debt amount
+var club_sponsorships := {}  # club_id -> [{tier, weekly, weeks_left, started, tier_label}]
 var board_history: Array = []
 var player_relations := {}
 var player_talks := {}
@@ -512,15 +514,20 @@ func _weekly_finances() -> void:
 			wages += int(world.players[pid].wage)
 	var rep: int = int(club.reputation)
 	var sponsor: int = rep * rep * 80
-	var broadcast: int = rep * rep * 60
+	var broadcast: int = Boardroom.broadcasting_income(self)
 	var matchday: int = int(float(club.stadium_capacity) * 10.0 * Boardroom.matchday_multiplier(self))
-	var expenses: int = wages + Staff.weekly_wage(self) + int(club.stadium_capacity) * 2
-	var net: int = sponsor + broadcast + matchday - expenses
+	var sponsorship_income: int = Boardroom.apply_sponsorship_income(self)
+	# Debt interest
+	var debt_info: Dictionary = Boardroom.debt_level(self)
+	var debt_interest: int = int(debt_info.get("weekly_interest", 0))
+	var total_income: int = sponsor + broadcast + matchday + sponsorship_income
+	var expenses: int = wages + Staff.weekly_wage(self) + int(club.stadium_capacity) * 2 + debt_interest
+	var net: int = total_income - expenses
 	club.budget = maxi(0, int(club.budget) + net)
 	var salary := int(personal.get("salary", 0))
 	var living := int(float(salary) * 0.30)
 	personal["bank"] = int(personal.get("bank", 0)) + salary - living
-	finance_history.push_front({"date": date_string(), "income": sponsor + broadcast + matchday, "expenses": expenses, "net": net, "balance": int(club.budget)})
+	finance_history.push_front({"date": date_string(), "income": total_income, "expenses": expenses, "net": net, "balance": int(club.budget)})
 	if finance_history.size() > 30:
 		finance_history.resize(30)
 	personal_history.push_front({"date": date_string(), "amount": salary - living, "text": "Salary %d - living %d" % [salary, living]})
@@ -797,6 +804,8 @@ func to_dict() -> Dictionary:
 		"country_coeffs": country_coeffs.duplicate(true),
 		"staff": staff.duplicate(true), "staff_pool": staff_pool.duplicate(true),
 		"instructions": instructions.duplicate(true),
+		"club_debt": club_debt.duplicate(true),
+		"club_sponsorships": club_sponsorships.duplicate(true),
 	}
 
 
@@ -836,6 +845,8 @@ static func from_dict(d: Dictionary):
 	for fk in c.facilities.keys():
 		c.facilities[fk] = clampi(int(fd.get(fk, 0)), 0, Boardroom.MAX_LEVEL)
 	c.board_request_round = int(d.get("board_request_round", -10))
+	c.club_debt = d.get("club_debt", {}).duplicate(true)
+	c.club_sponsorships = d.get("club_sponsorships", {}).duplicate(true)
 	c.board_history = d.get("board_history", []).duplicate(true)
 	c.player_relations = d.get("player_relations", {}).duplicate(true)
 	c.player_talks = d.get("player_talks", {}).duplicate(true)

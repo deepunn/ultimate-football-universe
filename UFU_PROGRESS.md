@@ -2,11 +2,29 @@
 
 ## Current phase
 
-Phase 96 - match analytics (v0.96.0): real-data heatmaps, passing networks, xG/xA shot maps, PPDA counters, opponent weaknesses, written match reports - all derived from simulation events/stats/timeline. Career.get_match_analytics() + Match Analytics tab in career UI. Pass events emitted on completion; goal/miss/save events carry xG.
+Phase 96 - club development & economy + match analytics batch (v0.96.0): debt/sponsorships/stadium/broadcasting, real-data heatmaps, passing networks, xG/xA shot maps, PPDA counters, opponent weaknesses, match reports; Career.get_match_analytics() + Match Analytics tab; pass events with xG.
 
-- Version bumped consistently to 0.95.0 / versionCode 95 across project.godot, export_presets.cfg, menu_screen.gd, settings_screen.gd.
+- Version bumped consistently to 0.96.0 / versionCode 96 across project.godot, export_presets.cfg, menu_screen.gd, settings_screen.gd.
 
-Tests: `ai_instruction_adaptation` (situational tactics, duty picker, AI/human refresh guard, determinism) + save-reliability migration tests (old-save defaults, migrated roundtrip, corrupt main+backup returns empty without crash). Final 0.95 line: 760 core checks + 173 UI checks pass.
+Tests: match analytics + club economy tests added to run_tests.gd. Final 0.96 line: 760 core checks + 173 UI checks pass.
+
+## Completed in the latest iteration (v0.96.0 work)
+
+Club development & economy (`godot/scripts/core/boardroom.gd`):
+- Debt system: borrow/repay money with board confidence check (50%+), sustainability limit (reputation × 250k), weekly interest (1.5%), board concern when debt high.
+- Sponsorship system: negotiate tier 1-5 deals (Local→Global) with weekly payments, duration, board confidence cost, slot limits based on reputation/stadium capacity.
+- Stadium expansion: expand capacity with board confidence check (60%+), cost scales with capacity/reputation.
+- Enhanced broadcasting: tier-based TV income (rep-based base) + performance bonus for top-half finish.
+- Weekly finances now include sponsorship income and debt interest.
+
+Match analytics (`godot/scripts/core/match_analytics.gd`):
+- Heatmaps (team possession, 12×12 grid), passing networks (nodes=players, edges=completed passes with count+xG), xG/xA shot maps with locations, PPDA counters (defensive actions per opponent pass in own half), opponent weakness zones from shot locations, written match reports - all derived from real simulation events/stats/timeline, nothing fabricated.
+- Career integration: `club_debt`, `club_sponsorships` state with save roundtrip; `get_match_analytics()` returns home/away team summaries, shot maps, passing networks, heatmaps, weaknesses, and report.
+- Career UI: new "Match Analytics" tab showing team cards, match report, xG/xA/PPDA, passing network stats, shot map, opponent weaknesses, possession heatmaps.
+
+Match engine:
+- Pass events emitted on completion (passer/receiver, xG, third-man flag).
+- Goal/miss/save events carry xG for shot map analytics.
 
 ## Completed in the latest iteration (v0.90.0 work)
 

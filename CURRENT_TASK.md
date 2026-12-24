@@ -1,15 +1,21 @@
 # CURRENT TASK
 
-**Task:** Match analytics + roadmap continuation, on top of v0.95.0 (`acfc138`).
+**Task:** Club development & economy + match analytics batch (v0.96.0), on top of v0.95.0 (`acfc138`).
 
 **Committed baseline:** v0.95.0 (`acfc138`, main pushed) - engine depth + graphics presentation (760 core + 173 UI).
 
 **Uncommitted working-tree changes (verified this session, NOT committed):**
+- Club development & economy (`godot/scripts/core/boardroom.gd`):
+  - Debt system: borrow/repay debt with board confidence checks, sustainability limit (rep × 250k), weekly interest (1.5%), board concern when debt high.
+  - Sponsorship system: negotiate tier 1-5 deals (local→global) with weekly payments, duration, board confidence cost, slot limits based on reputation/stadium.
+  - Stadium expansion: expand capacity with board confidence check, cost scales with capacity/reputation.
+  - Enhanced broadcasting: tier-based TV income with performance bonus for top-half finish.
+  - Weekly finances now include sponsorship income and debt interest.
 - Match analytics (`godot/scripts/core/match_analytics.gd`): real-data heatmaps, passing networks, xG/xA shot maps, PPDA counters, opponent weakness zones, written match reports - all derived from simulation events/stats/timeline, nothing fabricated.
-- Career integration: `get_match_analytics()` returns home/away team summaries, shot maps, passing networks, heatmaps, weaknesses, and report; stored in `last_match_analytics` and `to_dict()`/`from_dict()` for save roundtrip.
+- Career integration: `club_debt`, `club_sponsorships` state with save roundtrip; `get_match_analytics()` returns home/away team summaries, shot maps, passing networks, heatmaps, weaknesses, and report.
 - Career UI: new "Match Analytics" tab showing team cards, match report, xG/xA/PPDA, passing network stats, shot map, opponent weaknesses, possession heatmaps.
 - Match engine: pass events emitted on completion (passer/receiver, xG, third-man flag); goal/miss/save events carry xG.
-- Tests: match analytics tests added to run_tests.gd.
+- Tests: match analytics + club economy tests added to run_tests.gd.
 - Docs: ADR, feature matrices, progress log updates.
 
 **Latest verified test run (this worktree):** 760 core PASS / 0 FAIL; UI suite running (pending result).

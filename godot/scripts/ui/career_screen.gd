@@ -1497,6 +1497,8 @@ func _build_analytics() -> void:
 
 	var home: Dictionary = analytics.get("home", {})
 	var away: Dictionary = analytics.get("away", {})
+	var home_weak: Dictionary = analytics.get("weaknesses_home", {})
+	var away_weak: Dictionary = analytics.get("weaknesses_away", {})
 
 	# Team summary cards side by side.
 	var cards := UI.hbox(14)
@@ -1518,9 +1520,9 @@ func _build_analytics() -> void:
 	var stats_row := UI.hbox(14)
 	stats_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_child(stats_row)
-	stats_row.add_child(_analytics_stat("EXPECTED GOALS (xG)", "%s vs %s" % [snapped(home.get("xg", 0.0)), snapped(away.get("xg", 0.0))], "Quality of chances created."))
-	stats_row.add_child(_analytics_stat("EXPECTED ASSISTS (xA)", "%s vs %s" % [snapped(home.get("xa", 0.0)), snapped(away.get("xa", 0.0))], "Assist quality from real passes."))
-	stats_row.add_child(_analytics_stat("PPDA", "%s vs %s" % [snapped(home.get("ppda", 0.0)), snapped(away.get("ppda", 0.0))], "Defensive actions per opponent pass (lower = higher press)."))
+	stats_row.add_child(_analytics_stat("EXPECTED GOALS (xG)", "%s vs %s" % [fmt_num(home.get("xg", 0.0)), fmt_num(away.get("xg", 0.0))], "Quality of chances created."))
+	stats_row.add_child(_analytics_stat("EXPECTED ASSISTS (xA)", "%s vs %s" % [fmt_num(home.get("xa", 0.0)), fmt_num(away.get("xa", 0.0))], "Assist quality from real passes."))
+	stats_row.add_child(_analytics_stat("PPDA", "%s vs %s" % [fmt_num(home.get("ppda", 0.0)), fmt_num(away.get("ppda", 0.0))], "Defensive actions per opponent pass (lower = higher press)."))
 
 	# Passing network summary.
 	var net_panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
@@ -1630,7 +1632,7 @@ func _analytics_heatmap(title: String, grid: Array) -> PanelContainer:
 	for row in grid:
 		for c in row:
 			var cell := ColorRect.new()
-			var intensity: float = maxv > 0 ? float(int(c)) / float(maxv) : 0.0
+			var intensity: float = float(int(c)) / float(maxv) if maxv > 0 else 0.0
 			cell.color = Color(0.15, 0.35, 0.6, 0.35 + intensity * 0.65)
 			cell.custom_minimum_size = Vector2(10, 10)
 			cells.add_child(cell)
@@ -1639,7 +1641,7 @@ func _analytics_heatmap(title: String, grid: Array) -> PanelContainer:
 	return card
 
 
-func snapped(v: float) -> String:
+func fmt_num(v: float) -> String:
 	return "%.2f" % float(v)
 # ---------------------------------------------------------------- Table
 

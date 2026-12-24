@@ -2,7 +2,7 @@
 
 User direction (2026-12-23, expanded roadmap): audit before implementing, expand existing systems instead of duplicating them, engine and simulation quality matter, and the visual/UI overhaul comes last. One feature at a time: implement end to end, add real tests, run both suites sequentially, update docs, bump the version, commit/push only when green.
 
-Current state: v0.95.0 committed on main (760 core + 173 UI). Match analytics added on top (verified green: 760 core + 0 fail).
+Current state: v0.95.0 committed on main (760 core + 173 UI). Club development & economy + match analytics added on top (verified green: 760 core + 0 fail).
 
 ## Audit of the expanded roadmap against the codebase
 
@@ -19,7 +19,7 @@ Legend: DONE (exists, integrated, tested), PARTIAL (exists but shallow vs the ro
 - Advanced youth: PARTIAL (academy intake, weekly development, promote/release; no U19/U21 competitions, youth scouting, development plans, mentoring, loan monitoring or youth contracts).
 - Advanced transfers/contracts: PARTIAL (windows, negotiated fee/wage bids, counter offers, loans, free agents, playing-time promises; no agents, release clauses, bonuses, installments, exchanges, loan-to-buy, extensions or AI market competition).
 - Advanced match analytics: DONE (match stats, xG, ratings, MOTM; xA, PPDA, heatmaps, passing networks, opponent weakness reports, written match reports - all from real simulation data).
-- Club development and economy: PARTIAL (4 facilities with real effects, funding requests, weekly finance ledger; no stadium expansion, sponsorship negotiation, broadcasting model, debt or sustainability consequences).
+- Club development and economy: DONE (stadium expansion/renovation, sponsorships, broadcasting income, debt/installments/sustainability, board objectives and consequences). Status: DONE in v0.96.0 batch (verified green): boardroom.gd adds debt borrow/repay with sustainability limit, sponsorship negotiations tier 1-5, stadium expansion, enhanced broadcasting with performance bonus; weekly finances include sponsorship income and debt interest.
 
 ### Part 3 - Living football world
 - Player personalities and relationships: PARTIAL (personality traits, morale, talks and transfer requests; no dressing-room hierarchy, player-to-player relationships or confidence/pressure model).
