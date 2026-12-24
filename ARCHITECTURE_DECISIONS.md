@@ -717,3 +717,25 @@ The in-match AI adapted formations, substitutions and tactics only at half time.
 - The AI bench now reacts during the half, and the same code serves the user's assistant manager.
 - The extra dictionary is built at most twice per tick.
 - A test that assumed a post-match best XI after a split match was made incident-aware: an in-match injury can promote a player who never played into that XI.
+
+## ADR-037: Individual player instructions as bounded engine factors
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+
+### Context
+
+Team instructions existed (five sliders wired into the engine) but no per-player instructions - a named gap in the feature matrix and roadmap item A11. The open-source research (open-football's role/duty plans) showed instructions work best when each one changes one concrete behaviour rather than being a flat bonus.
+
+### Decision
+
+- `scripts/core/instructions.gd` owns the catalogue: eleven instructions (balanced, attack, defend, press, hold, shoot, pass, wide, inside, tight, zonal), each a bounded factor set read by the engine where the behaviour happens - shape y/x, shot and pass weights, chase membership, tackle attempt, marking weight and stamina cost.
+- Instructions are career-level (`Career.instructions`, player id -> instruction id) with a Tactics-tab cycle button per starting player. They are passed to the engine in the match plan and applied to the first half, the second half and substitutes (a substitute carries his own instruction).
+- Factors are bounded (shoot/x 0.4-2.0, stamina 0.7-1.5, mark 0-1) so an instruction tilts decisions but never overrides attributes, pressure or the match situation. Unknown ids and stale entries (sold players, old saves) fall back to balanced.
+- Every instruction family is proven behaviourally in the core suite: shot-decision counts (shoot vs pass), chase-set membership (press/hold), shape position after updates (attack/defend), lateral position (wide/inside) and distance to the marked man (tight/zonal), plus a deterministic full match with instructions and a career save roundtrip.
+
+### Consequences
+
+- The engine stays deterministic: default instructions are exactly neutral, so calibration and every existing regression are unchanged.
+- The AI side currently plays balanced (the same default); AI managers choosing instructions remains in NEXT_ACTIONS.md.
+- Instructions are per player id, so a sold player's entry is pruned on load instead of leaking into his new club.

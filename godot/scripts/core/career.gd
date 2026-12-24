@@ -22,6 +22,7 @@ const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
 const InMatchAI = preload("res://scripts/sim/in_match_ai.gd")
 const Staff = preload("res://scripts/core/staff.gd")
+const Instructions = preload("res://scripts/core/instructions.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -74,6 +75,7 @@ var database_originals := {}
 var mod_overrides := {}   # transient: applied mod layer (recomputed at load)
 var mod_logos := {}       # transient: club_id -> logo image path from mods
 var country_coeffs := {}  # country_code -> [[season, points], ...] (last 5 seasons)
+var instructions := {}    # player_id -> individual instruction id (Instructions.CATALOG)
 var _pending_match := {}
 
 
@@ -130,6 +132,36 @@ func current_club():
 
 func current_league():
 	return world.leagues[league_id]
+
+
+func get_instruction(player_id: String) -> String:
+	## The individual instruction for a player of the current club (balanced
+	## when none is set or the entry is stale).
+	if not current_club().player_ids.has(player_id):
+		return Instructions.DEFAULT
+	var iid: String = str(instructions.get(player_id, Instructions.DEFAULT))
+	return iid if Instructions.valid(iid) else Instructions.DEFAULT
+
+
+func set_instruction(player_id: String, instruction_id: String) -> bool:
+	## Sets (or clears, with "balanced") one player's individual instruction.
+	## Only players of the current club can be instructed.
+	if not current_club().player_ids.has(player_id) or not Instructions.valid(instruction_id):
+		return false
+	if instruction_id == Instructions.DEFAULT:
+		instructions.erase(player_id)
+	else:
+		instructions[player_id] = instruction_id
+	return true
+
+
+func instruction_plan() -> Dictionary:
+	## The instruction map handed to the positional engine for the user's side.
+	var out := {}
+	for pid in instructions.keys():
+		if current_club().player_ids.has(pid) and Instructions.valid(str(instructions[pid])):
+			out[pid] = str(instructions[pid])
+	return out
 
 
 func date_string() -> String:
@@ -262,7 +294,7 @@ func begin_match() -> Dictionary:
 	var rng = prep["rng"]
 	var user_side := "home" if bool(prep["is_user_home"]) else "away"
 	var plans := {}
-	plans[user_side] = {"ai": auto_subs}
+	plans[user_side] = {"ai": auto_subs, "instructions": instruction_plan()}
 	plans["weather"] = prep.get("weather", {})
 	var session: Dictionary = PositionalMatch.start_match(world, home, away, rng, plans)
 	_pending_match = {"session": session, "round_idx": round_idx, "fx": prep["fx"], "user_side": user_side, "kind": str(prep.get("kind", "league"))}
@@ -733,6 +765,7 @@ func to_dict() -> Dictionary:
 		"database_overrides": database_overrides.duplicate(true), "database_originals": database_originals.duplicate(true),
 		"country_coeffs": country_coeffs.duplicate(true),
 		"staff": staff.duplicate(true), "staff_pool": staff_pool.duplicate(true),
+		"instructions": instructions.duplicate(true),
 	}
 
 
@@ -788,6 +821,13 @@ static func from_dict(d: Dictionary):
 	c.country_coeffs = d.get("country_coeffs", {}).duplicate(true)
 	c.staff = d.get("staff", {}).duplicate(true)
 	c.staff_pool = d.get("staff_pool", []).duplicate(true)
+	c.instructions = d.get("instructions", {}).duplicate(true)
+	# Drop instructions that no longer apply: a sold player or an unknown id
+	# (an old or edited save must never break the engine).
+	for pid in c.instructions.keys().duplicate():
+		var club_ok: bool = c.world.clubs.has(c.club_id) and c.world.clubs[c.club_id].player_ids.has(pid)
+		if not club_ok or not Instructions.valid(str(c.instructions[pid])):
+			c.instructions.erase(pid)
 	# Re-apply the editor/mod override layer on top of the shipped database.
 	DbEditor.apply(c.world, c.database_overrides)
 	# Drop loan entries that no longer match the loaded world (older saves,

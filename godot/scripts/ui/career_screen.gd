@@ -18,6 +18,7 @@ const Continental = preload("res://scripts/core/continental.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
 const ModManager = preload("res://scripts/core/mod_manager.gd")
 const Staff = preload("res://scripts/core/staff.gd")
+const Instructions = preload("res://scripts/core/instructions.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
 
 var _app
@@ -652,6 +653,14 @@ func _on_toggle_auto_subs() -> void:
 	_show_tab("tactics")
 
 
+func _on_cycle_instruction(player_id: String) -> void:
+	## Cycles one player through the instruction catalogue. Every entry has a
+	## measured engine effect (see Instructions.CATALOG).
+	var cur: String = _career.get_instruction(player_id)
+	_career.set_instruction(player_id, Instructions.next(cur))
+	_show_tab("tactics")
+
+
 func _update_tactics_summary(lbl: Label, tac: Dictionary) -> void:
 	var pv: Dictionary = MatchEngine.tactics_preview(tac)
 	lbl.text = "Attack ×%.2f   ·   Defense ×%.2f   ·   Chance volume ×%.2f" % [float(pv["attack"]), float(pv["defense"]), float(pv["chances"])]
@@ -705,6 +714,34 @@ func _build_tactics() -> void:
 		var fit := int(round(p.fit_for(slot) * 100.0))
 		row.add_child(UI.label("%s · %d · fit %d%%" % [p.position, p.overall, fit], 13, UI.MUTED if fit >= 90 else UI.RED))
 		grid.add_child(row)
+
+	# Individual instructions: one per starting player, cycling through the
+	# catalogue. The engine reads these every tick (movement, chasing, shot vs
+	# pass, tackling, marking, stamina), so they are real instructions.
+	var ins_panel := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(ins_panel)
+	var iv := UI.vbox(8)
+	ins_panel.add_child(iv)
+	iv.add_child(UI.label("INDIVIDUAL INSTRUCTIONS", 12, UI.MUTED, true))
+	var ins_grid := GridContainer.new()
+	ins_grid.columns = 2
+	ins_grid.add_theme_constant_override("h_separation", 28)
+	ins_grid.add_theme_constant_override("v_separation", 6)
+	iv.add_child(ins_grid)
+	for i in range(xi.size()):
+		var ins_row := UI.hbox(10)
+		ins_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var ins_name := UI.label(_career.world.players[xi[i]].short_name(), 14, UI.TEXT, true)
+		ins_name.custom_minimum_size = Vector2(150, 0)
+		ins_name.clip_text = true
+		ins_row.add_child(ins_name)
+		var iid: String = _career.get_instruction(xi[i])
+		var ib := UI.small_button(Instructions.label(iid), Callable(self, "_on_cycle_instruction").bind(xi[i]))
+		ib.custom_minimum_size = Vector2(150, 34)
+		ib.tooltip_text = Instructions.desc(iid)
+		ins_row.add_child(ib)
+		ins_grid.add_child(ins_row)
+	iv.add_child(UI.wrapped_label("Tap an instruction to cycle it. Each one changes that player's real behaviour in the match engine: movement, chasing the ball, shooting vs passing, tackling, marking tightness and stamina cost.", 13, UI.MUTED))
 
 	# Team instructions
 	var tac_panel := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)

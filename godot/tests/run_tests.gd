@@ -33,6 +33,7 @@ const Cup = preload("res://scripts/core/cup.gd")
 const Continental = preload("res://scripts/core/continental.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
 const ModManager = preload("res://scripts/core/mod_manager.gd")
+const Instructions = preload("res://scripts/core/instructions.gd")
 
 var _passed := 0
 var _failed := 0
@@ -72,6 +73,7 @@ func _init() -> void:
 		["ai_manager", _test_ai_manager],
 		["positional_match", _test_positional_match],
 		["engine_quality", _test_engine_quality],
+		["individual_instructions", _test_instructions],
 		["engine_calibration", _test_engine_calibration],
 		["match_quality", _test_match_quality],
 		["set_piece_variety", _test_set_piece_variety],
@@ -1690,6 +1692,182 @@ func _test_engine_quality() -> void:
 	_check(int(protect.get("mentality", 0)) < 0, "a leading coach late protects the lead")
 	_check(int(short.get("pressing", 0)) < 0, "a coach eases pressing when a man down")
 	_check(int(level_late.get("tempo", 0)) > 0, "a level side late goes for the winner")
+
+
+func _instr_index(m, pid: String) -> int:
+	for i in range(22):
+		if str(m._players[i]["id"]) == pid:
+			return i
+	return -1
+
+
+func _test_instructions() -> void:
+	print("[individual instructions]")
+	# 1. Catalogue: every instruction is valid, bounded and has a full set.
+	_check(Instructions.ORDER.size() == Instructions.CATALOG.size(), "the instruction cycle covers the whole catalogue")
+	var numeric := {}
+	for iid in Instructions.ORDER:
+		var f: Dictionary = Instructions.factors(iid)
+		var full: bool = f.has("y") and f.has("x") and f.has("shoot") and f.has("pass") and f.has("chase") and f.has("tackle") and f.has("mark") and f.has("stamina")
+		_check(Instructions.valid(iid) and full, "%s has a full factor set" % iid)
+		_check(float(f["shoot"]) >= 0.4 and float(f["shoot"]) <= 2.0 and float(f["x"]) >= 0.4 and float(f["x"]) <= 2.0 and float(f["stamina"]) >= 0.7 and float(f["stamina"]) <= 1.5 and float(f["mark"]) >= 0.0 and float(f["mark"]) <= 1.0, "%s factors stay bounded" % iid)
+		numeric["%s|%s|%s|%s|%s|%s|%s|%s" % [f["y"], f["x"], f["shoot"], f["pass"], f["chase"], f["tackle"], f["mark"], f["stamina"]]] = true
+	_check(numeric.size() == Instructions.CATALOG.size(), "every instruction has a distinct effect")
+	_check(Instructions.factors("nonsense") == Instructions.factors(Instructions.DEFAULT), "an unknown instruction behaves as balanced")
+	_check(Instructions.next("zonal") == Instructions.DEFAULT and Instructions.next("balanced") != "balanced", "the instruction cycle wraps around")
+	var w = WorldGenerator.generate(8081, ["TR"])
+	var league = w.leagues["TR_L1"]
+	var home = w.clubs[league.club_ids[0]]
+	var away = w.clubs[league.club_ids[1]]
+	var xi: Array = home.best_xi(w.players)
+	var striker: String = str(xi[10])
+	var defender := ""
+	var mid := ""
+	for p in xi:
+		var pos: String = str(w.players[p].position)
+		if defender == "" and pos in ["DC", "DL", "DR"]:
+			defender = str(p)
+		if mid == "" and pos in ["MC", "DM"]:
+			mid = str(p)
+	# 2. Shot appetite: an isolated shooter's decisions over a fixed scan.
+	var shot_counts := {}
+	for iid in ["balanced", "shoot", "pass"]:
+		var m = PositionalMatch.new()
+		m._world = w
+		m._rng = Rng.new(4242)
+		m._setup(home, away, {"home": {"instructions": {striker: iid}}})
+		var idx: int = _instr_index(m, striker)
+		for i in range(22):
+			if int(m._players[i]["side"]) == 0 and i != idx:
+				m._players[i]["pos"] = Vector2(400, 400)
+		m._tick_now = 10
+		m._protection_until = -1
+		var shots := 0
+		for k in range(2400):
+			m._owner = idx
+			m._shot_active = false
+			m._players[idx]["pos"] = Vector2(0, 44)
+			m._ball["pos"] = Vector3(0, PositionalMatch.BALL_R, 44)
+			m._owner_decide(0)
+			if m._shot_active:
+				shots += 1
+				m._shot_active = false
+		shot_counts[iid] = shots
+	_check(int(shot_counts["shoot"]) > int(shot_counts["balanced"]), "shoot on sight takes more shots (%d vs %d)" % [int(shot_counts["balanced"]), int(shot_counts["shoot"])])
+	_check(int(shot_counts["pass"]) < int(shot_counts["balanced"]), "look for the pass takes fewer shots (%d vs %d)" % [int(shot_counts["pass"]), int(shot_counts["balanced"])])
+	# 3. Chasing: press joins the chase, hold stays in shape.
+	var m2 = PositionalMatch.new()
+	m2._world = w
+	m2._rng = Rng.new(7)
+	m2._setup(home, away, {"home": {"instructions": {defender: "press", mid: "hold"}}})
+	var chase: Array = m2._chase_set(Vector2(0, 50))
+	_check(chase[0].has(_instr_index(m2, defender)), "press joins the chase for the ball")
+	_check(not chase[0].has(_instr_index(m2, mid)), "hold position stays in shape")
+	# 4. Shape duty: attack pushes the line up, defend drops it.
+	var ys := {}
+	for iid in ["attack", "balanced", "defend"]:
+		var m = PositionalMatch.new()
+		m._world = w
+		m._rng = Rng.new(7)
+		m._setup(home, away, {"home": {"instructions": {defender: iid}}})
+		var idx: int = _instr_index(m, defender)
+		m._owner = -1
+		m._last_kicker = -1
+		m._ball["pos"] = Vector3(0, PositionalMatch.BALL_R, 0)
+		for k in range(20):
+			m._update_players(1.0, 0, k)
+		ys[iid] = Vector2(m._players[idx]["pos"]).y
+	_check(float(ys["attack"]) > float(ys["balanced"]) and float(ys["balanced"]) > float(ys["defend"]), "attack/defend duty moves the same player up and back (%.1f > %.1f > %.1f)" % [float(ys["attack"]), float(ys["balanced"]), float(ys["defend"])])
+	# 5. Lateral duty: stay wide holds the flank, cut inside comes infield.
+	var widest := ""
+	var wx := 0.0
+	var m0 = PositionalMatch.new()
+	m0._world = w
+	m0._rng = Rng.new(7)
+	m0._setup(home, away, {})
+	for i in range(22):
+		var pl = m0._players[i]
+		if int(pl["side"]) == 0 and str(pl["role"]) != "GK" and absf(Vector2(pl["base"]).x) > wx:
+			wx = absf(Vector2(pl["base"]).x)
+			widest = str(pl["id"])
+	var xs := {}
+	for iid in ["wide", "inside"]:
+		var m = PositionalMatch.new()
+		m._world = w
+		m._rng = Rng.new(7)
+		m._setup(home, away, {"home": {"instructions": {widest: iid}}})
+		var idx: int = _instr_index(m, widest)
+		m._owner = -1
+		m._last_kicker = -1
+		m._ball["pos"] = Vector3(0, PositionalMatch.BALL_R, 0)
+		m._update_players(1.0, 0, 0)
+		xs[iid] = absf(Vector2(m._players[idx]["pos"]).x)
+	_check(float(xs["wide"]) > float(xs["inside"]), "stay wide holds the flank while cut inside comes infield (%.1f vs %.1f)" % [float(xs["wide"]), float(xs["inside"])])
+	# 6. Marking: tight sticks to the man, zonal keeps the zone.
+	var md := {}
+	for iid in ["tight", "balanced", "zonal"]:
+		var m = PositionalMatch.new()
+		m._world = w
+		m._rng = Rng.new(7)
+		m._setup(home, away, {"home": {"instructions": {defender: iid}}})
+		var idx: int = _instr_index(m, defender)
+		m._ball["pos"] = Vector3(0, PositionalMatch.BALL_R, -20)
+		m._last_kicker = -1
+		m._owner = -1
+		var marks: Dictionary = m._compute_marks(1)
+		var mark_pos: Vector2 = marks.get(idx, Vector2.ZERO)
+		m._players[idx]["pos"] = mark_pos + Vector2(3, 0)
+		m._players[idx]["base"] = m._players[idx]["pos"]
+		m._update_players(1.0, 1, 0)
+		var after: Vector2 = m._mark_cache.get(idx, mark_pos)
+		md[iid] = Vector2(m._players[idx]["pos"]).distance_to(after)
+	_check(float(md["tight"]) < float(md["balanced"]) and float(md["balanced"]) < float(md["zonal"]), "tight marking sticks to the man more than zonal (%.2f < %.2f < %.2f)" % [float(md["tight"]), float(md["balanced"]), float(md["zonal"])])
+	# 7. Integration: the plan reaches the agent, a substitute keeps his own,
+	# and a full match with instructions stays deterministic.
+	var m3 = PositionalMatch.new()
+	m3._world = w
+	m3._rng = Rng.new(11)
+	m3._setup(home, away, {"home": {"instructions": {striker: "press"}}})
+	_check(str(m3._players[_instr_index(m3, striker)]["instr_id"]) == "press", "the match plan sets the instruction on that player")
+	var bench := ""
+	for pid in home.player_ids:
+		if not xi.has(pid) and w.players.has(pid) and int(w.players[pid].injury_days) == 0:
+			bench = str(pid)
+			break
+	var m4 = PositionalMatch.new()
+	m4._world = w
+	m4._rng = Rng.new(11)
+	m4._setup(home, away, {"home": {"instructions": {bench: "shoot"}}})
+	m4._execute_sub({"side": 0, "out": striker, "in": bench})
+	_check(str(m4._players[_instr_index(m4, bench)]["instr_id"]) == "shoot", "a substitute carries his own instruction")
+	var wd1 = WorldGenerator.generate(9091, ["TR"])
+	var wd2 = WorldGenerator.generate(9091, ["TR"])
+	var ld1 = wd1.leagues["TR_L1"]
+	var ld2 = wd2.leagues["TR_L1"]
+	var sxi: Array = wd1.clubs[ld1.club_ids[0]].best_xi(wd1.players)
+	var plan := {"home": {"ai": false, "instructions": {str(sxi[10]): "shoot", str(sxi[5]): "press"}}, "away": {"ai": false}}
+	var rd1 = PositionalMatch.simulate(wd1, wd1.clubs[ld1.club_ids[0]], wd1.clubs[ld1.club_ids[1]], Rng.new(5150), plan)
+	var rd2 = PositionalMatch.simulate(wd2, wd2.clubs[ld2.club_ids[0]], wd2.clubs[ld2.club_ids[1]], Rng.new(5150), plan)
+	_check(int(rd1["home_goals"]) == int(rd2["home_goals"]) and int(rd1["away_goals"]) == int(rd2["away_goals"]) and rd1["events"].size() == rd2["events"].size(), "a match with instructions is deterministic")
+	_check(int(rd1["stats"]["home"]["possession"]) + int(rd1["stats"]["away"]["possession"]) == 100, "an instructed match keeps a valid possession split")
+	# 8. Career: persistence, old saves and stale entries.
+	var wc = WorldGenerator.generate(6161, ["TR"])
+	var c = Career.create_with_world("Test Manager", str(wc.leagues["TR_L1"].club_ids[0]), wc)
+	var pid0: String = str(c.current_club().player_ids[0])
+	_check(c.get_instruction(pid0) == Instructions.DEFAULT, "no instruction is set by default")
+	_check(c.set_instruction(pid0, "press") and c.get_instruction(pid0) == "press", "an instruction can be set and read for a club player")
+	var plan_map: Dictionary = c.instruction_plan()
+	_check(plan_map.size() == 1 and str(plan_map[pid0]) == "press", "the instruction plan carries real club players only")
+	var c2 = Career.from_dict(c.to_dict())
+	_check(c2.get_instruction(pid0) == "press", "individual instructions survive a save roundtrip")
+	c.instructions["ghost"] = "shoot"
+	var c3 = Career.from_dict(c.to_dict())
+	_check(not c3.instructions.has("ghost"), "stale instructions are dropped on load")
+	var old: Dictionary = c.to_dict()
+	old.erase("instructions")
+	_check(Career.from_dict(old).instructions.is_empty(), "older saves load with no instructions")
+	_check(not c.set_instruction(pid0, "nonsense"), "an unknown instruction is rejected")
+	_check(not c.set_instruction("nobody", "press"), "a player outside the club cannot be instructed")
 
 
 func _test_engine_calibration() -> void:

@@ -83,6 +83,11 @@ A11. **Individual instructions.**
      UFU: per-player role/duty instructions (marking, press triggers, width, shot preference)
      that measurably change that player's behaviour. Tests: instruction changes that player's
      action mix in paired matches.
+     Status: DONE in v0.90.0 - `scripts/core/instructions.gd` (11 bounded instructions), engine
+     integration for shape/shot/pass/chase/tackle/marking/stamina, Tactics-tab cycle UI, career
+     persistence with old-save defaults and pruning, and behavioural proofs for every family
+     (shot counts, chase membership, shape y, lateral x, mark distance) plus determinism and
+     save roundtrip. Remaining: AI managers choosing instructions.
 
 ## Phase B - Management depth (each feeds the engine or the world)
 

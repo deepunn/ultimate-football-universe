@@ -2,7 +2,16 @@
 
 ## Current phase
 
-Phase 80 - backroom staff system (five specialist roles with real effects, deterministic candidate pool, contracts, wages, Staff tab and save roundtrip) on top of the v0.60.0 research and engine calibration batch.
+Phase 90 - individual player instructions (11 bounded instructions wired into the positional engine, Tactics-tab cycle UI, career persistence) on top of the v0.80.0 backroom staff batch.
+
+## Completed in the latest iteration (v0.90.0 work)
+
+Individual player instructions (roadmap A11):
+- `scripts/core/instructions.gd`: eleven instructions (balanced, attack, defend, press, hold, shoot, pass, wide, inside, tight, zonal), each a bounded factor set - shape y/x, shot and pass weights, chase membership, tackle attempt, marking weight and stamina cost - with a cycle order and a description. Unknown ids fall back to balanced.
+- Engine integration in `scripts/sim/positional_match.gd`: instructions are read from the match plan (both halves and substitutes carry their own), shape duty shifts the player's target up/back and his lateral width, press/hold add or remove him from the chase set, shoot/pass tilt his decision, tackle scales the duel attempt, marking tightness sets how hard a defender sticks to his man and stamina scales the drain. The chase computation was extracted as `_chase_set` so the duty is directly testable.
+- Career: `Career.instructions` (player id -> instruction id) persists in saves with an empty default for older saves, stale entries (sold players, unknown ids) are pruned on load, and `instruction_plan()` feeds only real club players to the engine. The Tactics tab has an INDIVIDUAL INSTRUCTIONS panel with a cycle button per starting-XI player.
+- Behavioural proofs in the core suite: shot-decision counts (shoot 102 vs balanced 62 vs pass 43 in the fixed scan), chase-set membership (press joins, hold stays), shape position after 20 updates (attack -16.4 > balanced -23.4 > defend -30.4), lateral position (wide 30.6 vs inside 20.6), distance to the marked man (tight 1.61 < balanced 4.40 < zonal 6.84), plus a deterministic full match with instructions and a career save roundtrip with old-save defaults and pruning.
+- 45 new core checks and 2 new UI checks (instruction cycling through the Tactics tab and the plan). Final 0.90 line: 754 core checks + 173 UI checks pass.
 
 ## Completed in the latest iteration (v0.80.0 work)
 
@@ -233,8 +242,8 @@ Engine quality pass, priority fixes 1-5 from the user's improvement plan:
 
 ## Latest tests
 
-- `run_tests.gd`: 674 passed, 0 failed (~236 s).
-- `test_ui.gd`: 167 passed, 0 failed.
+- `run_tests.gd`: 754 passed, 0 failed (~283 s).
+- `test_ui.gd`: 173 passed, 0 failed.
 
 ## Known bugs
 

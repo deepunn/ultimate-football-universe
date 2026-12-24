@@ -11,6 +11,7 @@ extends RefCounted
 const Rng = preload("res://scripts/core/rng.gd")
 const PlayerData = preload("res://scripts/data/player.gd")
 const ClubData = preload("res://scripts/data/club.gd")
+const Instructions = preload("res://scripts/core/instructions.gd")
 
 const DT := 1.0                # match seconds per tick
 const TICKS := 5400            # 90 minutes
@@ -88,6 +89,7 @@ var _set_piece_taker := -1
 var _set_piece_mate := -1
 var _weather := {}
 var _injuries: Array = []
+var _instr_maps: Array = [{}, {}]   # side -> {player_id: instruction id}
 
 
 static func tactic_factors(tac: Dictionary) -> Dictionary:
@@ -133,7 +135,7 @@ static func start_match(world, home, away, rng, plans_in: Dictionary = {}) -> Di
 		for s in plans_in.get(key, {}).get("subs", []):
 			if int(s.get("minute", 60)) < 45:
 				subs1.append(s)
-		hp1[key] = {"lineup": pre[key]["lineup"], "subs": subs1}
+		hp1[key] = {"lineup": pre[key]["lineup"], "subs": subs1, "instructions": plans_in.get(key, {}).get("instructions", {})}
 	hp1["weather"] = plans_in.get("weather", {})
 	var first = S.new()
 	var r1: Dictionary = first.run_half(world, home, away, rng, 0, hp1)
@@ -236,6 +238,7 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}) -> Dic
 			"lineup": ht["lineup"], "formation": ht["formation"],
 			"tactics": ht["tactics"], "stamina": ht["stamina"], "subs": ht["subs"],
 			"unavailable": unavailable, "injured": injured,
+			"instructions": plans_in.get(key, {}).get("instructions", {}),
 		}
 		ht_plans[key] = {"ht_subs": ht["ht_subs"]}
 	hp2["weather"] = plans_in.get("weather", {})
@@ -509,6 +512,7 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 				_home_tac = tac_override
 			else:
 				_away_tac = tac_override
+		_instr_maps[side] = plan.get("instructions", {}) if typeof(plan.get("instructions", {})) == TYPE_DICTIONARY else {}
 		var stamina_map: Dictionary = plan.get("stamina", {})
 		var unavailable := {}
 		for uid in plan.get("unavailable", []):
@@ -525,6 +529,7 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 					continue
 				_players.append({
 					"id": str(xi[i]), "side": side, "p": filler, "slot": "NA", "role": "MID",
+					"instr_id": Instructions.DEFAULT, "instr": Instructions.factors(Instructions.DEFAULT),
 					"base": Vector2(400.0, 400.0), "pos": Vector2(400.0, 400.0), "face": Vector2(0, 1),
 					"stamina": 0.35, "max_speed": 1.0, "yellow": 0, "sent_off": true,
 					"injured": false, "dist": 0.0, "acts": _empty_acts(), "on_minute": _half_start,
@@ -557,9 +562,13 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 			var occasion: float = clampf(float(half_plan.get("importance", 0.0)), 0.0, 1.0)
 			var conf: float = clampf(0.5 + (float(p.morale) - 50.0) / 200.0 + (float(p.form) - 50.0) / 200.0, 0.0, 1.0)
 			var nerves: float = clampf(0.5 - float(p.attr("pressure")) / 200.0 - float(p.attr("composure")) / 400.0 + step_up * 0.4 + occasion * 0.2, 0.0, 1.0)
+			var instr_id: String = str(_instr_maps[side].get(p.id, Instructions.DEFAULT))
+			if not Instructions.valid(instr_id):
+				instr_id = Instructions.DEFAULT
 			_players.append({
 				"id": p.id, "side": side, "p": p, "slot": slot, "role": role,
 				"confidence": conf, "nerves": nerves,
+				"instr_id": instr_id, "instr": Instructions.factors(instr_id),
 				"base": base, "pos": base, "face": Vector2(0, 1.0 if side == 0 else -1.0),
 				"stamina": stamina,
 				"max_speed": 5.4 + pace * 0.025,
@@ -683,6 +692,11 @@ func _execute_sub(s: Dictionary) -> void:
 	pl["subbed_off"] = false
 	pl["from_bench"] = true
 	pl["finalized"] = false
+	var iid: String = str(_instr_maps[side].get(in_id, Instructions.DEFAULT))
+	if not Instructions.valid(iid):
+		iid = Instructions.DEFAULT
+	pl["instr_id"] = iid
+	pl["instr"] = Instructions.factors(iid)
 	var old_name: String = out_p.short_name() if out_p != null else out_id
 	_add_event("sub", side, idx, "Sub: %s for %s" % [newcomer.short_name(), old_name])
 	var ev: Dictionary = _events[_events.size() - 1]
@@ -797,9 +811,10 @@ func _team_tac(side: int) -> Dictionary:
 
 # ------------------------------------------------------------------ players
 
-func _update_players(dt: float, poss_side: int, tick: int) -> void:
-	var ball2 := Vector2(_ball["pos"].x, _ball["pos"].z)
-	# Who chases the ball: the two closest outfield players of each side.
+func _chase_set(ball2: Vector2) -> Array:
+	## Who chases the ball: the two closest outfield players of each side, plus
+	## any player told to press and minus a player told to hold his shape
+	## (unless he is the closest already).
 	var chasers := [[], []]
 	for side in [0, 1]:
 		var cand: Array = []
@@ -811,6 +826,23 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 		cand.sort_custom(func(a, b): return a[0] < b[0])
 		for k in range(mini(2, cand.size())):
 			chasers[side].append(int(cand[k][1]))
+	for i in range(22):
+		var pl0 = _players[i]
+		if _off(pl0) or pl0["role"] == "GK":
+			continue
+		var ch: int = int(pl0["instr"].get("chase", 0))
+		var sd: int = int(pl0["side"])
+		if ch > 0 and not chasers[sd].has(i):
+			chasers[sd].append(i)
+		elif ch < 0 and chasers[sd].has(i) and int(chasers[sd][0]) != i:
+			chasers[sd].erase(i)
+	return chasers
+
+
+func _update_players(dt: float, poss_side: int, tick: int) -> void:
+	var ball2 := Vector2(_ball["pos"].x, _ball["pos"].z)
+	# Who chases the ball (see _chase_set).
+	var chasers := _chase_set(ball2)
 	# The intended receiver of a pass also moves toward the ball.
 	if _owner < 0 and _last_pass_receiver >= 0 and _tick_now - _last_pass_tick <= 20:
 		var rp = _players[_last_pass_receiver]
@@ -828,6 +860,7 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 		var side: int = pl["side"]
 		var sign := 1.0 if side == 0 else -1.0
 		var fac: Dictionary = tactic_factors(_team_tac(side))
+		var ins: Dictionary = pl.get("instr", Instructions.factors(Instructions.DEFAULT))
 		var target: Vector2
 		if pl["role"] == "GK":
 			var goal_z: float = -HALF_L if side == 0 else HALF_L
@@ -843,13 +876,17 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 		else:
 			var base: Vector2 = pl["base"]
 			# Width is an attacking instruction: the side stretches with the ball
-			# and stays compact without it.
-			base.x *= float(fac["width"]) if poss_side == side else 1.0 + (float(_team_tac(side).get("width", 3)) - 3.0) * 0.02
+			# and stays compact without it. An individual instruction scales the
+			# player's own shape on top.
+			if poss_side == side:
+				base.x *= float(fac["width"]) * float(ins["x"])
+			else:
+				base.x *= 1.0 + (float(_team_tac(side).get("width", 3)) - 3.0) * 0.02
 			target = base
 			target.y += ball2.y * 0.30
 			target.x += ball2.x * 0.18
 			if poss_side == side:
-				target.y += sign * (5.0 + float(_team_tac(side).get("mentality", 3)) * 1.2)
+				target.y += sign * (5.0 + float(_team_tac(side).get("mentality", 3)) * 1.2 + float(ins["y"]))
 				# Time the run to the last defender instead of standing beyond
 				# him: an attacker holds the offside line while the ball is
 				# behind it, so he is available instead of flagging himself.
@@ -872,11 +909,13 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 				if nearest_d < 6.0:
 					target += (target - nearest_p).normalized() * (6.0 - nearest_d) * 0.6
 			else:
-				# Defensive line: higher mentality holds a higher line.
+				# Defensive line: higher mentality holds a higher line. An
+				# individual duty still shapes where the player sits.
 				target.y += sign * (float(_team_tac(side).get("mentality", 3)) - 3.0) * 1.8
+				target.y += sign * float(ins["y"]) * 0.5
 				target.y -= sign * 4.0
 			if pl["role"] == "DEF" and _mark_cache.has(i):
-				target = target.lerp(_mark_cache[i], 0.55)
+				target = target.lerp(_mark_cache[i], float(ins["mark"]))
 			elif pl["role"] == "MID":
 				target = target.lerp(Vector2(ball2.x * 0.6, target.y), 0.25)
 		target.x = clampf(target.x, -HALF_W + 1.0, HALF_W - 1.0)
@@ -892,7 +931,7 @@ func _update_players(dt: float, poss_side: int, tick: int) -> void:
 			pl["pos"] += to / d * step
 			pl["face"] = to / d
 			pl["dist"] = float(pl["dist"]) + step
-		pl["stamina"] = maxf(0.35, float(pl["stamina"]) - step * 0.00022 * float(fac["stamina"]) * float(_weather.get("stamina", 1.0)))
+		pl["stamina"] = maxf(0.35, float(pl["stamina"]) - step * 0.00022 * float(fac["stamina"]) * float(ins["stamina"]) * float(_weather.get("stamina", 1.0)))
 
 
 func _compute_marks(poss_side: int) -> Dictionary:
@@ -1076,6 +1115,7 @@ func _owner_decide(tick: int) -> void:
 		return  # decisions are not made every single tick
 	var pressure := _pressure_on(_owner)
 	var tac: Dictionary = _team_tac(int(pl["side"]))
+	var ins: Dictionary = pl.get("instr", Instructions.factors(Instructions.DEFAULT))
 	var sign := 1.0 if int(pl["side"]) == 0 else -1.0
 	var pos: Vector2 = pl["pos"]
 	var goal := Vector2(0, sign * HALF_L)
@@ -1096,6 +1136,10 @@ func _owner_decide(tick: int) -> void:
 			shoot_p = maxf(shoot_p, 0.05)
 		if goal_dist < 8.0:
 			shoot_p = maxf(shoot_p, 0.12)
+		# The individual instruction tilts shot vs pass for this player after
+		# the situational floor, so "shoot" always raises and "pass" always
+		# lowers his shot appetite.
+		shoot_p *= float(ins["shoot"])
 		if _rng.chance(shoot_p):
 			_shoot(pl)
 			return
@@ -1110,7 +1154,7 @@ func _owner_decide(tick: int) -> void:
 			return
 	# Pass?
 	var pass_opt: Dictionary = _best_pass(_owner, pressure, tac)
-	if not pass_opt.is_empty() and _rng.chance(float(pass_opt["prob"]) + pressure * 0.2):
+	if not pass_opt.is_empty() and _rng.chance(clampf((float(pass_opt["prob"]) + pressure * 0.2) * float(ins["pass"]), 0.0, 0.95)):
 		_pass(pl, pass_opt)
 		return
 	# Dribble: keep the ball, target handled by movement.
@@ -1279,6 +1323,7 @@ func _try_tackles(tick: int) -> void:
 		var sign_def := 1.0 if int(op["side"]) == 0 else -1.0
 		var in_own_box: bool = (op["pos"] as Vector2).distance_to(Vector2(0, -sign_def * HALF_L)) < 16.5
 		var attempt: float = 0.22 + float(press) * 0.035
+		attempt *= float(op.get("instr", {}).get("tackle", 1.0))
 		var penalty_zone: bool = (op["pos"] as Vector2).distance_to(Vector2(0, -sign_def * HALF_L)) < 13.0 and absf((op["pos"] as Vector2).x) < 20.16
 		if in_own_box:
 			attempt *= 0.15

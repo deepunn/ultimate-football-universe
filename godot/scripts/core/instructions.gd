@@ -1,0 +1,63 @@
+extends RefCounted
+## Individual player instructions: one instruction per player on top of the
+## team instructions. Each entry is a small set of factors the positional
+## engine reads where the behaviour happens (movement target, chasing, shot vs
+## pass choice, tackle eagerness, marking tightness, stamina cost), so an
+## instruction changes that player's real behaviour instead of a label.
+##
+## The factors are deliberately bounded: an instruction tilts a player's
+## decisions, it never overrides attributes, pressure or the match situation.
+
+const DEFAULT := "balanced"
+
+## id -> factors (see above) plus a human label and a one-line description.
+##   y       extra forward (+) or backward (-) metres in the shape target
+##   x       lateral multiplier for the shape target (wide > 1, inside < 1)
+##   shoot   multiplier on the shot decision
+##   pass    multiplier on the pass decision
+##   chase   1 = always join the chase for the ball, -1 = only when closest
+##   tackle  multiplier on the tackle attempt rate
+##   mark    how tightly a defender sticks to his marked opponent (0-1)
+##   stamina multiplier on stamina drain
+const CATALOG := {
+	"balanced": {"label": "Balanced", "desc": "No special instruction.", "y": 0.0, "x": 1.0, "shoot": 1.0, "pass": 1.0, "chase": 0, "tackle": 1.0, "mark": 0.55, "stamina": 1.0},
+	"attack": {"label": "Attack", "desc": "Push higher and look for the shot.", "y": 7.0, "x": 1.0, "shoot": 1.25, "pass": 1.0, "chase": 0, "tackle": 0.90, "mark": 0.45, "stamina": 1.05},
+	"defend": {"label": "Defend", "desc": "Drop deeper and challenge more.", "y": -7.0, "x": 0.90, "shoot": 0.80, "pass": 1.0, "chase": 0, "tackle": 1.15, "mark": 0.65, "stamina": 0.95},
+	"press": {"label": "Press", "desc": "Always close down the ball and duel harder.", "y": 2.0, "x": 1.0, "shoot": 1.0, "pass": 0.95, "chase": 1, "tackle": 1.25, "mark": 0.60, "stamina": 1.25},
+	"hold": {"label": "Hold position", "desc": "Stay in shape: chase only when closest.", "y": -2.0, "x": 0.95, "shoot": 0.95, "pass": 1.0, "chase": -1, "tackle": 0.85, "mark": 0.70, "stamina": 0.85},
+	"shoot": {"label": "Shoot on sight", "desc": "Take the shot instead of the pass.", "y": 3.0, "x": 1.0, "shoot": 1.6, "pass": 0.90, "chase": 0, "tackle": 1.0, "mark": 0.50, "stamina": 1.0},
+	"pass": {"label": "Look for the pass", "desc": "Prefer the pass over the shot.", "y": 0.0, "x": 1.0, "shoot": 0.55, "pass": 1.15, "chase": 0, "tackle": 1.0, "mark": 0.55, "stamina": 1.0},
+	"wide": {"label": "Stay wide", "desc": "Hug the touchline when attacking.", "y": 0.0, "x": 1.35, "shoot": 1.0, "pass": 1.0, "chase": 0, "tackle": 1.0, "mark": 0.55, "stamina": 1.0},
+	"inside": {"label": "Cut inside", "desc": "Come infield into the pockets.", "y": 2.0, "x": 0.55, "shoot": 1.10, "pass": 1.0, "chase": 0, "tackle": 1.0, "mark": 0.55, "stamina": 1.0},
+	"tight": {"label": "Tight marking", "desc": "Stick to your man, win more duels.", "y": -2.0, "x": 1.0, "shoot": 1.0, "pass": 1.0, "chase": 0, "tackle": 1.10, "mark": 0.85, "stamina": 1.05},
+	"zonal": {"label": "Zonal marking", "desc": "Keep your zone and pass markers on.", "y": 0.0, "x": 1.0, "shoot": 1.0, "pass": 1.0, "chase": 0, "tackle": 0.95, "mark": 0.30, "stamina": 0.95},
+}
+
+## Cycle order used by the UI: the default first, then by family.
+const ORDER := ["balanced", "attack", "defend", "press", "hold", "shoot", "pass", "wide", "inside", "tight", "zonal"]
+
+
+static func valid(id: String) -> bool:
+	return CATALOG.has(id)
+
+
+static func factors(id: String) -> Dictionary:
+	## Factors for an instruction; an unknown id (old save, sold player)
+	## behaves as balanced.
+	return CATALOG.get(id, CATALOG[DEFAULT])
+
+
+static func label(id: String) -> String:
+	return str(factors(id)["label"])
+
+
+static func desc(id: String) -> String:
+	return str(factors(id)["desc"])
+
+
+static func next(id: String) -> String:
+	## Next instruction in the cycle (wraps around).
+	var idx: int = ORDER.find(id)
+	if idx < 0:
+		return ORDER[0]
+	return ORDER[(idx + 1) % ORDER.size()]

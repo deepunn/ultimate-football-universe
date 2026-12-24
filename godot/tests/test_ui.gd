@@ -238,7 +238,7 @@ func _run() -> void:
 	cs = app.current_screen
 	cs._show_tab("tactics")
 	await _frames(2)
-	_check(cs._content.get_child_count() == 4, "tactics tab renders (head + formation + XI + instructions)")
+	_check(cs._content.get_child_count() == 5, "tactics tab renders (head + formation + XI + individual instructions + team instructions)")
 	cs._on_formation_selected("4-4-2")
 	await _frames(2)
 	_check(app.career.current_club().formation == "4-4-2", "formation change applied to club")
@@ -258,6 +258,14 @@ func _run() -> void:
 	_check(slider_found, "tactics sliders exist")
 	var tac_values: Array = app.career.current_club().tactics.values()
 	_check(tac_values.has(5), "slider change writes into club tactics")
+	# Individual instructions cycle through the tactics tab and reach the plan.
+	var instr_pid: String = str(app.career.current_club().best_xi(app.career.world.players)[10])
+	var before_instr: String = app.career.get_instruction(instr_pid)
+	cs._on_cycle_instruction(instr_pid)
+	await _frames(2)
+	_check(app.career.get_instruction(instr_pid) != before_instr, "cycling through the tactics tab changes the player's instruction")
+	_check(app.career.instruction_plan().has(instr_pid), "the instructed player is in the match plan")
+	app.career.set_instruction(instr_pid, "balanced")
 
 	# Transfers tab: buy then sell through the UI handlers.
 	cs._show_tab("transfers")
