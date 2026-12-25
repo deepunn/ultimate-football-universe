@@ -4,6 +4,7 @@ extends RefCounted
 ## (AppSettings) so colour-blind and high-contrast modes restyle every screen.
 
 const AppSettings = preload("res://scripts/core/app_settings.gd")
+const AudioLibrary = preload("res://scripts/core/audio_library.gd")
 
 static var BG := Color("0E1116")
 static var SURFACE := Color("161A21")
@@ -17,8 +18,35 @@ static var MUTED := Color("9AA3B2")
 static var RED := Color("E53935")
 static var OUTLINE := Color("3A4150")
 
+const FONT_BODY := "res://assets/fonts/Barlow-Regular.ttf"
+const FONT_BODY_MEDIUM := "res://assets/fonts/Barlow-Medium.ttf"
+const FONT_BODY_SEMIBOLD := "res://assets/fonts/Barlow-SemiBold.ttf"
+const FONT_CONDENSED := "res://assets/fonts/BarlowCondensed-SemiBold.ttf"
+const FONT_CONDENSED_BOLD := "res://assets/fonts/BarlowCondensed-Bold.ttf"
+const FONT_CONDENSED_BLACK := "res://assets/fonts/BarlowCondensed-ExtraBold.ttf"
+
 static var _bold_font: Font = null
 static var _regular_font: Font = null
+static var _medium_font: Font = null
+static var _display_font: Font = null
+static var _display_black_font: Font = null
+static var _click_player: AudioStreamPlayer = null
+static var _hover_player: AudioStreamPlayer = null
+
+
+static func _load_font(path: String, fallback_weight: int) -> Font:
+	## Loads a bundled OFL typeface, falling back to a system sans-serif so the
+	## game still renders if the asset pack is missing.
+	if FileAccess.file_exists(path):
+		# Loaded directly from the raw TTF so bundled fonts work without the
+		# editor import cache (including in exported builds via assets/*).
+		var ff := FontFile.new()
+		if ff.load_dynamic_font(path) == OK:
+			return ff
+	var sf := SystemFont.new()
+	sf.font_names = PackedStringArray(["sans-serif", "Roboto", "Noto Sans"])
+	sf.font_weight = fallback_weight
+	return sf
 
 
 static func apply_palette(mode: String) -> void:
@@ -39,20 +67,32 @@ static func apply_palette(mode: String) -> void:
 
 static func bold_font() -> Font:
 	if _bold_font == null:
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray(["sans-serif", "Roboto", "Noto Sans"])
-		f.font_weight = 700
-		_bold_font = f
+		_bold_font = _load_font(FONT_CONDENSED, 600)
 	return _bold_font
 
 
 static func regular_font() -> Font:
 	if _regular_font == null:
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray(["sans-serif", "Roboto", "Noto Sans"])
-		f.font_weight = 400
-		_regular_font = f
+		_regular_font = _load_font(FONT_BODY, 400)
 	return _regular_font
+
+
+static func medium_font() -> Font:
+	if _medium_font == null:
+		_medium_font = _load_font(FONT_BODY_MEDIUM, 500)
+	return _medium_font
+
+
+static func display_font() -> Font:
+	if _display_font == null:
+		_display_font = _load_font(FONT_CONDENSED_BOLD, 700)
+	return _display_font
+
+
+static func display_black_font() -> Font:
+	if _display_black_font == null:
+		_display_black_font = _load_font(FONT_CONDENSED_BLACK, 800)
+	return _display_black_font
 
 
 static func label(text: String, size: int = 16, color = null, bold: bool = false) -> Label:
@@ -110,7 +150,39 @@ static func button(text: String, cb: Callable = Callable(), accent: bool = false
 		b.add_theme_color_override("font_disabled_color", Color("5A6270"))
 	if cb.is_valid():
 		b.pressed.connect(cb)
+	b.pressed.connect(play_click)
+	b.mouse_entered.connect(play_hover)
 	return b
+
+
+static func _ui_player(which: String) -> AudioStreamPlayer:
+	var loop := Engine.get_main_loop()
+	if loop == null or not (loop is SceneTree):
+		return null
+	var p := AudioStreamPlayer.new()
+	p.stream = AudioLibrary.stream(which)
+	p.bus = "Master"
+	(loop as SceneTree).root.add_child(p)
+	return p
+
+
+static func play_click() -> void:
+	## Soft UI click for every button; safe in headless tests.
+	if _click_player == null or not is_instance_valid(_click_player):
+		_click_player = _ui_player("click")
+		if _click_player != null:
+			_click_player.volume_db = -9.0
+	if _click_player != null and _click_player.stream != null:
+		_click_player.play()
+
+
+static func play_hover() -> void:
+	if _hover_player == null or not is_instance_valid(_hover_player):
+		_hover_player = _ui_player("hover")
+		if _hover_player != null:
+			_hover_player.volume_db = -16.0
+	if _hover_player != null and _hover_player.stream != null and not _hover_player.playing:
+		_hover_player.play()
 
 
 static func small_button(text: String, cb: Callable = Callable()) -> Button:

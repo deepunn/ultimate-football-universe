@@ -9,6 +9,7 @@ const ClubData = preload("res://scripts/data/club.gd")
 const PlayerData = preload("res://scripts/data/player.gd")
 const LeagueData = preload("res://scripts/data/league.gd")
 const LeagueSim = preload("res://scripts/sim/league_sim.gd")
+const PlayerRealism = preload("res://scripts/core/player_realism.gd")
 
 const SQUAD_TEMPLATE := ["GK", "GK", "DC", "DC", "DC", "DC", "DL", "DL", "DR", "DR", "DM", "DM",
 	"MC", "MC", "MC", "MC", "AMC", "AMC", "AML", "AML", "AMR", "ST", "ST", "ST"]
@@ -210,6 +211,8 @@ static func _make_real_player(id: int, seed_value: int, club, league_strength: i
 	p.morale = nr.randi_range(55, 85)
 	p.form = nr.randi_range(45, 75)
 	p.fitness = 100
+	p.leadership = PlayerRealism.initial_leadership(p)
+	p.confidence = PlayerRealism.initial_confidence(p)
 	return p
 
 
@@ -447,6 +450,8 @@ static func _make_player(id: int, pos: String, club, cdef: Dictionary, rng) -> P
 	p.morale = rng.range_i(55, 85)
 	p.form = rng.range_i(45, 75)
 	p.fitness = 100
+	p.leadership = PlayerRealism.initial_leadership(p)
+	p.confidence = PlayerRealism.initial_confidence(p)
 	return p
 
 

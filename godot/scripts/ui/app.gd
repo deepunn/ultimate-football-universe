@@ -13,6 +13,7 @@ const PhoneScreen = preload("res://scripts/ui/phone_screen.gd")
 const SettingsScreen = preload("res://scripts/ui/settings_screen.gd")
 const AppSettings = preload("res://scripts/core/app_settings.gd")
 const ModManager = preload("res://scripts/core/mod_manager.gd")
+const AudioLibrary = preload("res://scripts/core/audio_library.gd")
 
 var career = null
 var world_preview = null
@@ -23,6 +24,7 @@ var text_scale := 1.0
 var reduced_motion := false
 var color_mode := "default"
 var audio_volume := 0.7
+var _music: AudioStreamPlayer = null
 
 
 func _ready() -> void:
@@ -35,6 +37,7 @@ func _ready() -> void:
 	audio_volume = float(st.get("audio_volume", 0.7))
 	UI.apply_palette(color_mode)
 	_apply_audio_bus()
+	_ensure_music()
 	get_window().content_scale_factor = text_scale
 	var bg := ColorRect.new()
 	bg.color = UI.BG
@@ -83,11 +86,34 @@ func _set_screen(screen: Control) -> void:
 	add_child(screen)
 
 
+func _ensure_music() -> void:
+	## Looping menu theme from the bundled audio pack (synth fallback).
+	if _music != null:
+		return
+	_music = AudioStreamPlayer.new()
+	_music.stream = AudioLibrary.stream("theme")
+	_music.volume_db = -15.0
+	add_child(_music)
+
+
+func set_menu_music(on: bool) -> void:
+	_ensure_music()
+	if _music == null:
+		return
+	if on:
+		if not _music.playing:
+			_music.play()
+	elif _music.playing:
+		_music.stop()
+
+
 func show_menu() -> void:
+	set_menu_music(true)
 	_set_screen(MenuScreen.new().build(self))
 
 
 func show_new_career() -> void:
+	set_menu_music(true)
 	if world_preview == null:
 		preview_seed = int(Time.get_unix_time_from_system()) % 1000000 + 1
 		_set_screen(_loading_screen("BUILDING FOOTBALL WORLD..."))
@@ -153,6 +179,7 @@ func save_career(slot: int = 1) -> bool:
 
 
 func show_career() -> void:
+	set_menu_music(false)
 	_set_screen(CareerScreen.new().build(self))
 
 
@@ -187,6 +214,7 @@ func finish_first_half(ht_plan: Dictionary) -> Dictionary:
 
 
 func show_match(res: Dictionary) -> void:
+	set_menu_music(false)
 	_set_screen(MatchScreen.new().build(self, res))
 
 

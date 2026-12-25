@@ -14,6 +14,7 @@ const Transfers = preload("res://scripts/core/transfers.gd")
 const Loans = preload("res://scripts/core/loans.gd")
 const FreeAgents = preload("res://scripts/core/free_agents.gd")
 const AiManager = preload("res://scripts/sim/ai_manager.gd")
+const PlayerRealism = preload("res://scripts/core/player_realism.gd")
 const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const Weather = preload("res://scripts/core/weather.gd")
 const AppSettings = preload("res://scripts/core/app_settings.gd")
@@ -29,6 +30,7 @@ const Talks = preload("res://scripts/core/talks.gd")
 const TeamTalk = preload("res://scripts/core/team_talk.gd")
 const Commentary = preload("res://scripts/core/commentary.gd")
 const AudioSynth = preload("res://scripts/core/audio_synth.gd")
+const AudioLibrary = preload("res://scripts/core/audio_library.gd")
 const Cup = preload("res://scripts/core/cup.gd")
 const Continental = preload("res://scripts/core/continental.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
@@ -61,6 +63,8 @@ func _init() -> void:
 		["promotion_relegation", _test_promotion_relegation],
 		["tactics", _test_tactics],
 		["transfers", _test_transfers],
+		["transfer_realism", _test_transfer_realism],
+		["player_realism", _test_player_realism],
 		["windows_scouting_youth", _test_windows_scouting_youth],
 		["loans_and_free_agents", _test_loans_and_free_agents],
 		["cup", _test_cup],
@@ -81,6 +85,7 @@ func _init() -> void:
 		["weather", _test_weather],
 		["commentary", _test_commentary],
 		["audio_synth", _test_audio_synth],
+		["audio_library", _test_audio_library],
 		["app_settings", _test_app_settings],
 		["match_depth", _test_match_depth],
 		["half_time_management", _test_half_time_management],
@@ -1384,6 +1389,9 @@ func _test_real_world() -> void:
 	w.players["P00001"].overall = 77
 	w.players["P00001"].set_attr("passing", 88)
 	w.players["P00001"].season_stats["goals"] = 3
+	w.players["P00001"].confidence = 71
+	w.players["P00001"].leadership = 66
+	w.players["P00001"].relationships = {"P00002": 33}
 	var ok: bool = SaveSystem.save_slot(5, career.to_dict(), {"manager": "Real Tester"})
 	_check(ok, "real world career saves")
 	var size: int = FileAccess.get_file_as_bytes(SaveSystem.slot_path(5)).size()
@@ -1391,6 +1399,17 @@ func _test_real_world() -> void:
 	var loaded = Career.from_dict(SaveSystem.load_slot(5))
 	_check(loaded.world.players.size() == w.players.size(), "all real players roundtrip")
 	_check(int(loaded.world.players["P00001"].attr("passing")) == 88 and int(loaded.world.players["P00001"].overall) == 77, "player attributes roundtrip")
+	_check(int(loaded.world.players["P00001"].confidence) == 71 and int(loaded.world.players["P00001"].leadership) == 66, "confidence and leadership roundtrip in the compact real save")
+	_check(PlayerRealism.relationship(loaded.world, "P00001", "P00002") == 33, "dressing-room relationships roundtrip in the compact real save")
+	# Old real saves (written before the realism columns existed) still load.
+	var raw_old: Dictionary = career.to_dict()
+	raw_old["world"]["cols"].erase("confidence")
+	raw_old["world"]["cols"].erase("leadership")
+	raw_old["world"].erase("relationships")
+	var old_real = Career.from_dict(raw_old)
+	var op = old_real.world.players["P00001"]
+	_check(int(op.confidence) >= 30 and int(op.confidence) <= 82 and int(op.leadership) >= 1 and int(op.leadership) <= 99, "old real saves derive confidence and leadership on load")
+	_check(op.relationships.is_empty(), "old real saves load with no stored relationships")
 	_check(int(loaded.world.players["P00001"].season_stats["goals"]) == 3, "season stats roundtrip")
 	var lid: String = w.clubs[club_id].league_id
 	_check(loaded.world.leagues[lid].fixtures.size() == w.leagues[lid].fixtures.size(), "fixtures regenerated identically")
@@ -1659,6 +1678,33 @@ func _test_audio_synth() -> void:
 	_check(AudioSynth.is_looped(crowd), "crowd ambience loops")
 	_check(not AudioSynth.is_looped(AudioSynth.stream_for("whistle")), "short effects do not loop")
 	_check(AudioSynth.sound("crowd").size() > AudioSynth.sound("kick").size(), "crowd loop is the longest sound")
+
+
+func _test_audio_library() -> void:
+	print("[audio library]")
+	_check(AudioLibrary.FILES.size() == 14, "audio pack ships 14 cues")
+	var loop_kinds := ["ambience", "chant", "rain", "theme"]
+	var lengths := {}
+	for k in AudioLibrary.FILES.keys():
+		_check(AudioLibrary.has_asset(k), "bundled audio asset exists for %s" % k)
+		var st: AudioStream = AudioLibrary.stream(k)
+		_check(st is AudioStreamWAV, "%s loads as a WAV stream" % k)
+		if st is AudioStreamWAV:
+			var w: AudioStreamWAV = st
+			lengths[k] = w.get_length()
+			_check(w.mix_rate == 44100 and w.stereo and w.format == AudioStreamWAV.FORMAT_16_BITS, "%s is 44.1 kHz stereo 16-bit" % k)
+			_check(w.get_length() > 0.03, "%s has audible length (%.2fs)" % [k, w.get_length()])
+			var should_loop: bool = k in loop_kinds
+			_check((w.loop_mode != AudioStreamWAV.LOOP_DISABLED) == should_loop, "%s loop flag matches" % k)
+			if should_loop:
+				_check(w.loop_begin == 0 and absi(w.loop_end - int(round(w.get_length() * float(w.mix_rate)))) <= 2, "%s loops the full clip" % k)
+	_check(lengths.get("ambience", 0.0) > 80.0 and lengths.get("theme", 0.0) > 60.0, "ambience and menu theme are full-length beds")
+	_check(lengths.get("click", 99.0) < 0.2 and lengths.get("whistle", 99.0) < 2.0, "UI click and whistle are short one-shots")
+	_check(AudioLibrary.stream("ambience") == AudioLibrary.stream("ambience"), "audio streams are cached")
+	_check(AudioLibrary.is_loaded("theme") and AudioLibrary.is_loaded("menu"), "loaded assets are tracked through aliases")
+	_check(AudioLibrary.canonical("crowd") == "ambience" and AudioLibrary.canonical("cheer") == "goal" and AudioLibrary.canonical("menu") == "theme" and AudioLibrary.canonical("music") == "theme", "legacy cue names map to the audio pack")
+	var fallback: AudioStream = AudioLibrary.stream("mystery_cue")
+	_check(fallback != null and fallback is AudioStreamWAV, "unknown cues fall back to the synth generator")
 
 
 func _test_app_settings() -> void:
@@ -3191,7 +3237,7 @@ func _test_half_time_management() -> void:
 	var inj_minute := 0
 	var inj_days := 0
 	for ev in r1i["events"]:
-		if str(ev.get("type", "")) == "injury":
+		if str(ev.get("type", "")) == "injury" and str(ev.get("team", "")) == "away":
 			inj_pid = str(ev["player"])
 			inj_minute = int(ev["minute"])
 			inj_days = int(ev.get("days", 0))
@@ -3278,3 +3324,281 @@ func _test_half_time_management() -> void:
 	_check(int(c2.matches_managed) == 1 and c2.current_league().round_index == 1 and c2.last_match == one_call, "play_next_match(true) advances the career identically")
 	# A talk/sub changes the match relative to the untouched baseline or at least records them.
 	_check(finish_res.get("team_talk", {}).get("id", "") == "calm" and not third_plan.has("team_talk"), "the half-time plan is applied on the interactive path and absent when no talk is chosen")
+
+
+func _test_transfer_realism() -> void:
+	print("[transfer realism: bonuses, installments, exchanges, bidding wars]")
+	# --- Bonus / signing-bonus negotiation ---
+	var w = WorldGenerator.generate(24680, ["TR"])
+	var user = w.clubs[w.leagues["TR_L1"].club_ids[0]]
+	user.budget = maxi(int(user.budget), 40_000_000)
+	user.wage_budget = maxi(int(user.wage_budget), 4_000_000)
+	var target = null
+	var seller = null
+	for cid in w.clubs.keys():
+		if cid == user.id:
+			continue
+		var c = w.clubs[cid]
+		if c.player_ids.size() <= Transfers.MIN_SQUAD:
+			continue
+		for pid in c.player_ids:
+			var p = w.players[pid]
+			if int(p.overall) >= 58:
+				target = p
+				seller = c
+				break
+		if target != null:
+			break
+	_check(target != null and seller != null, "a bonus-deal target exists")
+	if target != null:
+		var fee: int = Transfers.asking_price(w, target)
+		var demand: int = Transfers.wage_demand(target, user)
+		var pkg: Dictionary = Transfers.bid_with_bonuses(fee, 250000, 50000, 5000, 10000)
+		_check(int(pkg["total_upfront"]) == fee + 250000, "bid package totals fee plus signing bonus upfront")
+		var no_bonus: Dictionary = Transfers.evaluate_bid_with_bonuses(w, user, target, Transfers.bid_with_bonuses(fee, 0, 0, 0, 0), demand - 200)
+		_check(no_bonus["status"] == "rejected" and str(no_bonus["reason"]).contains("signing bonus"), "low wage without a signing bonus is rejected")
+		var low_bonus: Dictionary = Transfers.evaluate_bid_with_bonuses(w, user, target, Transfers.bid_with_bonuses(fee, 100, 0, 0, 0), demand - 200)
+		_check(low_bonus["status"] == "counter" and int(low_bonus.get("counter_signing_bonus", 0)) > 100, "a token signing bonus gets a counter for the shortfall")
+		var needed: int = int(low_bonus.get("counter_signing_bonus", 0))
+		var bridged: Dictionary = Transfers.evaluate_bid_with_bonuses(w, user, target, Transfers.bid_with_bonuses(fee, needed, 50000, 5000, 10000), demand - 200)
+		_check(bridged["status"] == "accepted" and bool(bridged.get("bonus_bridged_gap", false)), "signing bonus covering half the annual wage gap is accepted")
+		var budget_before: int = int(user.budget)
+		var accepted: Dictionary = Transfers.submit_bid_with_bonuses(w, user, target.id, Transfers.bid_with_bonuses(fee, needed, 50000, 5000, 10000), demand - 200)
+		_check(bool(accepted.get("ok", false)) and target.club_id == user.id and user.player_ids.has(target.id), "accepted bonus bid completes the transfer")
+		_check(int(user.budget) == budget_before - (int(accepted["fee"]) + needed), "fee plus signing bonus leave the buyer's budget")
+		_check(int(target.signing_bonus) == needed and int(target.loyalty_bonus) == 50000 and int(target.appearance_bonus) == 5000 and int(target.goal_bonus) == 10000, "bonus terms are stored on the player")
+
+	# --- Installment payments ---
+	var wi = WorldGenerator.generate(13579, ["TR"])
+	var buyer_i = wi.clubs[wi.leagues["TR_L1"].club_ids[0]]
+	buyer_i.budget = 60_000_000
+	buyer_i.wage_budget = maxi(int(buyer_i.wage_budget), 4_000_000)
+	var inst_target = null
+	var inst_seller = null
+	for cid in wi.clubs.keys():
+		if cid == buyer_i.id:
+			continue
+		var c = wi.clubs[cid]
+		if c.player_ids.size() <= Transfers.MIN_SQUAD + 1:
+			continue
+		inst_target = wi.players[c.player_ids[0]]
+		inst_seller = c
+		break
+	_check(inst_target != null and inst_seller != null, "an installment target exists")
+	if inst_target != null:
+		inst_target.value = 12_000_000
+		var ifee: int = Transfers.asking_price(wi, inst_target)
+		var idemand: int = Transfers.wage_demand(inst_target, buyer_i)
+		_check(ifee > 5_000_000, "installment target fee exceeds the installment threshold (%s)" % Transfers._short_money(ifee))
+		var ibid: Dictionary = Transfers.bid_with_bonuses(ifee, 100000, 0, 0, 0)
+		ibid["fee_installments"] = 3
+		var b_before: int = int(buyer_i.budget)
+		var s_before: int = int(inst_seller.budget)
+		var ires: Dictionary = Transfers.submit_bid_with_bonuses(wi, buyer_i, inst_target.id, ibid, idemand)
+		_check(bool(ires.get("ok", false)) and inst_target.club_id == buyer_i.id, "installment transfer completes")
+		_check(int(inst_target.fee_installments) == 3 and int(inst_target.installments_paid) == 1 and str(inst_target.installment_payee_id) == inst_seller.id, "installment terms and payee are recorded on the player")
+		var per: int = int(inst_target.installment_amount)
+		_check(int(buyer_i.budget) == b_before - (per + 100000), "buyer pays the first installment plus the signing bonus")
+		_check(int(inst_seller.budget) == s_before + per, "seller receives the first installment")
+		var b2: int = int(buyer_i.budget)
+		var s2: int = int(inst_seller.budget)
+		var lines: Array = Transfers.process_installments(wi)
+		_check(lines.size() == 1 and int(inst_target.installments_paid) == 2, "next installment is paid at the rollover")
+		_check(int(buyer_i.budget) == b2 - per and int(inst_seller.budget) == s2 + per, "installment moves from buyer to the original seller")
+		var lines2: Array = Transfers.process_installments(wi)
+		_check(lines2.size() == 1 and int(inst_target.installments_paid) == 3 and Transfers.process_installments(wi).is_empty(), "final installment is paid and no further lines are produced")
+
+	# --- Player exchange ---
+	var we = WorldGenerator.generate(97531, ["TR"])
+	var ex_buyer = we.clubs[we.leagues["TR_L1"].club_ids[0]]
+	var ex_seller = we.clubs[we.leagues["TR_L1"].club_ids[1]]
+	ex_buyer.budget = 30_000_000
+	ex_seller.budget = 30_000_000
+	ex_buyer.wage_budget = maxi(int(ex_buyer.wage_budget), 5_000_000)
+	ex_seller.wage_budget = maxi(int(ex_seller.wage_budget), 5_000_000)
+	var bp = we.players[ex_buyer.player_ids[1]]
+	var sp = we.players[ex_seller.player_ids[1]]
+	var wrong: Dictionary = Transfers.propose_exchange(we, ex_buyer, ex_seller, sp.id, bp.id, 0)
+	_check(not wrong["ok"] and str(wrong["reason"]).contains("do not own"), "an exchange with a player you do not own is rejected")
+	var eb_before: int = ex_buyer.player_ids.size()
+	var es_before: int = ex_seller.player_ids.size()
+	var bp_val: int = int(bp.value)
+	var sp_val: int = int(sp.value)
+	var diff: int = sp_val - bp_val
+	var eb_budget: int = int(ex_buyer.budget)
+	var es_budget: int = int(ex_seller.budget)
+	var af1: int = Transfers.agent_fee_on_transfer(maxi(bp_val, 1), bp)
+	var af2: int = Transfers.agent_fee_on_transfer(maxi(sp_val, 1), sp)
+	var exres: Dictionary = Transfers.propose_exchange(we, ex_buyer, ex_seller, bp.id, sp.id, 0)
+	_check(bool(exres.get("ok", false)) and bp.club_id == ex_seller.id and sp.club_id == ex_buyer.id, "exchange swaps both players between clubs")
+	_check(ex_buyer.player_ids.has(sp.id) and not ex_buyer.player_ids.has(bp.id) and ex_seller.player_ids.has(bp.id) and not ex_seller.player_ids.has(sp.id), "squad lists reflect the exchange")
+	_check(ex_buyer.player_ids.size() == eb_before and ex_seller.player_ids.size() == es_before, "squad sizes stay unchanged in an exchange")
+	var expect_buyer: int = eb_budget - maxi(diff, 0) - af1
+	var expect_seller: int = es_budget + maxi(diff, 0) - af2
+	_check(int(ex_buyer.budget) == expect_buyer and int(ex_seller.budget) == expect_seller, "exchange balances the value gap and agent fees between the clubs")
+	_check(int(sp.squad_number) > 0 and int(bp.squad_number) > 0, "swapped players receive squad numbers")
+
+	# --- AI bidding war ---
+	var wb = WorldGenerator.generate(11111, ["TR", "EN"])
+	var war_player = null
+	var war_seller = null
+	var war_club_ids: Array = []
+	for cid in wb.clubs.keys():
+		var c = wb.clubs[cid]
+		if c.player_ids.size() > Transfers.MIN_SQUAD + 4:
+			war_club_ids.append(cid)
+	for cid in war_club_ids:
+		wb.clubs[cid].budget = 40_000_000
+	for cid in war_club_ids:
+		var c = wb.clubs[cid]
+		for pid in c.player_ids:
+			var p = wb.players[pid]
+			if int(p.overall) >= 70 and int(p.overall) <= 78:
+				war_player = p
+				war_seller = c
+				break
+		if war_player != null:
+			break
+	_check(war_player != null and war_seller != null, "a bidding-war target exists")
+	if war_player != null:
+		war_player.transfer_listed = true
+		war_player.transfer_listed_price = Transfers.asking_price(wb, war_player)
+		var war_lines: Array = []
+		var war_seed := 1
+		while war_lines.is_empty() and war_seed <= 30:
+			war_lines = AiManager.ai_bidding_war(wb, Rng.new(war_seed), war_player.id, "")
+			war_seed += 1
+		_check(not war_lines.is_empty() and war_lines.size() >= 2, "at least two interested AI clubs start a bidding war")
+		_check(war_player.club_id != war_seller.id and not war_seller.player_ids.has(war_player.id), "the bidding war moves the player to the winning club")
+		_check(int(wb.players[war_player.id].overall) == int(war_player.overall), "player integrity holds after the bidding war")
+
+	# --- Player field save roundtrip ---
+	var wp = WorldGenerator.generate(22222, ["TR"])
+	var pt = wp.players[wp.clubs[wp.leagues["TR_L1"].club_ids[0]].player_ids[0]]
+	pt.signing_bonus = 123456
+	pt.loyalty_bonus = 654321
+	pt.appearance_bonus = 4321
+	pt.goal_bonus = 8765
+	pt.fee_installments = 4
+	pt.installments_paid = 2
+	pt.installment_amount = 1000000
+	pt.installment_due_month = 7
+	pt.installment_payee_id = "X1"
+	pt.confidence = 73
+	pt.leadership = 64
+	pt.relationships = {"P00002": 25, "P00003": -10}
+	var restored = PlayerData.from_dict(pt.to_dict())
+	_check(restored.signing_bonus == 123456 and restored.loyalty_bonus == 654321 and restored.appearance_bonus == 4321 and restored.goal_bonus == 8765, "bonus fields survive a save roundtrip")
+	_check(restored.fee_installments == 4 and restored.installments_paid == 2 and restored.installment_amount == 1000000 and restored.installment_due_month == 7 and restored.installment_payee_id == "X1", "installment fields survive a save roundtrip")
+	_check(restored.confidence == 73 and restored.leadership == 64 and int(restored.relationships.get("P00002", 0)) == 25 and int(restored.relationships.get("P00003", 0)) == -10, "confidence, leadership and relationships survive a save roundtrip")
+
+
+func _test_player_realism() -> void:
+	print("[player realism: confidence, leadership, relationships]")
+	var w = WorldGenerator.generate(31337, ["TR"])
+	var club = w.clubs[w.leagues["TR_L1"].club_ids[0]]
+	var opp = w.clubs[w.leagues["TR_L1"].club_ids[1]]
+	# --- Initialisation ---
+	var init_ok := true
+	var conf_ok := true
+	for pid in club.player_ids:
+		var p = w.players[pid]
+		if int(p.leadership) != clampi(int(round(p.attr("leadership"))), 1, 99):
+			init_ok = false
+		if int(p.confidence) < 30 or int(p.confidence) > 82:
+			conf_ok = false
+	_check(init_ok, "leadership initialises from the leadership attribute")
+	_check(conf_ok, "confidence initialises from morale and form in a sane band")
+	var cap = PlayerRealism.captain(w, club)
+	var max_lead := 0
+	for pid in club.player_ids:
+		max_lead = maxi(max_lead, int(w.players[pid].leadership))
+	_check(cap != null and int(cap.leadership) == max_lead, "captain is the highest-leadership player in the squad")
+	var tl: float = PlayerRealism.team_leadership(w, club)
+	_check(tl >= 20.0 and tl <= 99.0, "team leadership averages the top three leaders (%.0f)" % tl)
+	# --- Relationships ---
+	var p1 = w.players[club.player_ids[0]]
+	var p2 = w.players[club.player_ids[1]]
+	PlayerRealism.set_relationship(w, p1.id, p2.id, 72)
+	_check(PlayerRealism.relationship(w, p1.id, p2.id) == 72 and PlayerRealism.relationship(w, p2.id, p1.id) == 72, "relationships are stored symmetrically")
+	PlayerRealism.adjust_relationship(w, p1.id, p2.id, -10)
+	_check(PlayerRealism.relationship(w, p1.id, p2.id) == 62 and PlayerRealism.relationship(w, p2.id, p1.id) == 62, "relationship adjustments apply to both players")
+	_check(is_equal_approx(PlayerRealism.squad_chemistry(w, club), 62.0), "squad chemistry averages stored dressing-room links")
+	PlayerRealism.set_relationship(w, p1.id, p2.id, 50)
+	_check(is_equal_approx(PlayerRealism.squad_chemistry(w, club), 50.0) and not p1.relationships.has(p2.id), "neutral relationships are not stored (sparse save)")
+	# --- Post-match confidence, leadership buffering and bonds ---
+	var pa = w.players[club.player_ids[2]]
+	var pb = w.players[club.player_ids[3]]
+	var regular = w.players[opp.player_ids[0]]
+	var leader_l = w.players[opp.player_ids[1]]
+	var regular_l = w.players[opp.player_ids[2]]
+	for x in [pa, pb, regular, leader_l, regular_l]:
+		x.confidence = 50
+	pa.leadership = 82
+	pb.leadership = 38
+	leader_l.leadership = 85
+	regular_l.leadership = 32
+	var res = {"home_id": club.id, "away_id": opp.id, "home_goals": 2, "away_goals": 0, "motm": pa.id,
+		"player_ratings": [
+			{"id": pa.id, "team": "home", "rating": 8.6, "goals": 2},
+			{"id": pb.id, "team": "home", "rating": 5.2, "goals": 0},
+			{"id": regular.id, "team": "away", "rating": 5.5, "goals": 0},
+			{"id": leader_l.id, "team": "away", "rating": 5.0, "goals": 0},
+			{"id": regular_l.id, "team": "away", "rating": 5.0, "goals": 0},
+		]}
+	PlayerRealism.post_match_update(w, res)
+	_check(int(pa.confidence) > 50, "a match-winning brace lifts confidence (%d)" % int(pa.confidence))
+	_check(int(pb.confidence) < 50 and int(regular.confidence) < 50, "poor ratings in a defeat dent confidence")
+	_check(int(leader_l.confidence) > int(regular_l.confidence), "high leadership softens confidence loss after defeat")
+	_check(PlayerRealism.relationship(w, pa.id, pb.id) > 50, "winning team-mates build a stronger dressing-room relationship")
+	_check(not pa.relationships.is_empty() and not pb.relationships.is_empty(), "post-match bonds persist on both players")
+	# --- Weekly dynamics: mentoring and bounds ---
+	var career = Career.create_with_world("Realism Coach", club.id, w)
+	var vet = cap
+	vet.leadership = 92
+	var young_pids: Array = []
+	for pid in club.player_ids:
+		if pid != vet.id and int(w.players[pid].age) <= 22:
+			young_pids.append(pid)
+	if young_pids.is_empty():
+		var forced = w.players[club.player_ids[2]]
+		forced.age = 20
+		young_pids.append(forced.id)
+	for yp in young_pids:
+		PlayerRealism.set_relationship(w, vet.id, yp, 50)
+	var mentored := false
+	for s in range(1, 40):
+		var lines: Array = PlayerRealism.weekly(w, career, Rng.new(s))
+		for yp in young_pids:
+			if PlayerRealism.relationship(w, vet.id, yp) > 50:
+				mentored = true
+		if not lines.is_empty():
+			# News lines are plain strings suitable for the inbox.
+			var text_ok := true
+			for ln in lines:
+				if typeof(ln) != TYPE_STRING or str(ln).is_empty():
+					text_ok = false
+			if not text_ok:
+				mentored = false
+	_check(mentored, "a veteran leader mentors a youngster over weekly sessions")
+	var bounds_ok := true
+	for pid in club.player_ids:
+		var q = w.players[pid]
+		if int(q.confidence) < PlayerRealism.CONF_MIN or int(q.confidence) > PlayerRealism.CONF_MAX:
+			bounds_ok = false
+	_check(bounds_ok, "confidence stays within its bounds through weekly dynamics")
+	# --- Wired into a real played match ---
+	var wm = WorldGenerator.generate(8080, ["TR"])
+	var cm = Career.create_with_world("Realism Match", wm.leagues["TR_L1"].club_ids[0], wm)
+	for pid in cm.current_club().player_ids:
+		wm.players[pid].relationships.clear()
+	cm.play_next_match(true)
+	var any_rel := false
+	for pid in cm.current_club().player_ids:
+		if not wm.players[pid].relationships.is_empty():
+			any_rel = true
+	_check(any_rel, "a played match populates dressing-room relationships")
+	var old_player = {"confidence": 50, "leadership": 50, "morale": 70, "form": 60}
+	# Legacy/old-save player dicts still normalise cleanly.
+	var legacy = PlayerData.from_dict({"id": "P99999", "attrs": {}})
+	_check(int(legacy.confidence) >= 20 and int(legacy.confidence) <= 90 and int(legacy.leadership) >= 1 and int(legacy.leadership) <= 99, "old-save players normalise their realism fields")

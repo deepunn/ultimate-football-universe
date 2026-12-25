@@ -15,6 +15,8 @@ const Boardroom = preload("res://scripts/core/boardroom.gd")
 const Talks = preload("res://scripts/core/talks.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
 const ModManager = preload("res://scripts/core/mod_manager.gd")
+const HeroBackdrop = preload("res://scripts/ui/hero_backdrop.gd")
+const ClubCrest = preload("res://scripts/ui/club_crest.gd")
 
 var _passed := 0
 var _failed := 0
@@ -39,6 +41,15 @@ func _frames(n: int = 2) -> void:
 		await process_frame
 
 
+func _has_script(node: Node, script_res) -> bool:
+	if node.get_script() == script_res:
+		return true
+	for c in node.get_children():
+		if _has_script(c, script_res):
+			return true
+	return false
+
+
 func _run() -> void:
 	print("== UFU UI smoke test ==")
 	SaveSystem.delete_slot(1)
@@ -50,6 +61,11 @@ func _run() -> void:
 	await _frames(3)
 	_check(app.current_screen != null, "menu screen is shown on boot")
 	_check(app.current_screen.get_child_count() > 0, "menu screen has content")
+	_check(_has_script(app.current_screen, HeroBackdrop), "menu screen renders the stadium key-art backdrop")
+	_check(app.get("_music") != null and app._music.stream != null, "menu theme music is wired")
+	UITheme.play_click()
+	await _frames(1)
+	_check(UITheme._click_player != null and UITheme._click_player.stream != null, "UI click sound player is initialised")
 
 	app.show_new_career()
 	await _frames(3)
@@ -71,6 +87,7 @@ func _run() -> void:
 	var cs = app.current_screen
 	_check(cs != null and cs.get("_content") != null, "career screen is shown")
 	_check(cs._content.get_child_count() > 0, "dashboard has content")
+	_check(_has_script(cs, ClubCrest), "career top bar and dashboard show procedural club crests")
 
 	# Phone-width layout pass: breakpoints, collapsible sidebar and table columns.
 	_check(Responsive.mode_for(480) == "phone" and Responsive.mode_for(700) == "compact" and Responsive.mode_for(1280) == "wide", "responsive breakpoints map widths to modes")
@@ -89,7 +106,7 @@ func _run() -> void:
 	_check(cs._layout_mode == "wide" and cs._sidebar_panel.visible and not cs._nav_toggle.visible, "wide layout restores the fixed sidebar")
 	cs._show_tab("squad")
 	await _frames(1)
-	_check(cs._squad_columns().size() == 8, "wide squad table shows all columns")
+	_check(cs._squad_columns().size() == 9, "wide squad table shows all columns")
 
 	cs._show_tab("squad")
 	await _frames(2)

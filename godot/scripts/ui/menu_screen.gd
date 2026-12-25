@@ -1,11 +1,13 @@
 extends Control
-## Main menu: New Career, Load Career, Quit.
+## Main menu: New Career, Load Career, Quit — set over a night stadium key art.
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
-const PitchBackdrop = preload("res://scripts/ui/pitch_backdrop.gd")
+const HeroBackdrop = preload("res://scripts/ui/hero_backdrop.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const WorldGenerator = preload("res://scripts/data/world_generator.gd")
+
+const VERSION_TEXT := "v1.1.0"
 
 var _app
 var _load_box: VBoxContainer
@@ -18,7 +20,7 @@ func build(app) -> Control:
 
 
 func _ready() -> void:
-	var backdrop = PitchBackdrop.new()
+	var backdrop = HeroBackdrop.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 
@@ -28,27 +30,40 @@ func _ready() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", Responsive.page_margin(width))
 	margin.add_theme_constant_override("margin_right", Responsive.page_margin(width))
-	margin.add_theme_constant_override("margin_top", 20 if narrow else 36)
-	margin.add_theme_constant_override("margin_bottom", 20 if narrow else 28)
+	margin.add_theme_constant_override("margin_top", 18 if narrow else 34)
+	margin.add_theme_constant_override("margin_bottom", 16 if narrow else 24)
 	add_child(margin)
 
 	var root: BoxContainer = UI.vbox(20) if narrow else UI.hbox(48)
 	margin.add_child(root)
 
 	# Left column: brand + menu actions
-	var left := UI.vbox(14)
+	var left := UI.vbox(12)
 	if not narrow:
-		left.custom_minimum_size = Vector2(420, 0)
+		left.custom_minimum_size = Vector2(430, 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(left)
 
-	left.add_child(UI.label("ULTIMATE", 40 if narrow else 54, UI.TEXT, true))
-	left.add_child(UI.label("FOOTBALL UNIVERSE", 30 if narrow else 42, UI.GOLD, true))
-	left.add_child(UI.label("FOOTBALL MANAGEMENT  ·  MATCH ENGINE  ·  CAREER", 14, UI.MUTED, true))
+	var brand_tag := UI.label("FOOTBALL MANAGEMENT  ·  MATCH ENGINE  ·  CAREER", 13, UI.GOLD, true)
+	left.add_child(brand_tag)
+	var title := UI.label("ULTIMATE", 62 if narrow else 82, UI.TEXT, true)
+	title.add_theme_font_override("font", UI.display_black_font())
+	title.add_theme_constant_override("line_spacing", -8)
+	left.add_child(title)
+	var title2 := UI.label("FOOTBALL UNIVERSE", 34 if narrow else 46, UI.GOLD, true)
+	title2.add_theme_font_override("font", UI.display_font())
+	title2.add_theme_constant_override("line_spacing", -6)
+	left.add_child(title2)
+	var rule := ColorRect.new()
+	rule.color = UI.GOLD
+	rule.custom_minimum_size = Vector2(96, 3)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.add_child(rule)
+	left.add_child(UI.label("TAKE CHARGE.  BUILD A LEGACY.", 15, Color(UI.TEXT.r, UI.TEXT.g, UI.TEXT.b, 0.86), true))
 	left.add_child(UI.spacer())
 
 	var menu := UI.vbox(12)
-	menu.custom_minimum_size = Vector2(320, 0)
+	menu.custom_minimum_size = Vector2(330, 0)
 	menu.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(menu)
 
@@ -58,14 +73,14 @@ func _ready() -> void:
 			has_save = true
 			break
 	if has_save:
-		menu.add_child(UI.button("CONTINUE CAREER", Callable(self, "_on_continue"), true, 56))
-	var new_btn := UI.button("NEW CAREER", Callable(self, "_on_new_career"), not has_save, 56)
+		menu.add_child(UI.button("CONTINUE CAREER", Callable(self, "_on_continue"), true, 58))
+	var new_btn := UI.button("NEW CAREER", Callable(self, "_on_new_career"), not has_save, 58)
 	menu.add_child(new_btn)
-	var load_btn := UI.button("LOAD CAREER", Callable(self, "_on_toggle_load"), false, 56)
+	var load_btn := UI.button("LOAD CAREER", Callable(self, "_on_toggle_load"), false, 58)
 	menu.add_child(load_btn)
-	var settings_btn := UI.button("SETTINGS & CREDITS", Callable(self, "_on_settings"), false, 56)
+	var settings_btn := UI.button("SETTINGS & CREDITS", Callable(self, "_on_settings"), false, 58)
 	menu.add_child(settings_btn)
-	var quit_btn := UI.button("QUIT", Callable(self, "_on_quit"), false, 56)
+	var quit_btn := UI.button("QUIT", Callable(self, "_on_quit"), false, 58)
 	menu.add_child(quit_btn)
 
 	_load_box = UI.vbox(8)
@@ -73,28 +88,30 @@ func _ready() -> void:
 	menu.add_child(_load_box)
 
 	left.add_child(UI.spacer())
-	left.add_child(UI.label("v1.0.0  ·  Godot 4.8  ·  Offline single-player", 13, UI.MUTED))
+	left.add_child(UI.label("%s  ·  Godot 4.8  ·  Offline single-player" % VERSION_TEXT, 13, Color(UI.MUTED.r, UI.MUTED.g, UI.MUTED.b, 0.9)))
 
-	# Right column: feature panel
-	var right := UI.vbox(16)
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.add_child(right)
-	right.add_child(UI.spacer())
-	var card := UI.panel(UI.SURFACE, 18, 24, UI.OUTLINE)
-	right.add_child(card)
-	var cv := UI.vbox(10)
-	card.add_child(cv)
-	cv.add_child(UI.label("YOUR CLUB. YOUR CAREER.", 22, UI.GOLD, true))
-	cv.add_child(UI.wrapped_label("Take charge of a club in a living football world. Build the squad, set the tactics, manage the board and the fans, and watch your matches unfold in 2D and 3D.", 16, UI.TEXT))
-	cv.add_child(UI.divider())
-	if WorldGenerator.real_world_available():
-		var rs: Dictionary = WorldGenerator.real_summary()
-		cv.add_child(UI.label("%d countries  ·  %d leagues  ·  %d clubs  ·  %s players" % [int(rs["countries"]), int(rs["leagues"]), int(rs["clubs"]), _thousands(int(rs["players"]))], 15, UI.MUTED))
-		cv.add_child(UI.label("Real clubs, squads and stadiums  ·  Deterministic simulation", 15, UI.MUTED))
-	else:
-		cv.add_child(UI.label("6 countries  ·  12 leagues  ·  192 clubs  ·  4,608 players", 15, UI.MUTED))
-		cv.add_child(UI.label("Deterministic simulation  ·  Full season cycle  ·  Save slots", 15, UI.MUTED))
-	right.add_child(UI.spacer())
+	# Right column: feature card (hidden on narrow phones where art fills the screen)
+	if not narrow:
+		var right := UI.vbox(16)
+		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		root.add_child(right)
+		right.add_child(UI.spacer())
+		var glass := Color(UI.SURFACE.r, UI.SURFACE.g, UI.SURFACE.b, 0.86)
+		var border := Color(UI.OUTLINE.r, UI.OUTLINE.g, UI.OUTLINE.b, 0.75)
+		var card := UI.panel(glass, 18, 24, border)
+		right.add_child(card)
+		var cv := UI.vbox(10)
+		card.add_child(cv)
+		cv.add_child(UI.label("YOUR CLUB. YOUR CAREER.", 22, UI.GOLD, true))
+		cv.add_child(UI.wrapped_label("Take charge of a club in a living football world. Build the squad, set the tactics, manage the board and the fans, and watch your matches unfold in 2D and 3D.", 16, UI.TEXT))
+		cv.add_child(UI.divider())
+		if WorldGenerator.real_world_available():
+			var rs: Dictionary = WorldGenerator.real_summary()
+			cv.add_child(UI.label("%d countries  ·  %d leagues  ·  %d clubs  ·  %s players" % [int(rs["countries"]), int(rs["leagues"]), int(rs["clubs"]), _thousands(int(rs["players"]))], 15, UI.MUTED))
+			cv.add_child(UI.label("Real clubs, squads and stadiums  ·  Deterministic simulation", 15, UI.MUTED))
+		else:
+			cv.add_child(UI.label("6 countries  ·  12 leagues  ·  192 clubs  ·  4,608 players", 15, UI.MUTED))
+			cv.add_child(UI.label("Deterministic simulation  ·  Full season cycle  ·  Save slots", 15, UI.MUTED))
 
 
 func _thousands(n: int) -> String:

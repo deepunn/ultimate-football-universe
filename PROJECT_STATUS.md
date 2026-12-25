@@ -1,10 +1,11 @@
 # PROJECT STATUS
 
-- **Phase:** 40 - Measured tactical engine effects (measurement harness, pressing pressure/tackles/stamina, tempo directness, defensive line, regression tests) on top of realistic continental qualification, confederation split, continental quality, mod manager, database editor, continental competitions, long-career integration, engine deepening, correctness pass, national cup, mobile layout, audio, colour modes, set pieces, commentary, loans/free agents, replays, promotion/relegation, weather, injuries, half-time management, boardroom/talks, media, transfers/scouting/youth, 2D broadcast, phone, training and finances
-- **Date:** 2026-12-23
+- **Phase:** 110 - v1.1.0 living match, living world, living stadium batch (in-match AI tactics, engine fatigue/urgency/pressing, transfer bonuses/installments/exchanges/bidding wars, player confidence/leadership/relationships, bundled 14-cue audio pack, OFL typography, procedural textures, rebuilt 2D/3D presentation, night-stadium menu key art, club crests, app icons)
+- **Date:** 2026-12-25
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 0.40.0 (versionCode 40, unreleased)
+- **Version:** 1.1.0 (versionCode 110)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
+- **Latest green run:** 906 core + 177 UI tests
 
 ## Milestones
 

@@ -160,6 +160,9 @@ func _to_real_dict() -> Dictionary:
 	club_bytes.resize(n * 2)
 	var num_bytes := PackedByteArray()
 	num_bytes.resize(n * 2)
+	var conf_bytes := PackedByteArray()
+	var lead_bytes := PackedByteArray()
+	var rel_map := {}
 	var stats := {}
 	var extra: Array = []
 	var k := 0
@@ -180,6 +183,10 @@ func _to_real_dict() -> Dictionary:
 		form_bytes.append(clampi(p.form, 0, 255))
 		fit_bytes.append(clampi(p.fitness, 0, 255))
 		inj_bytes.append(clampi(p.injury_days, 0, 255))
+		conf_bytes.append(clampi(int(p.confidence), 0, 255))
+		lead_bytes.append(clampi(int(p.leadership), 0, 255))
+		if not p.relationships.is_empty():
+			rel_map[pid] = p.relationships.duplicate()
 		var ci: int = club_index.get(p.club_id, 65535)
 		club_bytes.encode_u16(k * 2, ci)
 		num_bytes.encode_u16(k * 2, clampi(p.squad_number, 0, 65535))
@@ -228,8 +235,9 @@ func _to_real_dict() -> Dictionary:
 			"morale": Marshalls.raw_to_base64(mor_bytes), "form": Marshalls.raw_to_base64(form_bytes),
 			"fitness": Marshalls.raw_to_base64(fit_bytes), "injury": Marshalls.raw_to_base64(inj_bytes),
 			"club": Marshalls.raw_to_base64(club_bytes), "number": Marshalls.raw_to_base64(num_bytes),
+			"confidence": Marshalls.raw_to_base64(conf_bytes), "leadership": Marshalls.raw_to_base64(lead_bytes),
 		},
-		"extra": extra, "stats": stats,
+		"extra": extra, "stats": stats, "relationships": rel_map,
 	}
 
 
@@ -326,6 +334,10 @@ static func _from_real_dict(d: Dictionary):
 	var inj_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("injury", "")))
 	var club_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("club", "")))
 	var num_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("number", "")))
+	# Optional player-realism columns (absent in saves made before v1.1).
+	var conf_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("confidence", "")))
+	var lead_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("leadership", "")))
+	var rel_map: Dictionary = d.get("relationships", {}) if typeof(d.get("relationships", {})) == TYPE_DICTIONARY else {}
 	var n: int = int(d.get("player_count", 0))
 	# New saves carry the real slot count plus a presence bitmap; old saves
 	# assume contiguous ids P00001..P0000n (all present).
@@ -371,6 +383,18 @@ static func _from_real_dict(d: Dictionary):
 		p.form = int(form_bytes[k]) if k < form_bytes.size() else 60
 		p.fitness = int(fit_bytes[k]) if k < fit_bytes.size() else 100
 		p.injury_days = int(inj_bytes[k]) if k < inj_bytes.size() else 0
+		# Realism fields: stored in new saves, derived from attrs/morale/form
+		# for saves written before the columns existed (old-save safe).
+		if k < conf_bytes.size():
+			p.confidence = clampi(int(conf_bytes[k]), 0, 100)
+		else:
+			p.confidence = clampi(50 + int(round((float(p.morale) - 65.0) * 0.35 + (float(p.form) - 60.0) * 0.35)), 30, 82)
+		if k < lead_bytes.size():
+			p.leadership = clampi(int(lead_bytes[k]), 1, 99)
+		else:
+			p.leadership = clampi(int(round(p.attr("leadership"))), 1, 99)
+		if rel_map.has(p.id) and typeof(rel_map[p.id]) == TYPE_DICTIONARY:
+			p.relationships = rel_map[p.id].duplicate()
 		p.recompute_value()
 		var tr: Dictionary = WG._traits(w.seed_value, idx)
 		p.foot = tr["foot"]

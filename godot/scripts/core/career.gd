@@ -27,6 +27,7 @@ const InMatchAI = preload("res://scripts/sim/in_match_ai.gd")
 const Staff = preload("res://scripts/core/staff.gd")
 const Instructions = preload("res://scripts/core/instructions.gd")
 const MatchAnalytics = preload("res://scripts/core/match_analytics.gd")
+const PlayerRealism = preload("res://scripts/core/player_realism.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -512,6 +513,10 @@ func _weekly_scouting_youth() -> void:
 func _weekly_squad_care() -> void:
 	for line in Talks.weekly(self):
 		_add_news(str(line))
+	# Dressing-room dynamics: confidence drift, mentorship, chemistry.
+	var pr_rng = Rng.new(world.seed_value * 97 + world.season * 2081 + current_league().round_index * 59 + 17)
+	for line in PlayerRealism.weekly(world, self, pr_rng):
+		_add_news(str(line))
 	for line in Boardroom.medical_weekly(world, self):
 		_add_news(str(line))
 	for line in Staff.medical_weekly(world, self):
@@ -739,6 +744,9 @@ func start_next_season() -> void:
 	if not released.is_empty():
 		_add_news("%d player(s) left their clubs at contract expiry and are now free agents." % released.size())
 	FreeAgents.ensure_pool(world, self, market_rng)
+	# Process outstanding transfer installments at rollover.
+	for line in Transfers.process_installments(world):
+		_add_news(str(line))
 	for line in Cup.rollover(world, self):
 		_add_news(str(line))
 	for line in Continental.rollover(world, self, continental_standings):

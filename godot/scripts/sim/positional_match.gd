@@ -12,6 +12,8 @@ const Rng = preload("res://scripts/core/rng.gd")
 const PlayerData = preload("res://scripts/data/player.gd")
 const ClubData = preload("res://scripts/data/club.gd")
 const Instructions = preload("res://scripts/core/instructions.gd")
+const AiManager = preload("res://scripts/sim/ai_manager.gd")
+const PlayerRealism = preload("res://scripts/core/player_realism.gd")
 
 const DT := 1.0                # match seconds per tick
 const TICKS := 5400            # 90 minutes
@@ -650,7 +652,11 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 			var step_up: float = clampf((float(opp_club.reputation) - float(club.reputation)) / maxf(1.0, float(club.reputation)) * 0.5, -0.3, 0.3)
 			var occasion: float = clampf(float(half_plan.get("importance", 0.0)), 0.0, 1.0)
 			var conf: float = clampf(0.5 + (float(p.morale) - 50.0) / 200.0 + (float(p.form) - 50.0) / 200.0, 0.0, 1.0)
+			# Carried match confidence (0-100, 50 neutral) nudges the head state.
+			conf = clampf(conf + (float(clampi(int(p.confidence), 0, 100)) - 50.0) / 500.0, 0.0, 1.0)
 			var nerves: float = clampf(0.5 - float(p.attr("pressure")) / 200.0 - float(p.attr("composure")) / 400.0 + step_up * 0.4 + occasion * 0.2, 0.0, 1.0)
+			# Strong dressing-room leaders stay calmer on the big occasion.
+			nerves = clampf(nerves - (float(clampi(int(p.leadership), 0, 100)) - 50.0) / 700.0, 0.0, 1.0)
 			var instr_id: String = str(_instr_maps[side].get(p.id, Instructions.DEFAULT))
 			if not Instructions.valid(instr_id):
 				instr_id = Instructions.DEFAULT
@@ -936,6 +942,22 @@ func _run_review(side: int, trigger: String = "clock") -> Dictionary:
 	_stance[side] = stance
 	_tac_cache.erase(side)
 	_refresh_ai_instructions(side, gf - ga, md, fit)
+	# AI-managed sides also adjust their team instructions live: a good manager
+	# pushes forward when trailing, protects a lead, sits deep a man down, and
+	# keeps it simple when exhausted. The human side keeps its own tactics.
+	# Only adapt after kickoff (minute > 0) so pre-match tactics stay intact.
+	if _minute > 0 and bool(_ai_instr_side[side]):
+		var club: Object = _home_club if side == 0 else _away_club
+		var quality: float = AiManager.manager_quality(club)
+		var club_rep: float = AiManager._club_rep(_world, club.id)
+		var new_tac: Dictionary = AiManager.adapt_tactics_in_match(
+			_home_tac if side == 0 else _away_tac, gf - ga, _minute, md, fit,
+			quality, side == 0, club_rep)
+		if side == 0:
+			_home_tac = new_tac
+		else:
+			_away_tac = new_tac
+		_tac_cache.erase(side)
 	var team_key := "home" if side == 0 else "away"
 	var entry := {"minute": _minute, "team": team_key, "trigger": trigger,
 		"score_for": gf, "score_against": ga, "man_diff": md,
@@ -1404,12 +1426,16 @@ func _compute_marks(poss_side: int) -> Dictionary:
 	## does not hold the ball; the side in possession keeps no marking
 	## duties (open-football teamplay possession rule).
 	var out := {}
+	var mark_cache_prev := _mark_cache
+	_mark_cache = {}
 	for i in range(22):
 		var pl = _players[i]
 		if pl["role"] != "DEF" or _off(pl) or int(pl["side"]) == poss_side:
 			continue
 		var side: int = pl["side"]
+		var sign := 1.0 if side == 0 else -1.0
 		var goal := Vector2(0, -HALF_L if side == 0 else HALF_L)
+		# Find the closest attacker (not GK) to mark man-to-man
 		var best = null
 		var best_d := 1e9
 		for j in range(22):
@@ -1420,9 +1446,18 @@ func _compute_marks(poss_side: int) -> Dictionary:
 			if d < best_d:
 				best_d = d
 				best = op
-		if best != null and best_d < 30.0:
-			var opp: Vector2 = best["pos"]
-			out[i] = opp + (goal - opp).normalized() * 2.2
+		if best != null:
+			var opp_pos: Vector2 = best["pos"]
+			# Mark goal-side: position between the opponent and our goal
+			var mark_pos: Vector2 = opp_pos + (goal - opp_pos).normalized() * clampf(2.2, 0.8, 4.0)
+			out[i] = mark_pos
+			_mark_cache[i] = mark_pos
+	# Carry over previous marks for players not re-assigned this tick
+	for i in range(22):
+		if not out.has(i) and mark_cache_prev.has(i):
+			var pl = _players[i]
+			if pl != null and int(pl["side"]) != poss_side and pl["role"] == "DEF" and not _off(pl):
+				out[i] = mark_cache_prev[i]
 	return out
 
 
@@ -1604,43 +1639,78 @@ func _owner_decide(tick: int) -> void:
 	var pos: Vector2 = pl["pos"]
 	var goal := Vector2(0, sign * HALF_L)
 	var goal_dist: float = pos.distance_to(goal)
-	# Shoot?
-	if goal_dist < 24.0:
+	var man_diff: int = _men_on(int(pl["side"])) - _men_on(1 - int(pl["side"]))
+	var squad_fit: float = _squad_fit(int(pl["side"]))
+	# Calculate situational urgency based on match context
+	var urgency: float = 1.0
+	var score_diff: int = int(_score_base[0 if int(pl["side"]) == 0 else 1]) + int(_home_goals if int(pl["side"]) == 0 else _away_goals) - (int(_score_base[1 if int(pl["side"]) == 0 else 0]) + int(_away_goals if int(pl["side"]) == 0 else _home_goals))
+	if score_diff <= -2 and _minute > 55:
+		urgency = 1.3  # chasing game late - more aggressive
+	elif score_diff >= 2 and _minute > 65:
+		urgency = 0.8  # protecting lead - more conservative
+	elif man_diff < 0:
+		urgency = 0.7  # man down - more cautious
+	# Stamina fatigue: tired players decide slower, shoot less accurately and
+	# press less. A tired striker loses shooting appetite; a tired defender
+	# holds off and a tired midfielder keeps it simple.
+	var stam: float = clampf(float(pl["stamina"]), 0.35, 1.0)
+	var fatigue: float = 1.0 - stam  # 0 fresh .. 0.65 exhausted
+	var decide_penalty: float = 1.0 - fatigue * 0.25  # up to -25% decision frequency
+	# Shoot decision
+	if goal_dist < 26.0:
 		var angle: float = _goal_angle(pos, sign)
-		var shoot_p: float = (24.0 - goal_dist) / 24.0 * 0.0275 * angle
-		shoot_p *= 0.6 + float(pl["p"].attr("finishing")) / 140.0
-		shoot_p *= 1.0 + (float(tac.get("mentality", 3)) - 3.0) * 0.10
-		shoot_p *= 1.0 + (float(tac.get("tempo", 3)) - 3.0) * 0.12
-		shoot_p *= clampf(1.15 - pressure * 0.25, 0.3, 1.2)
+		var shoot_p: float = (24.0 - goal_dist) / 24.0 * 0.028 * angle
+		shoot_p *= 0.55 + float(pl["p"].attr("finishing")) / 150.0
+		shoot_p *= 1.0 + (float(tac.get("mentality", 3)) - 3.0) * 0.12
+		shoot_p *= 1.0 + (float(tac.get("tempo", 3)) - 3.0) * 0.14
+		shoot_p *= clampf(1.2 - pressure * 0.3, 0.25, 1.3)
+		# Urgency affects shooting: trailing teams shoot more, leading teams protect
+		shoot_p *= urgency
+		# Tired players shoot less: legs are heavy, technique drops off.
+		shoot_p *= clampf(0.90 + stam * 0.10, 0.8, 1.0)
 		# Role matters: strikers are shooters, defenders usually recycle.
-		shoot_p *= 1.15 if pl["role"] == "ATT" else (0.85 if pl["role"] == "DEF" else 1.0)
-		# Close range makes a shot likelier, but never overrides the pressure:
-		# a forward surrounded in the box is not on a free shot.
+		shoot_p *= 1.18 if pl["role"] == "ATT" else (0.80 if pl["role"] == "DEF" else 1.0)
+		# Close range makes a shot likelier
 		if goal_dist < 12.0:
-			shoot_p = maxf(shoot_p, 0.05)
+			shoot_p = maxf(shoot_p, 0.06)
 		if goal_dist < 8.0:
-			shoot_p = maxf(shoot_p, 0.12)
-		# The individual instruction tilts shot vs pass for this player after
-		# the situational floor, so "shoot" always raises and "pass" always
-		# lowers his shot appetite.
+			shoot_p = maxf(shoot_p, 0.14)
+		if goal_dist < 5.0:
+			shoot_p = maxf(shoot_p, 0.20)
+		# Individual instruction tilts shot vs pass
 		shoot_p *= float(ins["shoot"])
+		# GK instruction: keepers don't shoot unless desperate
+		if pl["role"] == "GK":
+			shoot_p *= 0.15
 		if _rng.chance(shoot_p):
 			_shoot(pl)
 			return
 	# Cross from wide areas: width decides how often the side stretches play
 	# and delivers early instead of always coming inside.
-	if absf(pos.x) > 16.0 and pos.y * sign > 6.0 and goal_dist < 36.0:
+	if absf(pos.x) > 15.0 and pos.y * sign > 8.0 and goal_dist < 38.0:
 		var width_i: int = int(tac.get("width", 3))
-		if _rng.chance(0.025 + float(width_i - 1) * 0.012):
+		var cross_chance: float = 0.028 + float(width_i - 1) * 0.014
+		cross_chance *= urgency  # chasing teams cross more
+		cross_chance *= clampf(0.90 + stam * 0.10, 0.8, 1.0)  # tired wings cross less
+		if _rng.chance(cross_chance):
 			_arrange_box(int(pl["side"]), 4, _owner)
 			_cross_into_box(_owner)
 			_stats["home" if int(pl["side"]) == 0 else "away"]["crosses"] = int(_stats["home" if int(pl["side"]) == 0 else "away"].get("crosses", 0)) + 1
 			return
 	# Pass?
 	var pass_opt: Dictionary = _best_pass(_owner, pressure, tac)
-	if not pass_opt.is_empty() and _rng.chance(clampf((float(pass_opt["prob"]) + pressure * 0.2) * float(ins["pass"]), 0.0, 0.95)):
-		_pass(pl, pass_opt)
-		return
+	if not pass_opt.is_empty():
+		var pass_p: float = clampf((float(pass_opt["prob"]) + pressure * 0.22) * float(ins["pass"]), 0.05, 0.95)
+		# Urgency affects passing: trailing teams pass faster/longer, leading teams keep possession
+		if score_diff <= -1:
+			pass_p *= 1.05  # chasing: more ambitious passing
+		elif score_diff >= 1:
+			pass_p *= 0.95  # protecting: safer passing
+		# Fatigued passers keep it shorter and safer: long risky passes drop off.
+		pass_p *= clampf(0.90 + stam * 0.10, 0.8, 1.0)
+		if _rng.chance(pass_p):
+			_pass(pl, pass_opt)
+			return
 	# Dribble: keep the ball, target handled by movement.
 
 
@@ -1715,14 +1785,32 @@ func _choose_third_man(receiver_idx: int, passer_idx: int) -> void:
 func _pressure_on(idx: int) -> float:
 	var pl = _players[idx]
 	var pos: Vector2 = pl["pos"]
+	var side: int = int(pl["side"])
+	var sign := 1.0 if side == 0 else -1.0
 	var nearest := 1e9
+	var near_count: float = 0.0
 	for j in range(22):
 		var op = _players[j]
-		if int(op["side"]) == int(pl["side"]) or _off(op):
+		if int(op["side"]) == side or _off(op):
 			continue
-		nearest = minf(nearest, Vector2(op["pos"]).distance_to(pos))
-	var press: int = int(_team_tac(int(pl["side"])).get("pressing", 3))
-	return clampf((8.0 - nearest) / 8.0, 0.0, 1.0) * (0.72 + float(press) * 0.11)
+		var d: float = Vector2(op["pos"]).distance_to(pos)
+		nearest = minf(nearest, d)
+		# Count how many defenders are near the ball carrier
+		if d < 6.0:
+			near_count += 1.0
+		if d < 3.0:
+			near_count += 1.0  # Extra weight for very close pressure
+	# Base pressure from nearest defender
+	var base_pressure: float = clampf((8.0 - nearest) / 8.0, 0.0, 1.0)
+	# Pressing tactic multiplier
+	var press: int = int(_team_tac(side).get("pressing", 3))
+	var press_factor: float = 0.72 + float(press) * 0.11
+	# Multiple defenders pressing = higher pressure (coordinated press)
+	var numbers_factor: float = clampf(1.0 + near_count * 0.18, 0.0, 2.0)
+	# Squad stamina affects pressing ability
+	var squad_fit: float = _squad_fit(side)
+	var stamina_factor: float = clampf(0.7 + squad_fit * 0.4, 0.5, 1.2)
+	return clampf(base_pressure * press_factor * numbers_factor * stamina_factor, 0.0, 1.5)
 
 
 func _goal_angle(pos: Vector2, sign: float) -> float:
@@ -1739,8 +1827,13 @@ func _best_pass(idx: int, pressure: float, tac: Dictionary) -> Dictionary:
 	var side: int = pl["side"]
 	var pos: Vector2 = pl["pos"]
 	var risk: int = int(tac.get("passing_risk", 3))
+	var tempo: int = int(tac.get("tempo", 3))
+	var mentality: int = int(tac.get("mentality", 3))
+	var width: int = int(tac.get("width", 3))
 	var best: Dictionary = {}
 	var best_score := -1e9
+	var passing_skill: float = float(pl["p"].attr("passing")) + float(pl["p"].attr("vision")) * 0.5 + float(pl["p"].attr("technique")) * 0.3
+	var skill_factor: float = clampf(0.5 + passing_skill / 150.0, 0.4, 1.6)
 	for j in range(22):
 		if j == idx:
 			continue
@@ -1749,30 +1842,36 @@ func _best_pass(idx: int, pressure: float, tac: Dictionary) -> Dictionary:
 			continue
 		var mpos: Vector2 = mate["pos"]
 		var d: float = pos.distance_to(mpos)
-		if d < 4.0 or d > 48.0:
+		if d < 4.0 or d > 52.0:
 			continue
 		var runner_behind: bool = str(_run_roles.get(j, "")) == "in_behind"
 		var lane_ok: bool = _lane_open(pos, mpos, side)
 		if not lane_ok and not runner_behind:
 			continue
 		var progress: float = (mpos.y - pos.y) * (1.0 if side == 0 else -1.0)
-		# Long passes are riskier: price the distance quadratically so the
-		# engine keeps the ball with short passes unless a long one is worth it.
-		var score: float = progress * 0.04 - d * 0.055 - pow(d / 30.0, 2.0) * 0.8 + float(mate["p"].overall) * 0.02
-		score += progress * float(int(tac.get("tempo", 3)) - 3) * 0.012
-		score += (1.0 if mate["role"] == "ATT" else 0.0) * 0.35
-		score += (float(risk) - 3.0) * progress * 0.04
-		# A third-man runner is the intended target of the combination: favour
-		# the pass into his run while his window is open.
+		# Base score: progress forward, penalize long distance quadratically
+		var score: float = progress * 0.05 - d * 0.045 - pow(d / 32.0, 2.0) * 0.9
+		# Better players are better passing targets
+		score += float(mate["p"].overall) * 0.025
+		# Tempo affects pass selection: higher tempo = more direct, faster passes
+		score += progress * float(tempo - 3) * 0.014
+		# Mentality affects pass selection: more attacking = more forward passes
+		score += (float(mentality) - 3.0) * 0.03 * progress
+		# Attackers are good passing targets in attacking areas
+		score += (1.0 if mate["role"] == "ATT" else 0.0) * 0.4
+		# Passing risk affects risk/reward tradeoff
+		score += (float(risk) - 3.0) * progress * 0.05
+		# Width affects lateral passing: higher width = more crosses/wide passes
+		score += absf(mpos.x - pos.x) * 0.006 * float(width - 3)
+		# A third-man runner is the intended target of the combination
 		if j == _third_man_idx and _tick_now <= _third_man_until:
-			score += 0.45
+			score += 0.5
 		if runner_behind:
-			# A through ball is worth attempting even through a crowded lane;
-			# the runner's timing decides whether it is onside.
-			score += 0.85 if lane_ok else 0.45
-		# Prefer receivers with space: closely marked teammates are often
-		# intercepted, so the passer should look for the open man.
+			# A through ball is worth attempting even through a crowded lane
+			score += 0.9 if lane_ok else 0.5
+		# Prefer receivers with space: closely marked teammates are intercepted
 		var crowding := 0.0
+		var nearest_opp := 1e9
 		for k in range(22):
 			var op = _players[k]
 			if int(op["side"]) == side or _off(op):
@@ -1780,16 +1879,31 @@ func _best_pass(idx: int, pressure: float, tac: Dictionary) -> Dictionary:
 			var od: float = mpos.distance_to(op["pos"])
 			if od < 4.0:
 				crowding += 4.0 - od
-		score -= crowding * 0.10
+			nearest_opp = minf(nearest_opp, od)
+		score -= crowding * 0.12
+		# Bonus for open space around receiver
+		if nearest_opp > 6.0:
+			score += 0.15
+		elif nearest_opp > 3.0:
+			score += 0.05
+		# Penalty for passes into heavy traffic
+		if crowding > 6.0 and not runner_behind:
+			score -= 0.5
 		if score > best_score:
 			best_score = score
 			best = {"idx": j, "score": score}
 	if best.is_empty():
 		return {}
 	# Higher probability when under pressure or when the option is much better.
-	var prob: float = clampf(0.18 + pressure * 0.45 + best_score * 0.01, 0.05, 0.85)
+	# Skill affects decision quality: better passers make better choices
+	var prob: float = clampf(0.20 + pressure * 0.5 + best_score * 0.015 + skill_factor * 0.1, 0.04, 0.92)
 	if int(best["idx"]) == _third_man_idx and _tick_now <= _third_man_until:
-		prob = minf(0.92, prob + 0.08)
+		prob = minf(0.95, prob + 0.10)
+	# Check if best player is a runner behind (need to check again since it's out of scope)
+	var best_player = _players[int(best["idx"])]
+	var runner_behind_best: bool = str(_run_roles.get(int(best["idx"]), "")) == "in_behind"
+	if runner_behind_best and _tick_now <= _third_man_until:
+		prob = minf(0.95, prob + 0.05)
 	best["prob"] = prob
 	return best
 
@@ -1829,7 +1943,10 @@ func _pass(passer, opt: Dictionary) -> void:
 	var skill: float = float(passer["p"].attr("passing")) * 0.55 + float(passer["p"].attr("vision")) * 0.25 + float(passer["p"].attr("technique")) * 0.20
 	var pressured: float = _pressure_on(_owner) if _owner >= 0 else 0.0
 	var risk: int = int(_team_tac(int(passer["side"])).get("passing_risk", 3))
-	var error: float = clampf(3.2 - skill * 0.030, 0.4, 2.2) * (0.55 + dist / 90.0) * float(_weather.get("pass_error", 1.0)) * (1.0 + pressured * 0.40) * (1.0 + float(risk - 3) * 0.15) * _psy(_players.find(passer))
+	# Tired passers misplace more: error grows as stamina drops.
+	var stam: float = clampf(float(passer["stamina"]), 0.35, 1.0)
+	var fatigue_err: float = 1.0 + (1.0 - stam) * 0.3  # up to +30% error when exhausted
+	var error: float = clampf(3.2 - skill * 0.030, 0.4, 2.2) * (0.55 + dist / 90.0) * float(_weather.get("pass_error", 1.0)) * (1.0 + pressured * 0.40) * (1.0 + float(risk - 3) * 0.15) * _psy(_players.find(passer)) * fatigue_err
 	var aim: Vector2 = target + Vector2(_rng.range_f(-error, error), _rng.range_f(-error, error))
 	var flight: float = clampf(dist / 16.0, 0.15, 2.0)
 	var speed: float = clampf(dist / flight, 8.0, 32.0)
@@ -2270,6 +2387,9 @@ func _shoot(pl, fk: bool = false) -> void:
 	spread *= clampf(1.25 - _pressure_on(_players.find(pl)) * 0.35, 0.6, 1.3)
 	if fk:
 		spread *= 1.0 + float(_wall_count(pl)) * 0.10
+	# Tired strikers shoot with less accuracy: legs are heavy.
+	var stam: float = clampf(float(pl["stamina"]), 0.35, 1.0)
+	spread *= clampf(1.0 + (1.0 - stam) * 0.35, 1.0, 1.6)
 	spread *= float(_weather.get("shot_spread", 1.0)) * _psy(_players.find(pl))
 	target.x += _rng.range_f(-spread, spread)
 	target.y += _rng.range_f(-spread * 0.5, spread * 0.5)
@@ -2967,3 +3087,5 @@ static func apply_match_stats(world, res: Dictionary, rng) -> void:
 	if motm_id != "" and world.players.has(motm_id):
 		var mp = world.players[motm_id]
 		mp.morale = mini(100, int(mp.morale) + 3)
+	# Player realism: confidence from ratings/result, dressing-room bonds.
+	PlayerRealism.post_match_update(world, res)

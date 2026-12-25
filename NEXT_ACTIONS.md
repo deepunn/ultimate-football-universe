@@ -2,7 +2,15 @@
 
 User direction (2026-12-23, expanded roadmap): audit before implementing, expand existing systems instead of duplicating them, engine and simulation quality matter, and the visual/UI overhaul comes last. One feature at a time: implement end to end, add real tests, run both suites sequentially, update docs, bump the version, commit/push only when green.
 
-Current state: v0.96.0 committed on main (760 core + 173 UI). Transfer market realism added on top (verified green: 768 core + 0 fail, 173 UI + 0 fail).
+Current state: v1.0.0 committed on main (`cec1ef3`, 768 core + 173 UI). v1.1.0 batch in working tree (906 core + 177 UI, pending commit).
+
+## Update 2026-12-25 - v1.1.0 batch (living match / living world / living stadium)
+
+Shipped in the v1.1.0 working tree (tests green, pending commit):
+- **Match engine / opponent AI:** live AI tactic adaptation (`AiManager.adapt_tactics_in_match`), situational urgency, stamina fatigue in decisions/shooting/crossing/passing/pressing, coordinated numbers-based pressing, persistent goal-side marking cache, deterministic AI manager dismissals + points-per-game satisfaction.
+- **Transfer realism (Phase 3 item 10):** bonus packages (signing/loyalty/appearance/goal), signing-bonus bridging, fee installments paid at rollovers, player exchanges, AI bidding wars; save fields with old-save defaults. Remaining gaps: loan fees/loan-to-buy options, explicit agent negotiation UI, in-app bonus sliders.
+- **Player personalities & relationships (Phase 4 item 14):** confidence (20-90), leadership (1-99, captain = top leader), sparse symmetric relationships, squad chemistry, post-match updates, deterministic weekly dynamics, match head-state effects (`_psy`), compact-save columns with derived old-save values, UI + 2D/3D armbands. Remaining: richer dressing-room events, conflicts/mentoring UI, media reactions to confidence.
+- **Presentation (Phase 5 item 20):** procedural textures (grass albedo+normal, crowd, glow, vignette, grain, beam), rebuilt 2D match, rebuilt 3D stadium (textured pitch, tilted crowd slabs, roofs/LED, floodlights, grading/glow/fog, hero camera), night-stadium menu key art + backdrop, procedural club crests, app icons, bundled OFL Barlow fonts, 14-cue original WAV audio pack (46 MB) with runtime loader + match layers + menu theme + UI sounds. Remaining: skeletal animation, tactical visualisations, on-device audio/touch verification.
 
 ## Audit of the expanded roadmap against the codebase
 

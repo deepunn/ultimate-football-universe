@@ -319,6 +319,74 @@ static func weekly_tactics(world, rng, user_club_id: String = "") -> void:
 			c.tactics = choose_tactics(world, c, null, false)
 
 
+static func adapt_tactics_in_match(tactics: Dictionary, score_diff: int, minute: int,
+		man_diff: int, squad_fit: float, quality: float, is_home: bool, club_rep: float) -> Dictionary:
+	## The AI manager adjusts team instructions live during the match based on
+	## the score, time remaining, man advantage/disadvantage and squad fatigue.
+	## Returns a NEW tactics dict (the base is never mutated). Quality scales
+	## how strongly a good manager reacts; weak managers change little.
+	var out: Dictionary = tactics.duplicate()
+	var m: int = clampi(int(out.get("mentality", 3)), 1, 5)
+	var pr: int = clampi(int(out.get("pressing", 3)), 1, 5)
+	var te: int = clampi(int(out.get("tempo", 3)), 1, 5)
+	var ri: int = clampi(int(out.get("passing_risk", 3)), 1, 5)
+	var wi: int = clampi(int(out.get("width", 3)), 1, 5)
+	var q: float = clampf(quality, 0.5, 1.0)
+
+	# --- Trailing: push forward ---
+	if score_diff <= -2 and minute >= 55:
+		var ur: float = clampf(float(minute - 50) / 40.0, 0.0, 1.0) * q
+		m = clampi(m + int(round(1.5 * ur)), 1, 5)
+		te = clampi(te + int(round(1.0 * ur)), 1, 5)
+		pr = clampi(pr + int(round(0.5 * ur)), 1, 5)
+		ri = clampi(ri + int(round(0.5 * ur)), 1, 5)
+	elif score_diff == -1 and minute >= 60:
+		var ur: float = clampf(float(minute - 55) / 35.0, 0.0, 1.0) * q
+		m = clampi(m + int(round(1.0 * ur)), 1, 5)
+		te = clampi(te + int(round(0.5 * ur)), 1, 5)
+
+	# --- Leading: protect the result ---
+	elif score_diff >= 2 and minute >= 65:
+		var prt: float = clampf(float(minute - 60) / 30.0, 0.0, 1.0) * q
+		m = clampi(m - int(round(1.2 * prt)), 1, 5)
+		pr = clampi(pr - int(round(0.8 * prt)), 1, 5)
+		te = clampi(te - int(round(0.5 * prt)), 1, 5)
+		ri = clampi(ri - int(round(0.5 * prt)), 1, 5)
+	elif score_diff == 1 and minute >= 75:
+		var prt: float = clampf(float(minute - 70) / 20.0, 0.0, 1.0) * q
+		m = clampi(m - int(round(0.8 * prt)), 1, 5)
+		pr = clampi(pr - int(round(0.5 * prt)), 1, 5)
+
+	# --- Man down: sit deeper, press less ---
+	if man_diff < 0:
+		m = clampi(m - 1, 1, 5)
+		pr = clampi(pr - 1, 1, 5)
+		te = clampi(te - 1, 1, 5)
+
+	# --- Squad exhausted: keep it simple ---
+	if squad_fit < 0.55:
+		pr = clampi(pr - 1, 1, 5)
+		te = clampi(te - 1, 1, 5)
+		ri = clampi(ri - 1, 1, 5)
+
+	# --- Underdog away: narrow and compact ---
+	if not is_home and score_diff == 0 and minute < 60 and club_rep < 60.0:
+		wi = clampi(wi - 1, 1, 5)
+		pr = clampi(pr - 1, 1, 5)
+
+	out["mentality"] = m
+	out["pressing"] = pr
+	out["tempo"] = te
+	out["passing_risk"] = ri
+	out["width"] = wi
+	return out
+
+
+static func _club_rep(world, club_id: String) -> float:
+	var c = world.clubs.get(club_id)
+	return float(c.reputation) if c != null else 60.0
+
+
 # ------------------------------------------------------------------ AI transfer market
 
 static func _group_of(pos: String) -> String:
@@ -467,6 +535,13 @@ static func run_transfer_window(world, rng, user_club_id: String, max_deals: int
 		deals += 1
 		if fee >= 6_000_000 or buyer.reputation >= 78 or seller.reputation >= 78:
 			news.append("Transfer: %s joins %s from %s for %s." % [player.full_name(), buyer.name, seller.name, Transfers._short_money(fee)])
+	# AI bidding war: clubs compete for listed players and release-clause players.
+	for pid in world.players.keys():
+		var p = world.players[pid]
+		if p == null or not p.transfer_listed and not Transfers.release_clause_active(p):
+			continue
+		var war_news: Array = ai_bidding_war(world, rng, p.id, user_club_id)
+		news.append_array(war_news)
 	return news
 
 
@@ -529,3 +604,58 @@ static func _add_academy_player(world, club, pos: String, rng) -> PlayerData:
 	world.players[p.id] = p
 	club.player_ids.append(p.id)
 	return p
+
+
+# ---------------------------------------------------------------- AI market competition
+
+static func ai_bidding_war(world, rng, player_id: String, user_club_id: String = "") -> Array:
+	## Multiple AI clubs compete for a player on the transfer list or with a
+	## release clause. Returns news lines about the bidding war.
+	var lines: Array = []
+	var player = world.players.get(player_id)
+	if player == null:
+		return lines
+	var club = world.clubs.get(player.club_id)
+	if club == null:
+		return lines
+	if not player.transfer_listed and not Transfers.release_clause_active(player):
+		return lines
+	var asking: int = Transfers.asking_price(world, player)
+	var interested: Array = []
+	for cid in world.clubs.keys():
+		if cid == player.club_id or cid == user_club_id:
+			continue
+		var c = world.clubs[cid]
+		if c == null or int(c.player_ids.size()) >= Transfers.MAX_AI_SQUAD:
+			continue
+		if int(c.budget) < asking * 0.5:
+			continue
+		# Club interest based on squad need.
+		var group = _group_of(player.position)
+		var needs = _group_needs(world, c)
+		var want: float = 1.0
+		if needs.find(group) == 0:
+			want = 2.0  # urgent need
+		elif needs.find(group) == 1:
+			want = 1.25
+		# Random element: some clubs are more aggressive.
+		var roll: float = rng.randf()
+		if roll < 0.25 * want:
+			interested.append(c)
+	interested.sort_custom(func(a, b): return int(b.budget) > int(a.budget))
+	if interested.size() < 2:
+		return lines  # No war needs fewer than 2 bidders.
+	# The highest-budget club wins at a price above asking.
+	var winner = interested[0]
+	var winning_fee: int = int(float(asking) * (1.0 + 0.10 * float(interested.size() - 1)))
+	winning_fee = int(winning_fee / 1000.0) * 1000
+	if int(winner.budget) < winning_fee:
+		return lines
+	# Execute the transfer.
+	var result = ai_transfer(world, winner, club, player, winning_fee)
+	if result:
+		var agent_fee: int = Transfers.agent_fee_on_transfer(winning_fee, player)
+		winner.budget -= agent_fee
+		lines.append("%s won the bidding war for %s, paying %s to %s." % [winner.id, player.short_name(), Transfers._short_money(winning_fee), club.id])
+		lines.append("%s beat %d other clubs in the auction." % [winner.id, interested.size() - 1])
+	return lines

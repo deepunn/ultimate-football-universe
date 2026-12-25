@@ -2,11 +2,54 @@
 
 ## Current phase
 
-Phase 96 - club development & economy + match analytics batch (v0.96.0): debt/sponsorships/stadium/broadcasting, real-data heatmaps, passing networks, xG/xA shot maps, PPDA counters, opponent weaknesses, match reports; Career.get_match_analytics() + Match Analytics tab; pass events with xG.
+Phase 110 - living match, living world, living stadium (v1.1.0, working tree pending commit): tactical AI in-match adaptation, engine fatigue/urgency/coordinated pressing, transfer realism (bonuses, installments, exchanges, AI bidding wars), player realism (confidence, leadership, relationships, chemistry), bundled 14-cue audio pack with runtime loader, OFL fonts, procedurally generated textures, rebuilt 2D/3D presentation, night-stadium menu key art, club crests and app icons.
 
-- Version bumped consistently to 0.96.0 / versionCode 96 across project.godot, export_presets.cfg, menu_screen.gd, settings_screen.gd.
+- Version bumped consistently to 1.1.0 / versionCode 110 across project.godot, export_presets.cfg, menu_screen.gd, settings_screen.gd.
+- Export preset includes raw `assets/*` files and generated launcher icons.
 
-Tests: match analytics + club economy tests added to run_tests.gd. Final 0.96 line: 760 core checks + 173 UI checks pass.
+Tests: final v1.1.0 line: 906 core checks + 177 UI checks pass.
+
+## Completed in the latest iteration (v1.1.0 work)
+
+Match engine & opponent AI:
+- `AiManager.adapt_tactics_in_match`: AI-managed sides now adapt team instructions live (mentality, tempo, pressing, passing risk, width) from score difference, minute, man advantage, squad fitness, manager quality, home/away and club reputation; a good manager reacts strongly, a weak one barely changes. The human side keeps its own tactics. Called from the engine at review points after kickoff only (`_minute > 0`), so pre-match tactics are never rewritten.
+- Situational urgency in the engine: chasing sides (trailing late) shoot/cross/pass more ambitiously; leading sides protect the ball; playing a man down lowers urgency; applies to AI and human sides deterministically.
+- Stamina fatigue: tired players decide slower (decision frequency down), shoot less (and less accurately through the head-state), cross less and pass more safely; pressing pressure scales with squad fitness.
+- Coordinated pressing: pressure accumulates with the number of nearby defenders (extra weight inside 3 m), scaled by pressing tactic and squad fitness.
+- Marking cache: goal-side marks persist across ticks for unassigned defenders instead of dropping duties; marking position formula kept in realistic range.
+- Keepers do not shoot unless desperate; close-range shot floors raised slightly; `AiManager.manager_quality` used for AI adaptation.
+- AI manager satisfaction now blends league points-per-game with board confidence; dismissals use the deterministic weekly rng instead of global `randf`.
+
+Transfer realism (`transfers.gd`):
+- Bonus packages: `bid_with_bonuses`, `evaluate_bid_with_bonuses`, `submit_bid_with_bonuses`; signing bonus can bridge the gap when the wage offer is below demand (half a season's wage gap), otherwise the player counters with the needed signing bonus.
+- Fee installments: deals above 5M can be split across 2-4 windows; the buyer pays the first installment plus bonuses, the seller receives each installment, and `process_installments` (called from `Career.start_next_season`) pays the original seller (`installment_payee_id`) at the due month.
+- Player exchanges: validated swap deals balancing the value gap and agent fees, squad numbers reassigned; swapped players must belong to the right clubs.
+- AI bidding wars (`ai_manager.gd`): multiple interested clubs compete for a listed target; the winning club completes the deal.
+- All fields (bonuses, installment state, payee) persist in compact saves with defaults for old saves.
+
+Player realism (`scripts/core/player_realism.gd`, wired through `career.gd`, `positional_match.gd`, `world.gd`, UI):
+- Confidence (20-90): starts from morale/form, blended into the match head state `_psy`, updated post-match (wins/ratings/goals/assists raise it, poor ratings in defeats dent it; high leadership softens the drop).
+- Leadership (1-99): derived from attributes; captain = highest-leadership player; team leadership averages the top three leaders and softens nerves on the big occasion.
+- Relationships: sparse symmetric dressing-room map (-80..90 clamp, neutral 50 not stored), `relationship`, `set_relationship`, `adjust_relationship`, `squad_chemistry`; post-match bonds build between winning team-mates.
+- Weekly dynamics (`PlayerRealism.weekly`): mentoring and chemistry drift from a deterministic rng (`seed*97 + season*2081 + round*59 + 17`), called from `Career._weekly_squad_care` with news lines.
+- Save format: optional `confidence`/`leadership` byte columns and `relationships` appended to the compact real save; old saves derive values from attributes/morale/form.
+- UI: CONF column in squad table, captain marker in squad/profile, confidence/leadership bars and squad chemistry on the dashboard/profile; 2D and 3D players show the captain's armband.
+
+Audio:
+- `tools/gen_audio.py` (python3 stdlib) synthesises an original 14-cue 44.1 kHz stereo 16-bit WAV pack into `godot/assets/audio/` (46 MB): 90 s stadium ambience, 37 s crowd chant, goal/boo crowds, 24 s rain loop, 84 s menu theme, short/long whistles, kick, net swish, post hit, victory sting, UI click and hover.
+- `scripts/core/audio_library.gd`: raw runtime loading (`AudioStreamWAV.load_from_file`, no import cache needed), loop configuration for ambience/chant/rain/theme, canonical aliases for legacy cue names, caching, synth fallback if an asset is missing.
+- Match screen layers ambience + chant + weather rain + one-shot SFX; app plays a looping menu theme in menu/new-career and stops it in career/match; all buttons play a click and hover sound (headless-safe).
+
+Fonts & typography:
+- Bundled OFL fonts: Barlow (Regular/Medium/SemiBold/Bold) and Barlow Condensed (Medium/SemiBold/Bold/ExtraBold) in `godot/assets/fonts/` with licence texts in `godot/assets/licenses/`.
+- `ui.gd` loads raw TTFs via `FontFile.load_dynamic_font` with SystemFont fallback: `regular_font()`, `medium_font()`, `bold_font()`, `display_font()`, `display_black_font()`; applied across UI and used by crests/icons.
+
+Graphics overhaul:
+- `godot/tools/gen_textures.gd` renders procedural textures under xvfb (grass albedo + normal 2048², crowd stands 4096x2048, glow, vignette, grain, beam) and `gen_icons.gd` renders app icons (192 legacy, 432 adaptive foreground/background, 512 store).
+- 2D match: raw runtime texture loading with mipmaps, tiled high-res grass, mown stripes, wear patches, stadium bowl bands (concrete, upper/lower stands, LED ribbon, ad ring, runoff), tiled crowd sub-regions, floodlight glow, vignette, confetti, ball trail, kit patterns, detailed player sprites (legs/socks/boots/arms/hair/numbers/celebration/captain armband).
+- 3D match: per-stripe pitch with textured albedo+normal and anisotropic mipmaps, runoff/technical area plane, tilted two-tier crowd slabs with tiled crowd texture, concrete walls/walkways, roofs with emissive LED fascia, corner pylons carrying floodlight heads with halo layers and omni lights, filmic tonemapping with contrast/saturation grading, glow and fog, closer broadcast camera, hero camera mode (`set_hero_camera`).
+- Menu: `tools/render_hero.gd` renders a 1920x1080 night-stadium key art from the 3D match into `assets/textures/menu_hero.png`; `hero_backdrop.gd` draws it with broadcast-style readability gradients and vignette behind the restyled menu.
+- Club crests: `scripts/ui/club_crest.gd` procedural shield (stripes/halves/sash/hoop, gold trim, monogram, captain star) integrated in the career top bar and dashboard fixture.
 
 ## Completed in the latest iteration (v0.96.0 work)
 
@@ -252,21 +295,20 @@ Engine quality pass, priority fixes 1-5 from the user's improvement plan:
 
 ## In progress
 
-- Nothing partially applied; the working tree is the last verified state.
+- Nothing partially applied; the working tree is the v1.1.0 verified state.
 
 ## Remaining backlog (priority order)
 
-1. Quality pass on the existing systems and engines (match engine, AI, transfers, finances, training, injuries, set pieces, weather, half-time flow, world simulation), then visual improvements (2D/3D match, menu, phone, press presentation).
-2. National cups for the other countries; dynamic events; media questions reacting to form and transfers.
-3. Database editor / mod manager.
-4. Live in-play substitutions/instructions.
-5. Skeletal animation and richer player sprites in the 2D/3D match.
+1. Commit/push v1.1.0, export the Android APK and verify its size/hash; refresh docs screenshots.
+2. On-device audio loudness/touch scrolling verification (user).
+3. Skeletal/animation depth for 3D players if the headless pipeline allows; tactical visualisations; more broadcast overlays.
+4. Remaining roadmap gaps: national cups for all countries, preliminary continental rounds, extra time, transfer loan-to-buy/loan fees, U19/U21 competitions, national teams, dynamic events, Windows verification.
 
 ## Latest tests
 
-- `run_tests.gd`: 754 passed, 0 failed (~283 s).
-- `test_ui.gd`: 173 passed, 0 failed.
+- `run_tests.gd`: 906 passed, 0 failed (384091 ms).
+- `test_ui.gd`: 177 passed, 0 failed.
 
 ## Known bugs
 
-- None known in the tested flows. On-device launch still unverified (needs the user).
+- None known in the tested flows. On-device launch/audio loudness still unverified (needs the user).

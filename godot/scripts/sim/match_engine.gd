@@ -247,7 +247,9 @@ static func _apply_player_stats(world, home_xi: Array, away_xi: Array, events: A
 				sc.season_stats["goals"] = int(sc.season_stats.get("goals", 0)) + 1
 				sc.career_stats["goals"] = int(sc.career_stats.get("goals", 0)) + 1
 				sc.morale = mini(100, sc.morale + 2)
+				sc.confidence = clampi(int(sc.confidence) + 3, 20, 90)
 			if str(ev.get("assist", "")) != "" and world.players.has(ev["assist"]):
 				var a = world.players[ev["assist"]]
 				a.season_stats["assists"] = int(a.season_stats.get("assists", 0)) + 1
 				a.career_stats["assists"] = int(a.career_stats.get("assists", 0)) + 1
+				a.confidence = clampi(int(a.confidence) + 1, 20, 90)

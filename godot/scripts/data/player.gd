@@ -79,6 +79,21 @@ var agent_fee_percent := 5       # agent commission % of transfer fee
 var transfer_listed := false     # player is on the transfer list
 var transfer_listed_price := 0   # asking price when listed
 var contract_extension_fee := 0  # one-off fee paid when extending contract
+# Bonus and installment fields
+var signing_bonus := 0           # one-off fee paid to player on signing
+var loyalty_bonus := 0           # one-off fee paid for contract loyalty
+var appearance_bonus := 0        # fee per appearance (season)
+var goal_bonus := 0              # fee per goal (season)
+# Installment payment tracking (club owes selling club over time)
+var fee_installments := 1        # number of installments (1 = paid upfront)
+var installments_paid := 0       # how many installments have been paid
+var installment_amount := 0      # amount per installment
+var installment_due_month := 0   # month when next installment is due
+var installment_payee_id := ""   # club that receives the remaining installments
+# Player realism: confidence and pressure state carried between matches
+var confidence := 50             # 0-100 match confidence (affects shooting/passing)
+var leadership := 50             # 0-100 dressing-room influence (captaincy, mentoring)
+var relationships := {}          # pid -> -100..100 dressing-room relationship score
 
 
 func full_name() -> String:
@@ -192,6 +207,16 @@ func to_dict() -> Dictionary:
 		"form": form, "fitness": fitness, "injury_days": injury_days, "contract_years": contract_years,
 		"wage": wage, "value": value, "personality": personality.duplicate(),
 		"season_stats": season_stats.duplicate(), "career_stats": career_stats.duplicate(),
+		"release_clause": release_clause, "agent_fee_percent": agent_fee_percent,
+		"transfer_listed": transfer_listed, "transfer_listed_price": transfer_listed_price,
+		"contract_extension_fee": contract_extension_fee,
+		"signing_bonus": signing_bonus, "loyalty_bonus": loyalty_bonus,
+		"appearance_bonus": appearance_bonus, "goal_bonus": goal_bonus,
+		"fee_installments": fee_installments, "installments_paid": installments_paid,
+		"installment_amount": installment_amount, "installment_due_month": installment_due_month,
+		"installment_payee_id": installment_payee_id,
+		"confidence": confidence, "leadership": leadership,
+		"relationships": relationships.duplicate(),
 	}
 
 
@@ -228,4 +253,21 @@ static func from_dict(d: Dictionary):
 	p.personality = d.get("personality", {}).duplicate()
 	p.season_stats = d.get("season_stats", {"apps": 0, "goals": 0, "assists": 0}).duplicate()
 	p.career_stats = d.get("career_stats", {"apps": 0, "goals": 0, "assists": 0}).duplicate()
+	p.release_clause = int(d.get("release_clause", 0))
+	p.agent_fee_percent = int(d.get("agent_fee_percent", 5))
+	p.transfer_listed = bool(d.get("transfer_listed", false))
+	p.transfer_listed_price = int(d.get("transfer_listed_price", 0))
+	p.contract_extension_fee = int(d.get("contract_extension_fee", 0))
+	p.signing_bonus = int(d.get("signing_bonus", 0))
+	p.loyalty_bonus = int(d.get("loyalty_bonus", 0))
+	p.appearance_bonus = int(d.get("appearance_bonus", 0))
+	p.goal_bonus = int(d.get("goal_bonus", 0))
+	p.fee_installments = int(d.get("fee_installments", 1))
+	p.installments_paid = int(d.get("installments_paid", 0))
+	p.installment_amount = int(d.get("installment_amount", 0))
+	p.installment_due_month = int(d.get("installment_due_month", 0))
+	p.installment_payee_id = str(d.get("installment_payee_id", ""))
+	p.confidence = int(d.get("confidence", 50))
+	p.leadership = int(d.get("leadership", 50))
+	p.relationships = d.get("relationships", {}).duplicate()
 	return p

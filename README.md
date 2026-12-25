@@ -13,7 +13,7 @@ See **Releases** on GitHub: https://github.com/deepunn/ultimate-football-univers
 
 Install the APK on an Android device (allow "install unknown apps" for your browser/file manager).
 
-## Screenshots (rendered locally from the real build)
+## Screenshots (rendered locally from the real v1.1.0 build)
 
 | Menu | New career | Dashboard |
 |---|---|---|
@@ -35,18 +35,18 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 |---|---|---|
 | ![Boardroom](docs/screenshots/21_boardroom.png) | ![Player talk](docs/screenshots/23_player_talk.png) | ![Media](docs/screenshots/19_media.png) |
 
-## What works today (v0.40.0)
+## What works today (v1.1.0)
 
 - **Real football world database:** 39 countries, 53 leagues, 920 clubs and 23,753 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
 - **Career shell:** dashboard (next fixture, league position, squad, budgets, board/fan confidence, manager record, news feed), squad list, player profiles (attribute groups, season/career stats), league table.
 - **Tactics:** 4 formations with projected best XI, mentality / pressing / tempo / width / passing risk sliders that directly change match engine multipliers and pass accuracy.
-- **AI managers:** AI clubs re-plan formation and instructions from squad quality, reputation gap and home advantage; they adapt in-match (trailing sides push forward late, leading sides protect the result); they trade in transfer windows, repair short squads with academy players and rotate youth in.
-- **Transfer market:** buy players from any club (asking price with key-player / potential / age premiums; budget, wage-budget and squad-size rules) and sell your own players to AI clubs. Take players on loan until the end of the season (no fee, wage covered, returned at the rollover) and sign free agents for wage only from a persistent pool fed by contract expiries. AI clubs also trade with each other and sign free agents every few weeks and at the start of each season.
+- **AI managers:** AI clubs re-plan formation and instructions from squad quality, reputation gap and home advantage; they adapt tactics live in-match (chasing, protecting a lead, man down, fatigue, manager quality); their satisfaction blends points-per-game and board confidence with seeded dismissals; they trade in transfer windows (including bidding wars), repair short squads with academy players and rotate youth in.
+- **Transfer market:** buy players from any club (asking price with key-player / potential / age premiums; budget, wage-budget and squad-size rules; bonus packages with signing/loyalty/appearance/goal bonuses, fee installments paid over future windows, and validated player exchanges) and sell your own players to AI clubs. Take players on loan until the end of the season (no fee, wage covered, returned at the rollover) and sign free agents for wage only from a persistent pool fed by contract expiries. AI clubs also trade with each other, fight bidding wars for listed targets and sign free agents every few weeks and at the start of each season.
 - **Match engine (your match):** a positional simulation - 22 player agents with roles, stamina and attributes; a physical ball with velocity, height, bounce and friction; passing with attribute-based error, shooting, dribbling, tackling, fouls, cards, penalties, offside, goalkeeper saves and distribution. It produces the score, events, stats, xG and the recorded player/ball positions that the 3D view plays back. Average ~2.8 goals per match.
 - **Match engine (rest of the world):** the fast deterministic statistical model resolves every AI-vs-AI fixture so a 53-league matchday stays cheap.
-- **2D match presentation (default):** a professional top-down broadcast pitch drawn from the simulation timeline - mowing stripes, full markings, goals with nets, player figures with kit colours, shirt numbers, skin tones, run cycles and a possession ring, a ball with height and shadow, and five camera modes (broadcast, full pitch, tactical, ball, free with drag) and a slow-motion replay of the last goal.
-- **3D match presentation:** full stadium bowl with tiered stands, a MultiMesh crowd, ad boards, floodlights, goals with nets, a lined 105x68 m pitch, 22 animated player figures (torso, head, hair, arms, legs, socks), ball with shadow, broadcast camera that follows play and zooms on goals, scoreboard, event ticker, skip and full-time stats. Positions are not scripted: they are sampled from the positional simulation's timeline, and the ball follows its simulated trajectory.
+- **2D match presentation (default):** a broadcast-style top-down view built on procedural textures - a textured high-res pitch with mowing stripes and wear, a full stadium bowl with tiled crowd strips, LED ribbon, ad boards and floodlight glow, detailed player sprites (kit patterns, numbers, limbs, hair, boots, captain armband), a ball with height, shadow and trail, goal confetti, five camera modes (broadcast, full pitch, tactical, ball, free with drag) and a slow-motion replay of the last goal.
+- **3D match presentation:** night stadium with two-tier stands and tilted textured crowd slabs, concrete walkways, roofs with emissive LED fascia, corner pylons carrying floodlights with glow halos, ad boards, goals with nets, a textured 105x68 m striped pitch with normal maps, 22 animated player figures with captain armband, ball shadow, cinematic colour grading/glow/fog, broadcast camera that follows play and zooms on goals, scoreboard, event ticker, skip and full-time stats. Positions are not scripted: they are sampled from the positional simulation's timeline, and the ball follows its simulated trajectory.
 - **Set pieces and match conditions:** corner routines with attackers/defenders arranged in the box (or played short), direct free kicks with a dedicated taker and a real wall, indirect free-kick lay-offs, penalty events with rebounds, and deterministic weather from the date and home city (rain, snow, wind, fog, heat) that changes passing error, ball control, stamina, shooting and ball drift. The 2D view draws the rain/snow/fog and the HUD shows the conditions.
 - **In-match injuries:** players can be injured in tackles or fouls, leave the pitch immediately, keep the minutes they played, receive a recovery time (days), and are replaced by the AI/assistant at half time or flagged as INJURED for you to substitute.
 - **Interactive half time:** the live 2D/3D match pauses at 45' with first-half score, stats and player ratings. Pick one of five team talks (with previews), make up to five substitutions (GK-for-GK only, undo), switch formation or change mentality/pressing/passing risk, then start the second half. Sent-off players cannot continue or be substituted.
@@ -58,24 +58,25 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **In-game smartphone:** Messages (threads from real season news), News, Bank (personal balance and transactions), Calendar (next fixtures), Contacts (board, agent, journalist, supporters), Social (post with consequences, follower count, club feed), League table and Settings (match view, save management).
 - **Training:** eight weekly focus areas that develop attributes, drain or restore fitness, risk injuries and move morale - applied every match week with a report.
 - **Finances:** weekly club income (sponsors, broadcast, matchday) and expenses (wages, stadium), a club ledger, personal salary and living costs with transaction history.
-- **Match audio:** procedurally synthesised crowd ambience and whistle/kick/goal-roar effects during matches (no sound assets), with a persisted volume setting.
+- **Audio:** an original 14-cue 44.1 kHz stereo sound pack (46 MB) - stadium ambience and chants, rain loop, goal/boo crowds, whistles, kick/net/post impacts, victory sting, a looping menu theme and UI click/hover sounds - loaded at runtime with a synth fallback, plus a persisted volume setting.
+- **Typography & branding:** bundled OFL Barlow / Barlow Condensed fonts, a night-stadium render as main-menu key art, procedural club crests in the career top bar and fixture cards, and generated app icons.
 - **Main menu and settings:** continue/load/new career, settings and credits screen with match presentation choice, UI & text scale, reduced-motion mode, colour mode (default / colour-blind safe / high contrast), sound volume, save management (list/delete) and full attribution. Settings persist between sessions.
 - **Match depth:** player match ratings computed from simulated actions (goals, assists, passes, tackles, saves, cards, minutes, result), a man of the match, a post-match ratings panel, substitutions (half-time and in-match) and in-match AI management: the opponent changes formation and mentality at half time when chasing or protecting a result and makes substitutions; your assistant can do the same (toggle in Tactics) with second-half fatigue carried over.
 - **Transfers, scouting & youth:** transfer windows (January, July, August), negotiated bids with fee/wage offers and counter-offers, a scouting department (send a scout for two match weeks; reports give ability and potential ranges with confidence based on scout quality) and a youth academy (seasonal intake, weekly development, promote or release prospects).
 - **Media & boardroom:** pre-match press conferences (three deterministic questions on the upcoming opponent, your key player and the season target) whose answers move squad morale, fan confidence, board confidence and manager reputation; board season expectations derived from club stature with an on-track indicator, plus an end-of-season board review.
 - **Boardroom & facilities:** request extra transfer or wage budget from the board (approved in full, half or rejected based on board confidence, one request every three rounds), and upgrade four club facilities (Training Ground, Youth Academy, Medical Centre, Stadium) up to level 3 with real effects on weekly development, injury recovery and matchday income.
-- **Player conversations:** talk to any squad player once a week - praise, encourage, demand more, promise playing time (tracked over the next four rounds) or clear the air over a transfer request. Players have a relationship score, remember talks, and unhappy players or broken promises lead to transfer requests.
+- **Player conversations & dressing room:** talk to any squad player once a week - praise, encourage, demand more, promise playing time (tracked over the next four rounds) or clear the air over a transfer request. Players have confidence (20-90) and leadership (1-99) carried between matches - your captain is the top leader and wears the armband in 2D/3D - plus dressing-room relationships, squad chemistry and weekly mentoring dynamics that feed into match nerves.
 - **Saves:** 8 slots in `user://saves`, gzip-compressed binary format with SHA-256 checksum, automatic backup and fallback on corruption; the real-world career is stored compactly (~1 MB) and the shipped database is re-read on load; legacy JSON saves still load. Autosave after every match.
 
-Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): live in-play (mid-half) management from the touchline, skeletal animation and motion matching, and full master-prompt scale (158 countries etc.).
+Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): national teams, other countries' national cups, preliminary continental rounds, extra time, loan-to-buy/loan fees, U19/U21 competitions, skeletal animation, Windows verification and the full master-prompt scale (158 countries etc.).
 
 ## Run and test locally (no editor needed)
 
 ```bash
-# Core logic tests (657 checks)
+# Core logic tests (906 checks)
 godot --headless --path godot --script res://tests/run_tests.gd
 
-# UI flow smoke test (167 checks, headless)
+# UI flow smoke test (177 checks, headless)
 godot --headless --path godot --script res://tests/test_ui.gd
 
 # Rendered screenshots (needs Xvfb + OpenGL3; works under PRoot)

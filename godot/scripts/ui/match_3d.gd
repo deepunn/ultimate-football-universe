@@ -13,6 +13,12 @@ const HALF_LENGTH := 52.5
 const HALF_WIDTH := 34.0
 const MATCH_DURATION := 24.0  # real seconds for 90 minutes
 const Commentary = preload("res://scripts/core/commentary.gd")
+const PlayerRealism = preload("res://scripts/core/player_realism.gd")
+
+const TEX_GRASS := "res://assets/textures/pitch_grass_albedo.png"
+const TEX_GRASS_NORMAL := "res://assets/textures/pitch_grass_normal.png"
+const TEX_CROWD := "res://assets/textures/crowd_stands.png"
+const TEX_GLOW := "res://assets/textures/glow.png"
 
 const SKIN_TONES := ["F1C7A3", "E0AC7E", "C68863", "8D5524", "5C3317", "F5D0B0"]
 const HAIR_COLORS := ["1A1A1A", "2B1B0E", "4A2C17", "6B4A2A", "C9A227", "111111"]
@@ -65,6 +71,12 @@ var _frame_accum := 0.0
 var _frame_count := 0
 var _quality_checked := false
 var _key_light: DirectionalLight3D
+var _grass_tex: Texture2D
+var _grass_normal_tex: Texture2D
+var _crowd_tex: Texture2D
+var _glow_tex: Texture2D
+var _hero_mode := false
+var _crowd_xforms: Array = []
 
 var _tl_players := PackedFloat32Array()
 var _tl_ball := PackedFloat32Array()
@@ -118,6 +130,7 @@ func setup(world, result: Dictionary) -> void:
 		_home_color = Color("1B5E3B")
 	if _away_color.get_luminance() > 0.75:
 		_away_color = Color("B71C1C")
+	_load_textures()
 	_build_environment()
 	_build_stadium()
 	_build_pitch()
@@ -128,8 +141,17 @@ func setup(world, result: Dictionary) -> void:
 	var away_slots: Array = away.slot_list() if away != null else home_slots
 	_home_base = _base_positions(home_slots, false)
 	_away_base = _base_positions(away_slots, true)
-	_build_team(_home_base, _home_color, _home_short, _home_gk_color, _home_rigs, home)
-	_build_team(_away_base, _away_color, _away_short, _away_gk_color, _away_rigs, away)
+	var home_cap_id := ""
+	var away_cap_id := ""
+	if _world != null:
+		var hc = PlayerRealism.captain(_world, home)
+		var ac = PlayerRealism.captain(_world, away)
+		if hc != null:
+			home_cap_id = str(hc.id)
+		if ac != null:
+			away_cap_id = str(ac.id)
+	_build_team(_home_base, _home_color, _home_short, _home_gk_color, _home_rigs, home, _home_lineup, home_cap_id)
+	_build_team(_away_base, _away_color, _away_short, _away_gk_color, _away_rigs, away, _away_lineup, away_cap_id)
 	_build_ball()
 	_rig_pos.clear()
 	for i in range(_home_rigs.size()):
@@ -142,6 +164,29 @@ func setup(world, result: Dictionary) -> void:
 	_ball_pos = _ball_smooth
 	if _ball != null:
 		_ball.position = _ball_smooth
+
+
+func _load_tex(path: String, max_w: int = 0) -> Texture2D:
+	## Raw PNG loader (works without the editor import cache and inside
+	## exported builds where assets/* ship verbatim). Mipmaps keep the pitch
+	## and crowd clean when the camera pulls back.
+	if not FileAccess.file_exists(path):
+		return null
+	var img := Image.new()
+	if img.load(path) != OK or img.is_empty():
+		return null
+	if max_w > 0 and img.get_width() > max_w:
+		var ratio: float = float(max_w) / float(img.get_width())
+		img.resize(max_w, int(round(float(img.get_height()) * ratio)), Image.INTERPOLATE_LANCZOS)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+func _load_textures() -> void:
+	_grass_tex = _load_tex(TEX_GRASS, 1024)
+	_grass_normal_tex = _load_tex(TEX_GRASS_NORMAL, 1024)
+	_crowd_tex = _load_tex(TEX_CROWD, 2048)
+	_glow_tex = _load_tex(TEX_GLOW, 256)
 
 
 func _color_distance(a: Color, b: Color) -> float:
@@ -174,158 +219,290 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("07101F")
-	sky_mat.sky_horizon_color = Color("2C3A52")
-	sky_mat.ground_horizon_color = Color("1A2230")
-	sky_mat.ground_bottom_color = Color("0A0E14")
-	sky_mat.sun_angle_max = 18.0
+	sky_mat.sky_top_color = Color("040915")
+	sky_mat.sky_horizon_color = Color("1B2B48")
+	sky_mat.sky_curve = 0.11
+	sky_mat.ground_horizon_color = Color("131B2A")
+	sky_mat.ground_bottom_color = Color("06090F")
+	sky_mat.sun_angle_max = 8.0
+	sky_mat.use_debanding = true
 	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = 1.0
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 1.35
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.03
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.03
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_strength = 0.9
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.0
+	env.fog_enabled = true
+	env.fog_light_color = Color("18223A")
+	env.fog_density = 0.0009
+	env.fog_sky_affect = 0.12
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	var key := DirectionalLight3D.new()
-	key.rotation_degrees = Vector3(-58, 34, 0)
-	key.light_color = Color("F2F6FF")
-	key.light_energy = 1.5
+	key.rotation_degrees = Vector3(-54, 28, 0)
+	key.light_color = Color("FFF3DC")
+	key.light_energy = 1.55
 	key.shadow_enabled = true
 	key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	key.directional_shadow_max_distance = 110.0
+	key.directional_shadow_max_distance = 115.0
 	key.shadow_bias = 0.04
-	key.shadow_normal_bias = 1.4
+	key.shadow_normal_bias = 1.2
 	add_child(key)
 	_key_light = key
 
 	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-30, -140, 0)
-	fill.light_color = Color("9FB6D8")
-	fill.light_energy = 0.35
+	fill.rotation_degrees = Vector3(-32, -138, 0)
+	fill.light_color = Color("A6BEE6")
+	fill.light_energy = 0.5
 	fill.shadow_enabled = false
 	add_child(fill)
 
 	_camera = Camera3D.new()
 	add_child(_camera)
-	_camera.fov = 48.0
-	_camera.position = Vector3(46, 24, 8)
-	_camera.look_at_from_position(Vector3(46, 24, 8), Vector3(0, 0, 0), Vector3.UP)
+	_camera.fov = 46.0
+	_camera.position = Vector3(38, 21, 9)
+	_camera.look_at_from_position(Vector3(38, 21, 9), Vector3(0, 1.0, 0), Vector3.UP)
 	_camera.current = true
 
 
 # ---------------------------------------------------------------- stadium
 
+func _crowd_material(length: float, slope_len: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	if _crowd_tex != null:
+		m.albedo_texture = _crowd_tex
+		m.albedo_color = Color(0.94, 0.96, 1.0)
+		m.roughness = 1.0
+		m.metallic_specular = 0.08
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		# 157 seats x 78 rows per tile -> roughly 0.56 m per person.
+		m.uv1_scale = Vector3(length / 118.0, slope_len / 58.0, 1.0)
+	else:
+		m.albedo_color = Color(0.18, 0.22, 0.30)
+	return m
+
+
+func _add_crowd_quad(center: Vector3, x_axis: Vector3, y_axis: Vector3, w: float, h: float, mat: Material) -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(w, h)
+	var mi := MeshInstance3D.new()
+	mi.mesh = quad
+	var xa: Vector3 = x_axis.normalized()
+	var ya: Vector3 = y_axis.normalized()
+	var za: Vector3 = xa.cross(ya).normalized()
+	mi.transform = Transform3D(Basis(xa, ya, za), center + za * 0.10)
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _add_slope_box(center: Vector3, x_axis: Vector3, y_axis: Vector3, w: float, h: float, thickness: float, mat: Material) -> void:
+	## Slab lying along a stand slope, giving the crowd quad a solid back.
+	var box := BoxMesh.new()
+	box.size = Vector3(w, h, thickness)
+	var mi := MeshInstance3D.new()
+	mi.mesh = box
+	var xa: Vector3 = x_axis.normalized()
+	var ya: Vector3 = y_axis.normalized()
+	var za: Vector3 = xa.cross(ya).normalized()
+	mi.transform = Transform3D(Basis(xa, ya, za), center - za * (thickness * 0.5 + 0.02))
+	mi.material_override = mat
+	add_child(mi)
+
+
 func _build_stadium() -> void:
-	# Surrounding apron / concourse.
-	var apron := BoxMesh.new()
-	apron.size = Vector3(150, 0.4, 200)
+	# Concourse apron.
+	var apron := PlaneMesh.new()
+	apron.size = Vector2(230, 270)
 	var am := MeshInstance3D.new()
 	am.mesh = apron
-	am.material_override = _mat(Color("20262E"))
-	am.position = Vector3(0, -0.22, 0)
+	am.material_override = _mat(Color("121821"), false, 0.95)
+	am.position = Vector3(0, -0.10, 0)
 	add_child(am)
+	# Darker mown runoff / technical area around the touchlines.
+	var runoff := PlaneMesh.new()
+	runoff.size = Vector2(PITCH_WIDTH + 14.0, PITCH_LENGTH + 14.0)
+	var rm := MeshInstance3D.new()
+	rm.mesh = runoff
+	if _grass_tex != null:
+		var rmat := StandardMaterial3D.new()
+		rmat.albedo_texture = _grass_tex
+		rmat.albedo_color = Color(0.52, 0.60, 0.54)
+		rmat.roughness = 0.95
+		rmat.uv1_scale = Vector3((PITCH_WIDTH + 14.0) / 9.0, (PITCH_LENGTH + 14.0) / 9.0, 1.0)
+		rmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		rm.material_override = rmat
+	else:
+		rm.material_override = _mat(Color("14261B"), false, 0.95)
+	rm.position = Vector3(0, -0.04, 0)
+	add_child(rm)
 
-	var concrete := _mat(Color("2A3038"))
-	var seat_hi := _mat(Color("39424E"))
-	var roof_mat := _mat(Color("151A21"))
-	var tier_rows := 6
-	var crowd_xforms: Array = []
-	var crowd_colors: Array = []
+	var concrete := _mat(Color("242B36"), false, 0.92)
+	var concrete_dark := _mat(Color("141A23"), false, 0.92)
+	var roof_mat := _mat(Color("0B1017"), false, 0.72)
+	var led_mat := StandardMaterial3D.new()
+	led_mat.albedo_color = Color("FFF2D2")
+	led_mat.emission_enabled = true
+	led_mat.emission = Color("FFE9B6")
+	led_mat.emission_energy_multiplier = 1.7
+	led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
-	# Long sides (stands along x, facing the pitch).
 	for side in [-1.0, 1.0]:
-		for r in range(tier_rows):
-			var w := BoxMesh.new()
-			w.size = Vector3(2.4, 1.5, 118.0)
-			var mi := MeshInstance3D.new()
-			mi.mesh = w
-			mi.material_override = concrete if r % 2 == 0 else seat_hi
-			mi.position = Vector3(side * (HALF_WIDTH + 6.0 + r * 2.2), 1.0 + r * 1.5, 0)
-			add_child(mi)
-			# Crowd dots on each row.
-			for k in range(int(118.0 / 1.9)):
-				var z := -57.0 + k * 1.9 + _rng.randf_range(-0.3, 0.3)
-				if _rng.randf() < 0.12:
-					continue
-				var x: float = side * (HALF_WIDTH + 5.2 + r * 2.2) + _rng.randf_range(-0.5, 0.5)
-				var y: float = 1.9 + r * 1.5
-				var basis := Basis(Vector3.UP, _rng.randf_range(-0.4, 0.4))
-				crowd_xforms.append(Transform3D(basis, Vector3(x, y, z)))
-				crowd_colors.append(_crowd_color())
-		# Roof over the back rows.
-		var roof := BoxMesh.new()
-		roof.size = Vector3(16.0, 0.4, 122.0)
-		var rm := MeshInstance3D.new()
-		rm.mesh = roof
-		rm.material_override = roof_mat
-		rm.position = Vector3(side * (HALF_WIDTH + 13.0), 12.4, 0)
-		add_child(rm)
-
-	# Short sides (behind the goals).
+		_add_side_stand(true, side, concrete, concrete_dark, roof_mat, led_mat)
 	for side in [-1.0, 1.0]:
-		for r in range(tier_rows):
-			var w := BoxMesh.new()
-			w.size = Vector3(74.0, 1.5, 2.4)
-			var mi := MeshInstance3D.new()
-			mi.mesh = w
-			mi.material_override = concrete if r % 2 == 0 else seat_hi
-			mi.position = Vector3(0, 1.0 + r * 1.5, side * (HALF_LENGTH + 6.0 + r * 2.2))
-			add_child(mi)
-			for k in range(int(74.0 / 1.9)):
-				var x := -37.0 + k * 1.9 + _rng.randf_range(-0.3, 0.3)
-				if _rng.randf() < 0.12:
-					continue
-				var z: float = side * (HALF_LENGTH + 5.2 + r * 2.2) + _rng.randf_range(-0.5, 0.5)
-				crowd_xforms.append(Transform3D(Basis(Vector3.UP, _rng.randf_range(-0.4, 0.4)), Vector3(x, 1.9 + r * 1.5, z)))
-				crowd_colors.append(_crowd_color())
-		var roof2 := BoxMesh.new()
-		roof2.size = Vector3(78.0, 0.4, 16.0)
-		var rm2 := MeshInstance3D.new()
-		rm2.mesh = roof2
-		rm2.material_override = roof_mat
-		rm2.position = Vector3(0, 12.4, side * (HALF_LENGTH + 13.0))
-		add_child(rm2)
+		_add_side_stand(false, side, concrete, concrete_dark, roof_mat, led_mat)
+	# Slim corner pylons carry the floodlight masts and visually close the
+	# corners between the four stands without blocking the bowl.
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var cb := BoxMesh.new()
+			cb.size = Vector3(5.5, 22.0, 5.5)
+			var cbm := MeshInstance3D.new()
+			cbm.mesh = cb
+			cbm.material_override = concrete
+			cbm.position = Vector3(sx * (HALF_WIDTH + 4.6 + 1.4), 11.0, sz * (HALF_LENGTH + 4.6 + 1.4))
+			add_child(cbm)
+			var led := BoxMesh.new()
+			led.size = Vector3(0.28, 19.0, 0.28)
+			var lm := MeshInstance3D.new()
+			lm.mesh = led
+			lm.material_override = led_mat
+			lm.position = Vector3(sx * (HALF_WIDTH + 4.6 + 1.4) - sx * 2.78, 11.2, sz * (HALF_LENGTH + 4.6 + 1.4) - sz * 2.78)
+			add_child(lm)
 
-	# Dugouts on the near touchline.
-	for side in [-1.0, 1.0]:
-		var dug := BoxMesh.new()
-		dug.size = Vector3(1.6, 0.3, 9.0)
-		var dm := MeshInstance3D.new()
-		dm.mesh = dug
-		dm.material_override = _mat(Color("11161C"))
-		dm.position = Vector3(-HALF_WIDTH - 3.0, 2.6, side * 22.0)
-		add_child(dm)
-		for k in range(4):
-			var post := BoxMesh.new()
-			post.size = Vector3(0.12, 2.6, 0.12)
-			var pm := MeshInstance3D.new()
-			pm.mesh = post
-			pm.material_override = _mat(Color("3A4150"))
-			pm.position = Vector3(-HALF_WIDTH - 3.0, 1.3, side * 22.0 - 4.0 + k * 2.6)
-			add_child(pm)
 
-	# Crowd as one multimesh draw call.
-	if not crowd_xforms.is_empty():
-		var crowd_mesh := BoxMesh.new()
-		crowd_mesh.size = Vector3(0.38, 0.62, 0.32)
-		var crowd_mat := StandardMaterial3D.new()
-		crowd_mat.vertex_color_use_as_albedo = true
-		crowd_mat.roughness = 1.0
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = crowd_mesh
-		mm.instance_count = crowd_xforms.size()
-		for i in range(crowd_xforms.size()):
-			mm.set_instance_transform(i, crowd_xforms[i])
-			mm.set_instance_color(i, crowd_colors[i])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = crowd_mat
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mmi)
+func _add_side_stand(long_side: bool, side: float, concrete: Material, concrete_dark: Material, roof_mat: Material, led_mat: Material) -> void:
+	## Builds one two-tier stand. long_side = stand runs along z at x = ±front;
+	## otherwise behind a goal at z = ±front, running along x.
+	var front: float = (HALF_WIDTH if long_side else HALF_LENGTH) + 4.6
+	var run1 := 10.6
+	var rise1 := 7.6
+	var base1 := 1.4
+	var len1: float = 122.0 if long_side else 76.0
+	var walk_w := 2.8
+	var run2 := 12.0
+	var rise2 := 8.8
+	var base2: float = base1 + rise1 + 0.4
+	var len2: float = 132.0 if long_side else 82.0
+	var x_ax: Vector3
+	var front_base_pos: Vector3
+	var slope1: Vector3
+	var slope2: Vector3
+	if long_side:
+		x_ax = Vector3(0, 0, side)
+		slope1 = Vector3(side * run1, rise1, 0)
+		slope2 = Vector3(side * run2, rise2, 0)
+	else:
+		x_ax = Vector3(-side, 0, 0)
+		slope1 = Vector3(0, rise1, side * run1)
+		slope2 = Vector3(0, rise2, side * run2)
+	var y1: Vector3 = slope1.normalized()
+	var y2: Vector3 = slope2.normalized()
+	var sl1: float = slope1.length()
+	var sl2: float = slope2.length()
+
+	# Lower tier front wall + crowd slope.
+	var wall1_pos: Vector3
+	if long_side:
+		wall1_pos = Vector3(side * (front - 0.3), (base1 + 0.5) * 0.5 - 0.1, 0)
+	else:
+		wall1_pos = Vector3(0, (base1 + 0.5) * 0.5 - 0.1, side * (front - 0.3))
+	var wall1 := BoxMesh.new()
+	wall1.size = Vector3(0.8, base1 + 0.5, len1 + 4.0) if long_side else Vector3(len1 + 4.0, base1 + 0.5, 0.8)
+	var w1 := MeshInstance3D.new()
+	w1.mesh = wall1
+	w1.material_override = concrete_dark
+	w1.position = wall1_pos
+	add_child(w1)
+
+	var c1: Vector3 = (Vector3(side * (front + run1 * 0.5), base1 + rise1 * 0.5, 0) if long_side else Vector3(0, base1 + rise1 * 0.5, side * (front + run1 * 0.5)))
+	_add_slope_box(c1, x_ax, y1, len1, sl1, 0.5, concrete_dark)
+	_add_crowd_quad(c1, x_ax, y1, len1, sl1, _crowd_material(len1, sl1))
+
+	# Walkway / box level between tiers.
+	var walk_center: float = front + run1 + walk_w * 0.5
+	var walk_y: float = base1 + rise1 + 0.15
+	var wb := BoxMesh.new()
+	wb.size = Vector3(walk_w, 0.5, len1 + 3.0) if long_side else Vector3(len1 + 3.0, 0.5, walk_w)
+	var wm := MeshInstance3D.new()
+	wm.mesh = wb
+	wm.material_override = concrete
+	wm.position = Vector3(side * walk_center, walk_y, 0) if long_side else Vector3(0, walk_y, side * walk_center)
+	add_child(wm)
+
+	# Upper tier.
+	var front2: float = front + run1 + walk_w
+	var c2: Vector3 = (Vector3(side * (front2 + run2 * 0.5), base2 + rise2 * 0.5, 0) if long_side else Vector3(0, base2 + rise2 * 0.5, side * (front2 + run2 * 0.5)))
+	_add_slope_box(c2, x_ax, y2, len2, sl2, 0.5, concrete_dark)
+	_add_crowd_quad(c2, x_ax, y2, len2, sl2, _crowd_material(len2, sl2))
+	# Upper front lip wall.
+	var lip := BoxMesh.new()
+	lip.size = Vector3(0.5, 1.1, len2 + 2.0) if long_side else Vector3(len2 + 2.0, 1.1, 0.5)
+	var lm := MeshInstance3D.new()
+	lm.mesh = lip
+	lm.material_override = concrete
+	lm.position = Vector3(side * (front2 + 0.2), base2 - 0.2, 0) if long_side else Vector3(0, base2 - 0.2, side * (front2 + 0.2))
+	add_child(lm)
+
+	# Back wall rising to the roof.
+	var back_x: float = front2 + run2 + 0.8
+	var bw := BoxMesh.new()
+	bw.size = Vector3(1.4, base2 + rise2 + 2.2, len2 + 6.0) if long_side else Vector3(len2 + 6.0, base2 + rise2 + 2.2, 1.4)
+	var bwm := MeshInstance3D.new()
+	bwm.mesh = bw
+	bwm.material_override = concrete_dark
+	bwm.position = Vector3(side * back_x, (base2 + rise2 + 2.2) * 0.5 - 0.1, 0) if long_side else Vector3(0, (base2 + rise2 + 2.2) * 0.5 - 0.1, side * back_x)
+	add_child(bwm)
+
+	# Roof canopy with overhang and lit fascia.
+	var roof_y: float = base2 + rise2 + 2.9
+	var roof_front: float = front2 - 6.5
+	var roof_back: float = back_x + 2.2
+	var roof_w: float = roof_back - roof_front
+	var roof_c: float = (roof_front + roof_back) * 0.5
+	var rb := BoxMesh.new()
+	rb.size = Vector3(roof_w, 0.55, len2 + 10.0) if long_side else Vector3(len2 + 10.0, 0.55, roof_w)
+	var rbm := MeshInstance3D.new()
+	rbm.mesh = rb
+	rbm.material_override = roof_mat
+	rbm.position = Vector3(side * roof_c, roof_y, 0) if long_side else Vector3(0, roof_y, side * roof_c)
+	add_child(rbm)
+	# LED fascia along the roof edge.
+	var fb := BoxMesh.new()
+	fb.size = Vector3(0.30, 0.34, len2 + 9.0) if long_side else Vector3(len2 + 9.0, 0.34, 0.30)
+	var fbm := MeshInstance3D.new()
+	fbm.mesh = fb
+	fbm.material_override = led_mat
+	fbm.position = Vector3(side * (roof_front + 0.05), roof_y - 0.42, 0) if long_side else Vector3(0, roof_y - 0.42, side * (roof_front + 0.05))
+	add_child(fbm)
+	# Support columns under the roof every ~16 m.
+	var cols := 7
+	for i in range(cols):
+		var t: float = (float(i) / float(cols - 1) - 0.5) * (len2 - 6.0)
+		var col := CylinderMesh.new()
+		col.top_radius = 0.26
+		col.bottom_radius = 0.34
+		col.height = roof_y
+		var cm := MeshInstance3D.new()
+		cm.mesh = col
+		cm.material_override = concrete
+		if long_side:
+			cm.position = Vector3(side * (back_x - 5.0), roof_y * 0.5, t)
+		else:
+			cm.position = Vector3(t, roof_y * 0.5, side * (back_x - 5.0))
+		add_child(cm)
 
 
 func _crowd_color() -> Color:
@@ -343,12 +520,24 @@ func _crowd_color() -> Color:
 func _build_pitch() -> void:
 	var stripe_count := 14
 	var stripe_len: float = PITCH_LENGTH / float(stripe_count)
+	var base_mat := StandardMaterial3D.new()
+	if _grass_tex != null:
+		base_mat.albedo_texture = _grass_tex
+	base_mat.roughness = 0.88
+	base_mat.metallic_specular = 0.32
+	if _grass_normal_tex != null:
+		base_mat.normal_enabled = true
+		base_mat.normal_texture = _grass_normal_tex
+		base_mat.normal_scale = 0.75
+	base_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	base_mat.uv1_scale = Vector3(PITCH_WIDTH / 7.0, stripe_len / 7.0, 1.0)
 	for i in range(stripe_count):
 		var plane := PlaneMesh.new()
 		plane.size = Vector2(PITCH_WIDTH, stripe_len)
 		var mi := MeshInstance3D.new()
 		mi.mesh = plane
-		var mat := _mat(Color(0.13, 0.38, 0.17) if i % 2 == 0 else Color(0.11, 0.32, 0.145), false, 0.95)
+		var mat: StandardMaterial3D = base_mat.duplicate()
+		mat.albedo_color = Color(0.94, 0.98, 0.90) if i % 2 == 0 else Color(0.76, 0.84, 0.78)
 		mi.material_override = mat
 		mi.position = Vector3(0, 0.0, -HALF_LENGTH + stripe_len * (i + 0.5))
 		add_child(mi)
@@ -536,37 +725,74 @@ func _add_ad_board(pos: Vector3, size: Vector3, color_hex: String, text: String,
 # ---------------------------------------------------------------- floodlights
 
 func _build_floodlights() -> void:
-	var mast_mat := _mat(Color("3A4150"))
+	var mast_mat := _mat(Color("2C3442"), false, 0.7)
 	var lamp_mat := StandardMaterial3D.new()
-	lamp_mat.albedo_color = Color("FFF7E0")
+	lamp_mat.albedo_color = Color("FFF8E6")
 	lamp_mat.emission_enabled = true
-	lamp_mat.emission = Color("FFF1C9")
-	lamp_mat.emission_energy_multiplier = 2.2
+	lamp_mat.emission = Color("FFF0C6")
+	lamp_mat.emission_energy_multiplier = 3.4
 	lamp_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var glow_mat := StandardMaterial3D.new()
+	if _glow_tex != null:
+		glow_mat.albedo_texture = _glow_tex
+	glow_mat.albedo_color = Color(1.0, 0.92, 0.72, 0.95)
+	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	glow_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	glow_mat.billboard_keep_scale = true
+	glow_mat.no_depth_test = true
+	glow_mat.disable_receive_shadows = true
+	glow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
+			var tower := Vector3(sx * (HALF_WIDTH + 4.6 + 1.4), 22.0, sz * (HALF_LENGTH + 4.6 + 1.4))
+			var h := 9.0
 			var mast := CylinderMesh.new()
-			mast.top_radius = 0.25
-			mast.bottom_radius = 0.45
-			mast.height = 20.0
+			mast.top_radius = 0.30
+			mast.bottom_radius = 0.62
+			mast.height = h
+			mast.radial_segments = 10
 			var mm := MeshInstance3D.new()
 			mm.mesh = mast
 			mm.material_override = mast_mat
-			mm.position = Vector3(sx * 54.0, 10.0, sz * 62.0)
+			mm.position = tower + Vector3(0, h * 0.5, 0)
 			add_child(mm)
+			var dir := Vector3(-sx, 0.0, -sz).normalized()
 			var head := BoxMesh.new()
-			head.size = Vector3(5.0, 2.2, 0.5)
+			head.size = Vector3(9.5, 4.0, 0.8)
 			var hm := MeshInstance3D.new()
 			hm.mesh = head
 			hm.material_override = lamp_mat
-			hm.position = Vector3(sx * 54.0, 20.6, sz * 62.0)
-			hm.rotation_degrees = Vector3(24.0, 0, 0)
+			var hp: Vector3 = tower + Vector3(0, h + 0.6, 0)
+			hm.position = hp
+			hm.rotation = Vector3(-0.42, atan2(dir.x, dir.z), 0.0)
 			add_child(hm)
+			# Soft halo spheres around the lamp head (readable in any renderer).
+			for hr in [2.4, 4.0, 6.0, 8.5]:
+				var halo := SphereMesh.new()
+				halo.radius = hr
+				halo.height = hr * 2.0
+				halo.radial_segments = 20
+				halo.rings = 10
+				var hm2 := MeshInstance3D.new()
+				hm2.mesh = halo
+				var hmat := StandardMaterial3D.new()
+				hmat.albedo_color = Color(1.0, 0.92, 0.72, 0.22 / (hr * 0.55))
+				hmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				hmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				hmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+				hmat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+				hm2.material_override = hmat
+				hm2.position = hp + dir * 0.9
+				hm2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(hm2)
 			var glow := OmniLight3D.new()
-			glow.light_color = Color("FFF2D0")
-			glow.light_energy = 1.2
-			glow.omni_range = 40.0
-			glow.position = Vector3(sx * 50.0, 18.0, sz * 58.0)
+			glow.light_color = Color("FFEFC8")
+			glow.light_energy = 2.0
+			glow.omni_range = 95.0
+			glow.omni_attenuation = 1.4
+			glow.position = hp + dir * 9.0 + Vector3(0, -1.5, 0)
 			glow.shadow_enabled = false
 			add_child(glow)
 
@@ -626,17 +852,18 @@ func _base_positions(slots: Array, mirror: bool) -> Array:
 	return out
 
 
-func _build_team(base: Array, color: Color, short_color: Color, gk_color: Color, into: Array, club) -> void:
+func _build_team(base: Array, color: Color, short_color: Color, gk_color: Color, into: Array, club, lineup: Array = [], captain_id: String = "") -> void:
 	for i in range(base.size()):
 		var is_gk: bool = i == 0
-		var rig: Dictionary = _make_player_rig(color, short_color, gk_color if is_gk else color, is_gk, i)
+		var is_captain: bool = captain_id != "" and i < lineup.size() and str(lineup[i]) == captain_id
+		var rig: Dictionary = _make_player_rig(color, short_color, gk_color if is_gk else color, is_gk, i, is_captain)
 		rig["base"] = base[i]
 		rig["node"].position = Vector3(base[i].x, 0.02, base[i].y)
 		add_child(rig["node"])
 		into.append(rig)
 
 
-func _make_player_rig(kit: Color, shorts: Color, gk_kit: Color, is_gk: bool, index: int) -> Dictionary:
+func _make_player_rig(kit: Color, shorts: Color, gk_kit: Color, is_gk: bool, index: int, is_captain: bool = false) -> Dictionary:
 	var node := Node3D.new()
 	var jersey := gk_kit if is_gk else kit
 	var rng := RandomNumberGenerator.new()
@@ -716,6 +943,17 @@ func _make_player_rig(kit: Color, shorts: Color, gk_kit: Color, is_gk: bool, ind
 		arm.position = Vector3(0, -0.22, 0)
 		arm_pivot.add_child(arm)
 		arms.append(arm_pivot)
+
+	if is_captain and arms.size() > 0:
+		var band := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.082
+		bm.bottom_radius = 0.082
+		bm.height = 0.11
+		band.mesh = bm
+		band.material_override = _mat(Color("FFD54F"), true, 0.35)
+		band.position = Vector3(0, -0.12, 0)
+		(arms[0] as Node3D).add_child(band)
 
 	return {
 		"node": node, "legs": legs, "arms": arms, "is_gk": is_gk,
@@ -914,18 +1152,30 @@ func _animate_rig(rig: Dictionary, delta: float, speed: float, is_carrier: bool,
 			node.position.y += 0.02
 
 
+func set_hero_camera(on: bool = true, pos: Vector3 = Vector3(33.0, 13.0, 47.0), target: Vector3 = Vector3(-10.0, 1.5, -12.0), fov_deg: float = 56.0) -> void:
+	## Cinematic free camera used for the menu hero render (and previews).
+	_hero_mode = on
+	if on and _camera != null:
+		_camera.fov = fov_deg
+		_camera.position = pos
+		_cam_look = target
+		_camera.look_at_from_position(pos, target, Vector3.UP)
+
+
 func _update_camera(delta: float) -> void:
-	var focus := Vector3(_ball_smooth.x * 0.55, 0.0, _ball_smooth.z * 0.9)
+	if _hero_mode:
+		return
+	var focus := Vector3(_ball_smooth.x * 0.55, 1.1, _ball_smooth.z * 0.9)
 	if _celebrate_timer > 0.0 and _scorer_rig != null:
 		var sp: Vector3 = _scorer_rig["node"].position
 		focus = Vector3(sp.x, 0.8, sp.z)
 	var desired: Vector3
 	if _celebrate_timer > 0.0:
-		desired = focus + Vector3(20.0, 11.0, 20.0)
+		desired = focus + Vector3(18.0, 9.0, 18.0)
 	else:
-		desired = Vector3(focus.x + 46.0, 30.0 + absf(focus.z) * 0.04, focus.z * 0.62 + 6.0)
+		desired = Vector3(focus.x + 37.0, 20.5 + absf(focus.z) * 0.03, focus.z * 0.60 + 9.0)
 	_camera.position = _camera.position.lerp(desired, clampf(delta * 1.6, 0.0, 1.0))
-	_cam_look = _cam_look.lerp(focus, clampf(delta * 2.0, 0.0, 1.0))
+	_cam_look = _cam_look.lerp(focus + Vector3(-2.0, 0.0, 0.0), clampf(delta * 2.0, 0.0, 1.0))
 	if _camera.position.distance_to(_cam_look) > 0.5:
 		_camera.look_at(_cam_look, Vector3.UP)
 

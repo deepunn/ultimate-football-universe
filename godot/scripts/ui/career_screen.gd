@@ -19,7 +19,9 @@ const DbEditor = preload("res://scripts/core/db_editor.gd")
 const ModManager = preload("res://scripts/core/mod_manager.gd")
 const Staff = preload("res://scripts/core/staff.gd")
 const Instructions = preload("res://scripts/core/instructions.gd")
+const PlayerRealism = preload("res://scripts/core/player_realism.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
+const ClubCrest = preload("res://scripts/ui/club_crest.gd")
 
 var _app
 var _career
@@ -78,8 +80,9 @@ func _ready() -> void:
 	var club = _career.current_club()
 	var swatch := ColorRect.new()
 	swatch.color = UI.hex_color(club.primary_color)
-	swatch.custom_minimum_size = Vector2(8, 44)
+	swatch.custom_minimum_size = Vector2(5, 44)
 	top.add_child(swatch)
+	var logo_added := false
 	if _career.mod_logos.has(club.id):
 		var logo_tex = _load_logo(str(_career.mod_logos[club.id]))
 		if logo_tex != null:
@@ -89,6 +92,12 @@ func _ready() -> void:
 			logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			top.add_child(logo)
+			logo_added = true
+	if not logo_added:
+		var crest = ClubCrest.new().setup(club)
+		crest.custom_minimum_size = Vector2(36, 42)
+		crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(crest)
 	var title_box := UI.vbox(0)
 	top.add_child(title_box)
 	title_box.add_child(UI.label(club.name, 22, UI.TEXT, true))
@@ -327,15 +336,27 @@ func _build_dashboard() -> void:
 				hero_v.add_child(UI.label("CONTINENTAL  ·  MATCHDAY %d  ·  %s" % [int(fx.get("round", 0)) + 1, Continental.user_comp_name(_career)], 13, UI.MUTED, true))
 			else:
 				hero_v.add_child(UI.label("ROUND %d  ·  %s" % [int(fx["round"]) + 1, _career.current_league().name], 13, UI.MUTED, true))
-			var matchup := UI.hbox(18)
+			var matchup := UI.hbox(14)
 			hero_v.add_child(matchup)
 			var home_lbl := UI.label(home.name, 26, UI.TEXT, true)
 			home_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			home_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			home_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			matchup.add_child(home_lbl)
-			matchup.add_child(UI.label("VS", 18, UI.GOLD, true))
+			var home_crest = ClubCrest.new().setup(home)
+			home_crest.custom_minimum_size = Vector2(40, 44)
+			home_crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			matchup.add_child(home_crest)
+			var vs_lbl := UI.label("VS", 18, UI.GOLD, true)
+			vs_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			matchup.add_child(vs_lbl)
+			var away_crest = ClubCrest.new().setup(away)
+			away_crest.custom_minimum_size = Vector2(40, 44)
+			away_crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			matchup.add_child(away_crest)
 			var away_lbl := UI.label(away.name, 26, UI.TEXT, true)
 			away_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			away_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			matchup.add_child(away_lbl)
 			var sub := "%s (%s)  vs  %s (%s)" % [home.short_name, _position_label(home.id), away.short_name, _position_label(away.id)]
 			hero_v.add_child(UI.label(sub, 14, UI.MUTED))
@@ -482,7 +503,7 @@ func _stat_card(title: String, value: String, sub: String) -> PanelContainer:
 func _squad_columns() -> Array:
 	## Phone-width layouts drop the secondary columns so a row fits.
 	if _layout_mode == "wide":
-		return [["#", 40], ["NAME", 0], ["POS", 56], ["AGE", 48], ["OVR", 52], ["VALUE", 90], ["MORALE", 80], ["", 64]]
+		return [["#", 40], ["NAME", 0], ["POS", 56], ["AGE", 48], ["OVR", 52], ["VALUE", 90], ["MORALE", 70], ["CONF", 60], ["", 64]]
 	return [["NAME", 0], ["POS", 56], ["OVR", 52], ["", 64]]
 
 
@@ -511,6 +532,7 @@ func _build_squad() -> void:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if col[0] != "" else HORIZONTAL_ALIGNMENT_RIGHT
 		hh.add_child(l)
 
+	var cap = PlayerRealism.captain(_career.world, club)
 	for p in players:
 		var row_panel := UI.panel(UI.SURFACE, 8, 10)
 		_content.add_child(row_panel)
@@ -523,7 +545,10 @@ func _build_squad() -> void:
 		var name_v := UI.vbox(1)
 		name_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(name_v)
-		var name_lbl := UI.label(p.full_name(), 16, UI.TEXT, true)
+		var name_text: String = p.full_name()
+		if cap != null and cap.id == p.id:
+			name_text = "© " + name_text
+		var name_lbl := UI.label(name_text, 16, UI.TEXT, true)
 		name_lbl.clip_text = true
 		name_v.add_child(name_lbl)
 		if _career.loans.has(p.id):
@@ -548,9 +573,15 @@ func _build_squad() -> void:
 			val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			h.add_child(val)
 			var mor := UI.label(str(p.morale), 14, UI.MUTED)
-			mor.custom_minimum_size = Vector2(80, 0)
+			mor.custom_minimum_size = Vector2(70, 0)
 			mor.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			h.add_child(mor)
+			var conf_col: Color = UI.GREEN_LIGHT if int(p.confidence) >= 65 else (UI.TEXT if int(p.confidence) >= 45 else Color("E07A5F"))
+			var cf := UI.label(str(p.confidence), 14, conf_col)
+			cf.custom_minimum_size = Vector2(60, 0)
+			cf.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			cf.tooltip_text = "Confidence: carries between matches and affects execution"
+			h.add_child(cf)
 		var view := UI.small_button("VIEW", Callable(self, "_show_player").bind(p.id))
 		view.custom_minimum_size = Vector2(64, 34)
 		h.add_child(view)
@@ -594,7 +625,11 @@ func _show_player(player_id: String) -> void:
 	var name_v := UI.vbox(2)
 	name_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.add_child(name_v)
-	name_v.add_child(UI.label(p.full_name(), 30, UI.TEXT, true))
+	var name_text: String = p.full_name()
+	var my_cap = PlayerRealism.captain(_career.world, _career.world.clubs.get(p.club_id))
+	if my_cap != null and my_cap.id == p.id:
+		name_text = "© " + name_text + "  ·  CLUB CAPTAIN"
+	name_v.add_child(UI.label(name_text, 30, UI.TEXT, true))
 	name_v.add_child(UI.label("%s  ·  %d years  ·  %s  ·  #%d  ·  %s foot" % [p.position, p.age, p.country, p.squad_number, p.foot], 15, UI.MUTED))
 	name_v.add_child(UI.label("Club: %s" % _career.world.clubs.get(p.club_id, _career.current_club()).name, 14, UI.MUTED))
 	if _career.loans.has(p.id):
@@ -619,6 +654,10 @@ func _show_player(player_id: String) -> void:
 	cg.add_child(_bar_block("MORALE", p.morale, UI.GREEN_LIGHT))
 	cg.add_child(_bar_block("FORM", p.form, UI.GOLD))
 	cg.add_child(_bar_block("FITNESS", p.fitness, UI.GREEN_LIGHT))
+	cg.add_child(_bar_block("CONFIDENCE", p.confidence, UI.GREEN_LIGHT if int(p.confidence) >= 60 else (UI.GOLD if int(p.confidence) >= 40 else Color("E07A5F"))))
+	cg.add_child(_bar_block("LEADERSHIP", p.leadership, UI.GOLD))
+	var club_for_chem = _career.world.clubs.get(p.club_id)
+	cg.add_child(_text_block("SQUAD CHEMISTRY", "%.0f%%" % PlayerRealism.squad_chemistry(_career.world, club_for_chem if club_for_chem != null else _career.current_club())))
 	cg.add_child(_text_block("MARKET VALUE", UI.money(p.value)))
 	cg.add_child(_text_block("WAGE", UI.money(p.wage) + " / week"))
 	cg.add_child(_text_block("CONTRACT", "%d year(s) left" % p.contract_years))

@@ -764,3 +764,30 @@ The match engine needed deeper tactical behaviour beyond per-player instructions
 - AI side now chooses instructions mid-match; human side keeps full control of its own instructions.
 - Graphics additions are lightweight procedural draws (panels, labels, arcs) with no asset dependencies, safe for Android/Windows.
 - Version bumped to 0.95.0 / versionCode 95 consistently across project.godot, export_presets.cfg, menu_screen.gd, settings_screen.gd.
+
+## ADR-039: v1.1.0 living match, living world, living stadium batch
+
+- **Date:** 2026-12-25
+- **Status:** Accepted
+
+### Context
+
+After v1.0.0 the user asked for a continuous quality push: deeper match-engine tactical/opponent AI, transfer realism, player realism, and a top-tier graphics/audio presentation with a 100-200 MB footprint. The engine had to stay deterministic and old saves had to keep loading, while the Godot importer segfaults in this environment (raw assets must ship and load without the import cache).
+
+### Decision
+
+- **Opponent AI in-match:** `AiManager.adapt_tactics_in_match` returns a new tactics dict derived from score difference, minute, man count, squad fitness, manager quality, home/away and club reputation. `positional_match.gd` applies it only to AI-managed sides at coach review points after kickoff (`_minute > 0`); the human side keeps its own tactics. Weak managers change little (`quality` scales response). `AiManager.manager_quality` is shared with the engine.
+- **Engine situational play:** urgency (chasing/leading/man down) tilts shot, pass and cross decisions; stamina fatigue scales decision frequency, shooting appetite, cross/pass probability and pressing pressure; pressure accrues with nearby-defender counts (coordinated press) and squad fitness; goal-side mark positions are cached across ticks for unassigned defenders; keepers effectively never shoot; close-range shot floors raised. `living_world.gd` AI manager satisfaction = points-per-game (60%) + board confidence (40%) and dismissals use the passed deterministic rng.
+- **Transfer realism:** `transfers.gd` adds bonus packages (signing/loyalty/appearance/goal) with `bid_with_bonuses`/`evaluate_bid_with_bonuses`/`submit_bid_with_bonuses`; a signing bonus covering half the annual wage gap bridges a low wage offer, otherwise the player counters with the required bonus. Fees above 5M can be split into 2-4 installments paid one per season rollover by `Transfers.process_installments` to the original seller (`PlayerData.installment_payee_id`, safe with id gaps). Player exchanges validate ownership and balance the value gap plus agent fees. `ai_manager.gd` adds AI bidding wars over listed targets. All new player fields persist in the compact real save with defaults for old saves.
+- **Player realism (`scripts/core/player_realism.gd`):** confidence 20-90 (from morale/form; blended into `_psy` as a +/-0.1 head-state nudge; post-match and goal/assist updates; leadership softens drops) and leadership 1-99 (captain = highest in squad; team leadership = top-3 average softening nerves by up to ~0.07). Sparse symmetric relationships (pid -> -80..90, neutral 50 omitted), `squad_chemistry`, post-match bonding, and weekly deterministic mentoring/chemistry drift (`seed*97 + season*2081 + round*59 + 17`) called from `Career._weekly_squad_care`. Compact save appends optional `confidence`/`leadership` byte columns and a `relationships` map; old saves derive values from attributes/morale/form.
+- **Audio:** `tools/gen_audio.py` (python3 stdlib) synthesises an original 14-cue 44.1 kHz stereo 16-bit WAV pack (46 MB) into `assets/audio/`. `scripts/core/audio_library.gd` loads raw WAVs at runtime (`AudioStreamWAV.load_from_file`), sets `LOOP_FORWARD` for ambience/chant/rain/theme, maps legacy aliases, caches streams and falls back to `AudioSynth`. Match screen layers ambience + chant + weather rain + one-shot SFX; `app.gd` runs a looping menu theme; `ui.gd` plays click/hover on every button (headless-safe).
+- **Typography:** bundled OFL Barlow + Barlow Condensed TTFs in `assets/fonts/` with license texts in `assets/licenses/`; `UI` loads them with `FontFile.load_dynamic_font` (SystemFont fallback) exposing regular/medium/bold/display/black fonts.
+- **Graphics pipeline:** `tools/gen_textures.gd` renders procedural textures through SubViewports under xvfb (grass albedo/normal 2048², crowd stands 4096x2048, glow, vignette, grain, beam). 2D match loads textures raw with mipmaps, tiles grass/crowd, adds bowl bands/LED ribbon/ad ring/runoff/floodlight glow/vignette and upgrades sprites (kit patterns, limbs, hair, numbers, celebration arms, captain armband) plus ball trail/confetti. 3D match builds a per-stripe textured pitch with normal maps and anisotropic filtering, tilted two-tier crowd slabs with tiled crowd texture, concrete walls/walkways, roofs with emissive LED fascia, corner pylons carrying floodlight heads/halos/omni lights, filmic grading/glow/fog and a closer broadcast camera; `set_hero_camera` supports key-art rendering (`tools/render_hero.gd` -> `assets/textures/menu_hero.png`). Menu uses `hero_backdrop.gd`; `club_crest.gd` draws procedural crests (top bar + dashboard fixture); `tools/gen_icons.gd` renders launcher icons.
+- **Packaging:** version 1.1.0 / versionCode 110; `export_presets.cfg` `include_filter` packs raw `assets/*` (and subfolders) and launcher icons are wired. All raw assets load at runtime, avoiding dependence on the Godot import cache.
+
+### Consequences
+
+- Determinism preserved: new engine/AI paths are rule-based or seeded; human tactics stay untouched by AI adaptation; engine defaults remain neutral where existing regressions rely on them.
+- Old saves remain compatible: new transfer/realism fields have defaults; compact save columns are optional and derived when absent.
+- Bundle size grows ~58 MB (audio 46 MB + textures/fonts ~12 MB), placing the packaged game in the requested 100-200 MB envelope; cold audio load ~0.9 s once, then cached.
+- New UI nodes (hero backdrop, crests, fonts, audio players) are covered by core + UI tests; visual/audio output still needs on-device confirmation.

@@ -1,5 +1,14 @@
 # TEST STATUS
 
+## 2026-12-25 - v1.1.0 work (living match, living world, living stadium)
+
+| Test | Command | Result |
+|---|---|---|
+| Core tests (906 checks: adds audio-library checks for all 14 cues/loops/aliases/fallback, transfer-realism checks for bonuses/installments/exchanges/bidding wars/save roundtrip, player-realism checks for confidence/leadership/captain/relationships/chemistry/post-match/weekly dynamics/compact save, plus the match-engine tactical AI + fatigue + pressing + marking checks) | `godot --headless --path godot --script res://tests/run_tests.gd` | **PASS 906/906** (384091 ms) |
+| UI smoke test (177 checks: adds menu hero-key-art backdrop + theme music wiring, UI click sound player initialisation, and procedural ClubCrest rendering in the career shell on top of the existing 173 flow checks) | `godot --headless --path godot --script res://tests/test_ui.gd` | **PASS 177/177** |
+| Android debug export (local, arm64, launcher icons + raw assets) | `godot --headless --path godot --export-debug "Android" build/ufu-debug.apk` | Local export crashes with the known PRoot editor segfault (libc free, same as `--import`); deferred to CI Android Build workflow (runs on push) |
+| Screenshots (27 career/menu screens + 2D/3D match captures + night-stadium hero art) | `xvfb-run ... res://tests/_shot.gd`, `_shot_2d.gd`, `_shot_3d.gd` | refreshed in `docs/screenshots/` |
+
 ## 2026-12-23 - v0.80.0 work (backroom staff)
 
 | Test | Command | Result |

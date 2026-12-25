@@ -53,18 +53,17 @@ static func ai_manager_quality(club) -> float:
 
 
 static func ai_manager_satisfaction(club, world) -> float:
-	var recent_form: float = 0.0
-	var recent_results: Array = club.season_stats.get("recent_results", [])
-	if recent_results.size() > 0:
-		var total: float = 0.0
-		for r in recent_results:
-			if r == "W":
-				total += 1.0
-			elif r == "D":
-				total += 0.5
-		recent_form = total / float(recent_results.size())
+	## Satisfaction proxy: league points-per-game blended with board confidence.
+	var conf: float = clampf(float(club.board_confidence) / 100.0, 0.0, 1.0)
+	var ppg: float = 0.5
+	if world != null and world.leagues.has(club.league_id):
+		var league = world.leagues[club.league_id]
+		var row: Dictionary = league.table.get(club.id, {})
+		var played: int = int(row.get("played", 0))
+		if played > 0:
+			ppg = clampf(float(int(row.get("pts", 0))) / (float(played) * 3.0), 0.0, 1.0)
 	var rep_factor: float = clampf(float(club.reputation) / 100.0, 0.5, 1.5)
-	return clampf(recent_form * rep_factor, 0.0, 1.0)
+	return clampf((ppg * 0.6 + conf * 0.4) * rep_factor, 0.0, 1.0)
 
 
 static func should_dismiss_ai_manager(club, world) -> bool:
@@ -73,7 +72,7 @@ static func should_dismiss_ai_manager(club, world) -> bool:
 	return satisfaction < 0.25 and board_conf < 0.30
 
 
-static func ai_manager_dismissal(world, career) -> Array:
+static func ai_manager_dismissal(world, career, rng = null) -> Array:
 	var lines: Array = []
 	for cid in world.clubs.keys():
 		if cid == career.club_id:
@@ -82,7 +81,8 @@ static func ai_manager_dismissal(world, career) -> Array:
 		if club == null:
 			continue
 		if should_dismiss_ai_manager(club, world):
-			var new_quality: float = clampf(rng_value() * 0.4 + 0.6, 0.6, 1.0)
+			var roll: float = rng.randf() if rng != null else randf()
+			var new_quality: float = clampf(roll * 0.4 + 0.6, 0.6, 1.0)
 			var old_quality: float = ai_manager_quality(club)
 			if new_quality > old_quality + 0.1:
 				club.board_confidence = clampi(int(club.board_confidence) + 5, 0, 100)
@@ -182,7 +182,7 @@ static func _short_money(v: int) -> String:
 
 static func weekly_living_world(world, career, rng) -> Array:
 	var lines: Array = []
-	var dismissal_lines: Array = ai_manager_dismissal(world, career)
+	var dismissal_lines: Array = ai_manager_dismissal(world, career, rng)
 	for line in dismissal_lines:
 		lines.push_back(line)
 	if rng.chance(0.02):

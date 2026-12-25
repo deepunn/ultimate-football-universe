@@ -7,7 +7,7 @@ const Match2D = preload("res://scripts/ui/match_2d.gd")
 const Match3D = preload("res://scripts/ui/match_3d.gd")
 const TeamTalk = preload("res://scripts/core/team_talk.gd")
 const ClubData = preload("res://scripts/data/club.gd")
-const AudioSynth = preload("res://scripts/core/audio_synth.gd")
+const AudioLibrary = preload("res://scripts/core/audio_library.gd")
 
 var _app
 var _result: Dictionary
@@ -63,8 +63,10 @@ var _ht_status_lbl: Label
 var _ht_start_btn: Button
 var _ht_formation_lbl: Label
 
-# Audio (procedural, no assets)
+# Audio (bundled procedural WAV pack via AudioLibrary, synth fallback)
 var _ambience: AudioStreamPlayer
+var _chant: AudioStreamPlayer
+var _rain: AudioStreamPlayer
 var _sfx: AudioStreamPlayer
 var _last_audio_text := ""
 
@@ -95,16 +97,29 @@ func _ready() -> void:
 
 
 func _setup_audio() -> void:
-	## Procedural crowd ambience plus a one-shot effect player.
+	## Layered match sound: crowd bed, chant bed, weather layer and one-shots.
 	var v: float = float(_app.audio_volume) if _app != null else 0.7
 	var db: float = linear_to_db(maxf(v, 0.0001)) if v > 0.0 else -80.0
 	_ambience = AudioStreamPlayer.new()
-	_ambience.stream = AudioSynth.stream_for("crowd", true)
-	_ambience.volume_db = db - 14.0
+	_ambience.stream = AudioLibrary.stream("ambience")
+	_ambience.volume_db = db - 13.0
 	add_child(_ambience)
 	_ambience.play()
+	_chant = AudioStreamPlayer.new()
+	_chant.stream = AudioLibrary.stream("chant")
+	_chant.volume_db = db - 20.0
+	add_child(_chant)
+	_chant.play()
+	var weather: Dictionary = _result.get("weather", {})
+	var rain_amt: float = float(weather.get("rain", 0.0)) if not weather.is_empty() else 0.0
+	if rain_amt > 0.12:
+		_rain = AudioStreamPlayer.new()
+		_rain.stream = AudioLibrary.stream("rain")
+		_rain.volume_db = db - 16.0 + minf(6.0, rain_amt * 5.0)
+		add_child(_rain)
+		_rain.play()
 	_sfx = AudioStreamPlayer.new()
-	_sfx.volume_db = db
+	_sfx.volume_db = db - 2.0
 	add_child(_sfx)
 	_play_sfx("whistle")
 
@@ -112,8 +127,17 @@ func _setup_audio() -> void:
 func _play_sfx(kind: String) -> void:
 	if _sfx == null:
 		return
-	_sfx.stream = AudioSynth.stream_for(kind)
+	var st: AudioStream = AudioLibrary.stream(kind)
+	if st == null:
+		return
+	_sfx.stream = st
 	_sfx.play()
+
+
+func _stop_audio() -> void:
+	for p in [_ambience, _chant, _rain, _sfx]:
+		if p != null and p.playing:
+			p.stop()
 
 
 func _make_view(mode: String) -> void:
@@ -875,7 +899,17 @@ func _on_start_second_half() -> void:
 		_skip_btn.visible = true
 
 
+func _exit_tree() -> void:
+	_stop_audio()
+
+
 func _on_finished() -> void:
+	if _ambience != null:
+		_ambience.stop()
+	if _chant != null:
+		_chant.stop()
+	if _rain != null:
+		_rain.stop()
 	_skip_btn.visible = false
 	_continue_btn.visible = true
 	_goal_banner_time = 0.0
