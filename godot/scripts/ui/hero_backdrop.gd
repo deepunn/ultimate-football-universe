@@ -46,26 +46,33 @@ func _draw() -> void:
 		draw_texture_rect(_hero, Rect2(off, draw_sz), false)
 	else:
 		# Fallback: deep green night gradient.
-		for i in range(24):
-			var t := float(i) / 24.0
-			draw_rect(Rect2(0, h * t, w, h / 24.0 + 1.0), Color(0.03 + 0.02 * t, 0.07 + 0.06 * t, 0.10 + 0.05 * t, 1.0))
-	# Left-to-right readability gradient behind the menu column.
-	var cols := 110
+		_gradient_quad(0, 0, w, h, Color(0.03, 0.07, 0.10, 1.0), Color(0.06, 0.15, 0.16, 1.0), false)
+	# Left-to-right readability gradient behind the menu column, drawn as
+	# vertex-coloured quads so the fade is perfectly smooth (no seam lines).
 	var fade_end: float = 0.80 if w > 760.0 else 1.0
-	for i in range(cols):
-		var t0 := float(i) / float(cols)
-		var t1 := float(i + 1) / float(cols)
-		var a: float = lerpf(0.955, 0.0, smoothstep(0.16, fade_end, t0))
-		draw_rect(Rect2(w * t0, 0, w * (t1 - t0) + 1.0, h), Color(bg.r, bg.g, bg.b, a))
+	var fade_w: float = w * fade_end
+	var stops := [[0.0, 0.955], [0.10, 0.935], [0.24, 0.80], [0.40, 0.55], [0.58, 0.28], [0.76, 0.08], [1.0, 0.0]]
+	for i in range(stops.size() - 1):
+		var x0: float = fade_w * float(stops[i][0])
+		var x1: float = fade_w * float(stops[i + 1][0])
+		var a0: float = float(stops[i][1])
+		var a1: float = float(stops[i + 1][1])
+		_gradient_quad(x0, 0.0, x1, h, Color(bg.r, bg.g, bg.b, a0), Color(bg.r, bg.g, bg.b, a1), true)
 	# Bottom gradient for the footer line.
-	var rows := 40
-	for j in range(rows):
-		var bt := float(j) / float(rows)
-		var ba: float = smoothstep(0.0, 1.0, bt) * 0.82
-		draw_rect(Rect2(0, h * (0.76 + 0.24 * bt), w, h * 0.24 / float(rows) + 1.0), Color(bg.r, bg.g, bg.b, ba))
+	var bot_alpha := 0.82
+	_gradient_quad(0, h * 0.74, w, h * 0.74 + (h * 0.26) * 0.35, Color(bg.r, bg.g, bg.b, 0.0), Color(bg.r, bg.g, bg.b, bot_alpha * 0.30), false)
+	_gradient_quad(0, h * 0.74 + (h * 0.26) * 0.35, w, h * 0.74 + (h * 0.26) * 0.65, Color(bg.r, bg.g, bg.b, bot_alpha * 0.30), Color(bg.r, bg.g, bg.b, bot_alpha * 0.70), false)
+	_gradient_quad(0, h * 0.74 + (h * 0.26) * 0.65, w, h, Color(bg.r, bg.g, bg.b, bot_alpha * 0.70), Color(bg.r, bg.g, bg.b, bot_alpha), false)
 	# Subtle top fade so the floodlights feel part of the night sky.
-	for j in range(8):
-		var tt := float(j) / 8.0
-		draw_rect(Rect2(0, h * 0.12 * tt, w, h * 0.12 / 8.0 + 1.0), Color(bg.r, bg.g, bg.b, (1.0 - tt) * 0.45))
+	_gradient_quad(0, 0, w, h * 0.12, Color(bg.r, bg.g, bg.b, 0.45), Color(bg.r, bg.g, bg.b, 0.0), false)
 	if _vignette != null:
 		draw_texture_rect(_vignette, Rect2(0, 0, w, h), false)
+
+
+func _gradient_quad(x0: float, y0: float, x1: float, y1: float,
+		c0: Color, c1: Color, horizontal: bool) -> void:
+	var pts := PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)])
+	if horizontal:
+		draw_polygon(pts, PackedColorArray([c0, c1, c1, c0]))
+	else:
+		draw_polygon(pts, PackedColorArray([c0, c0, c1, c1]))

@@ -444,46 +444,20 @@ func _squad_avg(club) -> int:
 
 
 func _press_person_card(person_name: String, role: String, accent: Color) -> PanelContainer:
-	var card := UI.panel(UI.SURFACE2, 8, 8, UI.OUTLINE)
-	card.custom_minimum_size = Vector2(150, 120)
-	var v := UI.vbox(6)
+	## Broadcast-style speaker badge (no drawn face/model).
+	var card := UI.panel(UI.SURFACE2, 10, 10, UI.OUTLINE)
+	card.custom_minimum_size = Vector2(170, 0)
+	var v := UI.vbox(4)
 	card.add_child(v)
-	# Stylized "person": head + shoulders made from simple panels.
-	var avatar := CenterContainer.new()
-	v.add_child(avatar)
-	var figure := VBoxContainer.new()
-	figure.add_theme_constant_override("separation", 2)
-	avatar.add_child(figure)
-	var head := PanelContainer.new()
-	head.custom_minimum_size = Vector2(28, 28)
-	head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var head_style := StyleBoxFlat.new()
-	head_style.bg_color = Color(0.86, 0.74, 0.62, 1.0)
-	head_style.corner_radius_top_left = 14
-	head_style.corner_radius_top_right = 14
-	head_style.corner_radius_bottom_left = 14
-	head_style.corner_radius_bottom_right = 14
-	head.add_theme_stylebox_override("panel", head_style)
-	figure.add_child(head)
-	var body := PanelContainer.new()
-	body.custom_minimum_size = Vector2(44, 26)
-	body.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var body_style := StyleBoxFlat.new()
-	body_style.bg_color = accent.darkened(0.25)
-	body_style.corner_radius_top_left = 10
-	body_style.corner_radius_top_right = 10
-	body_style.corner_radius_bottom_left = 4
-	body_style.corner_radius_bottom_right = 4
-	body.add_theme_stylebox_override("panel", body_style)
-	figure.add_child(body)
-	var name_lbl := UI.label(person_name, 13, UI.TEXT, true)
-	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var bar := ColorRect.new()
+	bar.color = accent
+	bar.custom_minimum_size = Vector2(0, 3)
+	v.add_child(bar)
+	var role_lbl := UI.label(role.to_upper(), 10, accent, true)
+	v.add_child(role_lbl)
+	var name_lbl := UI.label(person_name, 14, UI.TEXT, true)
 	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(name_lbl)
-	var role_lbl := UI.label(role, 11, UI.MUTED)
-	role_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	role_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(role_lbl)
 	return card
 
 
@@ -1453,16 +1427,29 @@ func _build_media() -> void:
 			var venue_text := "at home" if bool(conf["is_home"]) else "away"
 			_content.add_child(UI.wrapped_label("PRE-MATCH PRESS CONFERENCE  ·  Round %d  ·  vs %s (%s)" % [
 				round_key + 1, str(conf["opponent"]), venue_text], 13, UI.MUTED))
-			# Press room: stylized people on screen (manager + journalists).
-			var room := UI.panel(Color(0.10, 0.12, 0.16, 1.0), 14, 14, UI.OUTLINE)
+			# Press room: broadcast backdrop (no drawn character models).
+			var room := UI.panel(Color(0.08, 0.11, 0.16, 1.0), 14, 14, UI.OUTLINE)
 			_content.add_child(room)
 			var rv := UI.vbox(10)
 			room.add_child(rv)
-			rv.add_child(UI.label("PRESS ROOM", 12, UI.MUTED, true))
+			var room_head := UI.hbox(10)
+			rv.add_child(room_head)
+			room_head.add_child(UI.label("PRESS ROOM", 12, UI.GOLD, true))
+			room_head.add_child(UI.spacer())
+			room_head.add_child(UI.label("LIVE  ·  %s" % str(conf.get("opponent", "Matchday")), 12, UI.MUTED, true))
+			var backdrop := ColorRect.new()
+			backdrop.color = Color(0.05, 0.08, 0.13, 1.0)
+			backdrop.custom_minimum_size = Vector2(0, 72)
+			rv.add_child(backdrop)
+			var podium := UI.panel(Color(0.14, 0.16, 0.20, 1.0), 10, 10, Color(0.45, 0.38, 0.18, 1.0))
+			rv.add_child(podium)
+			var podium_v := UI.vbox(4)
+			podium.add_child(podium_v)
+			podium_v.add_child(UI.label(str(_career.manager_name), 18, UI.TEXT, true))
+			podium_v.add_child(UI.label("Manager  ·  %s" % str(conf.get("competition", _career.current_competition_name())), 12, UI.MUTED))
+			podium_v.add_child(UI.label("Club microphones ready. Questions come from the press room.", 12, UI.GOLD))
 			var people := UI.hbox(10)
 			rv.add_child(people)
-			var manager_card := _press_person_card(str(_career.manager_name), "Manager", UI.GOLD)
-			people.add_child(manager_card)
 			var asked: Array = []
 			for qj in conf["questions"]:
 				var j: Dictionary = qj.get("journalist", {})
@@ -1470,9 +1457,6 @@ func _build_media() -> void:
 				if not asked.has(jname):
 					asked.append(jname)
 					people.add_child(_press_person_card(jname, str(j.get("outlet", "Press")), Color(0.45, 0.70, 1.0, 1.0)))
-			var podium := UI.panel(Color(0.16, 0.14, 0.10, 1.0), 10, 10, Color(0.35, 0.30, 0.18, 1.0))
-			rv.add_child(podium)
-			podium.add_child(UI.label("Microphones ready. A random journalist from the room asks each question.", 13, UI.MUTED))
 			var all_picked := true
 			for qi in range(conf["questions"].size()):
 				var q: Dictionary = conf["questions"][qi]

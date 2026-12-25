@@ -58,7 +58,7 @@ func _ready() -> void:
 	_view_opt = OptionButton.new()
 	_view_opt.add_item("2D broadcast (recommended)")
 	_view_opt.add_item("3D stadium")
-	_view_opt.select(0 if _app.default_match_view == "2d" else 1)
+	_view_opt.select(0)
 	_view_opt.custom_minimum_size = Vector2(0, 46)
 	_view_opt.item_selected.connect(Callable(self, "_on_view_selected"))
 	pv.add_child(_view_opt)
@@ -154,7 +154,8 @@ func _ready() -> void:
 
 
 func _on_view_selected(idx: int) -> void:
-	_app.default_match_view = "2d" if idx == 0 else "3d"
+	# 3D mode removed by product direction; both options use the 2.5D broadcast.
+	_app.default_match_view = "2d"
 	_app.save_app_settings()
 
 

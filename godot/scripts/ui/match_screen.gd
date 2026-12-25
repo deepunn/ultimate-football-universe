@@ -13,7 +13,7 @@ var _app
 var _result: Dictionary
 var _match                      # active view (Match2D or Match3D)
 var _view_box: Control
-var _view_mode := "2d"
+var _view_mode := "2d"  # 2.5D broadcast (3D removed)
 var _minute_lbl: Label
 var _score_lbl: Label
 var _event_lbl: Label
@@ -144,39 +144,25 @@ func _make_view(mode: String) -> void:
 	var old_minute := _minute_at_switch
 	for c in _view_box.get_children():
 		c.queue_free()
-	_view_mode = mode
-	if mode == "3d":
-		var container := SubViewportContainer.new()
-		container.stretch = true
-		container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_view_box.add_child(container)
-		var sv := SubViewport.new()
-		sv.size = Vector2i(1280, 720)
-		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-		sv.msaa_3d = Viewport.MSAA_DISABLED
-		container.add_child(sv)
-		_match = Match3D.new()
-		sv.add_child(_match)
-		_match.setup(_app.career.world, _result)
-		_match.finished.connect(Callable(self, "_on_finished"))
-		_match.halted.connect(Callable(self, "_on_match_halted"))
-	else:
-		_match = Match2D.new()
-		_match.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_view_box.add_child(_match)
-		_match.setup(_app.career.world, _result)
-		_match.finished.connect(Callable(self, "_on_finished"))
-		_match.halted.connect(Callable(self, "_on_match_halted"))
+	# Real 3D mode removed; both modes use the 2.5D broadcast view.
+	# Internal mode names kept for compatibility with tests/settings.
+	_view_mode = "3d" if mode == "3d" else "2d"
+	_match = Match2D.new()
+	_match.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_view_box.add_child(_match)
+	_match.setup(_app.career.world, _result)
+	_match.finished.connect(Callable(self, "_on_finished"))
+	_match.halted.connect(Callable(self, "_on_match_halted"))
 	_match.reduced_motion = bool(_app.reduced_motion)
 	if old_minute > 0.0:
 		_match._minute = old_minute
 	if _is_interactive():
 		_match.pause_at(45.0)
 	if _cam_btn != null:
-		_cam_btn.visible = mode == "2d"
-		_cam_btn.text = "CAM · %s" % _match.camera_mode().to_upper() if mode == "2d" else ""
+		_cam_btn.visible = true
+		_cam_btn.text = "CAM · %s" % _match.camera_mode().to_upper()
 	if _toggle_btn != null:
-		_toggle_btn.text = "3D VIEW" if mode == "2d" else "2D VIEW"
+		_toggle_btn.text = "2.5D CAM" if _view_mode == "2d" else "2.5D WIDE"
 
 
 func _build_overlay() -> void:
@@ -276,10 +262,10 @@ func _build_overlay() -> void:
 	overlay.add_child(ctrl)
 	var ctrl_h := UI.hbox(8)
 	ctrl.add_child(ctrl_h)
-	_toggle_btn = UI.small_button("3D VIEW" if _view_mode == "2d" else "2D VIEW", Callable(self, "_on_toggle_view"))
+	_toggle_btn = UI.small_button("2.5D CAM", Callable(self, "_on_toggle_view"))
 	ctrl_h.add_child(_toggle_btn)
 	_cam_btn = UI.small_button("CAM · BROADCAST", Callable(self, "_on_camera"))
-	_cam_btn.visible = _view_mode == "2d"
+	_cam_btn.visible = true
 	ctrl_h.add_child(_cam_btn)
 
 	# ---------- goal banner ----------
@@ -408,6 +394,7 @@ func _process(delta: float) -> void:
 
 
 func _on_toggle_view() -> void:
+	# Real 3D removed; toggle between two 2.5D broadcast camera presets.
 	_make_view("3d" if _view_mode == "2d" else "2d")
 
 
@@ -417,7 +404,7 @@ func _on_replay() -> void:
 
 
 func _on_camera() -> void:
-	if _view_mode != "2d" or _match == null:
+	if _match == null:
 		return
 	var mode: String = _match.cycle_camera_mode()
 	_cam_btn.text = "CAM · %s" % mode.to_upper()

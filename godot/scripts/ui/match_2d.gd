@@ -814,13 +814,16 @@ func _draw_players() -> void:
 
 func _draw_player(p: Vector2, kit: Color, alt: Color, is_gk: bool, num: int, speed: float, phase: float, idx: int, is_captain: bool = false, pattern: int = 0) -> void:
 	var s := _screen(p)
-	var r: float = maxf(3.4, _scale * 0.64)
+	# 2.5D depth cue: figures nearer the bottom of the screen read slightly larger.
+	var depth: float = clampf((p.x + HALF_W) / PITCH_W, 0.0, 1.0)
+	var ds: float = lerpf(0.88, 1.12, depth)
+	var r: float = maxf(3.4, _scale * 0.64) * ds
 	var amp: float = clampf(speed / 8.0, 0.0, 1.0)
 	var swing: float = sin(phase) * amp * r * 1.05
 	var walk_phase: float = phase * 0.7
 	# Soft two-lobe ground shadow.
-	draw_circle(s + Vector2(r * 0.34, r * 0.55), r * 0.98, Color(0, 0, 0, 0.26))
-	draw_circle(s + Vector2(r * 0.58, r * 0.46), r * 0.60, Color(0, 0, 0, 0.18))
+	draw_circle(s + Vector2(r * 0.34, r * 0.55), r * 0.98, Color(0, 0, 0, 0.24))
+	draw_circle(s + Vector2(r * 0.58, r * 0.46), r * 0.60, Color(0, 0, 0, 0.16))
 	# Possession pulse ring under the ball carrier.
 	if idx == _carrier_idx:
 		var pulse: float = 0.0 if reduced_motion else 0.5 + 0.5 * sin(_time * 6.0)
