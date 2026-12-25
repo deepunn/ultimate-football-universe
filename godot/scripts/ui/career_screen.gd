@@ -168,6 +168,8 @@ func _ready() -> void:
 	nav.add_child(UI.spacer())
 	_continue_btn = UI.button("CONTINUE", Callable(self, "_on_continue"), true, 54)
 	nav.add_child(_continue_btn)
+	var adv_btn := UI.button("ADVANCE DAY", Callable(self, "_on_advance_day"), false, 42)
+	nav.add_child(adv_btn)
 	nav.add_child(UI.label("Offline career  ·  Autosave on match end", 11, UI.MUTED))
 
 	var scroll := ScrollContainer.new()
@@ -298,6 +300,19 @@ func _on_continue() -> void:
 		_app.start_next_season()
 	else:
 		_app.play_next_match()
+
+
+func _on_advance_day() -> void:
+	if _career.season_over():
+		_toast.text = "Season over - continue to next season."
+		_toast_time = 2.0
+		return
+	_career.advance_calendar_days(1)
+	_toast.text = "Day advanced: %s" % _career.date_string()
+	_toast.add_theme_color_override("font_color", UI.TEXT)
+	_toast_time = 1.5
+	_refresh_nav()
+	_show_tab(_tab)
 
 
 func _on_save() -> void:
@@ -1475,11 +1490,71 @@ func _build_media() -> void:
 			rv.add_child(room_head)
 			room_head.add_child(UI.label("PRESS ROOM", 12, UI.GOLD, true))
 			room_head.add_child(UI.spacer())
-			room_head.add_child(UI.label("LIVE  ·  %s" % str(conf.get("opponent", "Matchday")), 12, UI.MUTED, true))
-			var backdrop := ColorRect.new()
-			backdrop.color = Color(0.05, 0.08, 0.13, 1.0)
-			backdrop.custom_minimum_size = Vector2(0, 72)
+			var live_dot := ColorRect.new()
+			live_dot.color = Color("E74C3C")
+			live_dot.custom_minimum_size = Vector2(8, 8)
+			live_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			room_head.add_child(live_dot)
+			room_head.add_child(UI.label("LIVE  ·  %s" % str(conf.get("opponent", "Matchday")), 12, UI.TEXT, true))
+			var banner := ColorRect.new()
+			banner.color = UI.hex_color(_career.current_club().primary_color)
+			banner.custom_minimum_size = Vector2(0, 3)
+			rv.add_child(banner)
+			var backdrop := UI.panel(Color(0.05, 0.08, 0.13, 1.0), 10, 10)
+			backdrop.custom_minimum_size = Vector2(0, 96)
 			rv.add_child(backdrop)
+			var bv := UI.vbox(6)
+			backdrop.add_child(bv)
+			var silhouettes := UI.hbox(18)
+			silhouettes.alignment = BoxContainer.ALIGNMENT_CENTER
+			bv.add_child(silhouettes)
+			# Silhouette crowd (no facial features) + camera/mic props.
+			var roles: Array[String] = ["REPORTER", "CAMERA", "REPORTER", "PRESS", "CAMERA", "REPORTER"]
+			for i in range(roles.size()):
+				var person := UI.vbox(2)
+				person.alignment = BoxContainer.ALIGNMENT_CENTER
+				person.custom_minimum_size = Vector2(72, 0)
+				silhouettes.add_child(person)
+				var sil_head := PanelContainer.new()
+				var hs := StyleBoxFlat.new()
+				hs.bg_color = Color(0.22, 0.26, 0.32, 1.0)
+				hs.set_corner_radius_all(18)
+				sil_head.add_theme_stylebox_override("panel", hs)
+				sil_head.custom_minimum_size = Vector2(28, 28)
+				sil_head.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				person.add_child(sil_head)
+				var sil_shoulders := PanelContainer.new()
+				var ss := StyleBoxFlat.new()
+				ss.bg_color = Color(0.18, 0.22, 0.28, 1.0)
+				ss.corner_radius_top_left = 16
+				ss.corner_radius_top_right = 16
+				ss.corner_radius_bottom_left = 4
+				ss.corner_radius_bottom_right = 4
+				sil_shoulders.add_theme_stylebox_override("panel", ss)
+				sil_shoulders.custom_minimum_size = Vector2(52, 24)
+				sil_shoulders.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				person.add_child(sil_shoulders)
+				var role_txt: String = roles[i]
+				var role_col: Color = UI.MUTED
+				if role_txt == "CAMERA":
+					role_col = UI.GOLD
+				person.add_child(UI.label(role_txt, 9, role_col, true))
+			var mic_row := UI.hbox(8)
+			mic_row.alignment = BoxContainer.ALIGNMENT_CENTER
+			bv.add_child(mic_row)
+			for m in range(5):
+				var mic_stem := ColorRect.new()
+				mic_stem.color = Color(0.35, 0.38, 0.44, 1.0)
+				mic_stem.custom_minimum_size = Vector2(6, 18)
+				mic_row.add_child(mic_stem)
+				var mic_top := ColorRect.new()
+				mic_top.color = Color(0.55, 0.58, 0.64, 1.0)
+				mic_top.custom_minimum_size = Vector2(10, 6)
+				mic_top.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+				mic_row.add_child(mic_top)
+				var gap := Control.new()
+				gap.custom_minimum_size = Vector2(18, 0)
+				mic_row.add_child(gap)
 			var podium := UI.panel(Color(0.14, 0.16, 0.20, 1.0), 10, 10, Color(0.45, 0.38, 0.18, 1.0))
 			rv.add_child(podium)
 			var podium_v := UI.vbox(4)

@@ -15,7 +15,7 @@ const PITCH_L := 105.0
 const PITCH_W := 68.0
 const HALF_L := 52.5
 const HALF_W := 34.0
-const MATCH_DURATION := 24.0
+const MATCH_DURATION := 150.0  # default: full match in 2.5 real minutes (watchable)
 
 const SKIN_TONES := [Color("F1C7A3"), Color("E0AC7E"), Color("C68863"), Color("8D5524"), Color("5C3317"), Color("F5D0B0")]
 const HAIR_TONES := [Color("1B1410"), Color("2C1E12"), Color("4A2E17"), Color("7A5127"), Color("C9A45C"), Color("101010"), Color("5B3A1E")]
@@ -30,6 +30,7 @@ var _result: Dictionary
 var _events: Array = []
 var _event_index := 0
 var _minute := 0.0
+var _speed_mult := 1.0
 var _speed := 90.0 / MATCH_DURATION
 var _time := 0.0
 var _finished := false
@@ -229,6 +230,22 @@ func camera_mode() -> String:
 	return _camera_mode
 
 
+func set_speed(mult: float) -> void:
+	_speed_mult = clampf(mult, 0.0, 20.0)
+
+
+func get_speed() -> float:
+	return _speed_mult
+
+
+func toggle_pause() -> void:
+	_speed_mult = 0.0 if _speed_mult > 0.01 else 1.0
+
+
+func is_paused() -> bool:
+	return _speed_mult <= 0.01
+
+
 # ------------------------------------------------------------------ loop
 
 func _process(delta: float) -> void:
@@ -237,7 +254,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_update_confetti(delta)
 	if _replay_active:
-		_minute = minf(_replay_until, _minute + delta * _speed)
+		_minute = minf(_replay_until, _minute + delta * _speed * _speed_mult)
 		_sample_timeline(delta)
 		_update_camera(delta)
 		queue_redraw()
@@ -246,7 +263,7 @@ func _process(delta: float) -> void:
 			_minute = _replay_return_minute
 			_speed = _replay_return_speed
 		return
-	_minute = minf(90.0, _minute + delta * _speed)
+	_minute = minf(90.0, _minute + delta * _speed * _speed_mult)
 	if _pause_at > 0.0 and _minute >= _pause_at:
 		_minute = _pause_at
 	while _event_index < _events.size() and float(_events[_event_index]["minute"]) <= _minute:

@@ -40,6 +40,7 @@ var date_year := 2026
 var date_month := 8
 var date_day := 1
 var news := []
+var _day_tick_count: int = 0
 var personal := {"bank": 50000, "salary": 8000}
 var last_match := {}
 var last_match_analytics := {}
@@ -786,6 +787,15 @@ func start_next_season() -> void:
 	for line in Staff.season_rollover(self):
 		_add_news(str(line))
 	staff_pool = Staff.generate_pool(self, Rng.new(world.seed_value * 97 + world.season * 131 + 3))
+
+
+func advance_calendar_days(n: int) -> void:
+	## Public calendar advance (used by day-progression UI). Does not simulate matches.
+	for _i in range(maxi(0, n)):
+		_advance_days(1)
+		_day_tick_count += 1
+		if _day_tick_count % 7 == 0:
+			_weekly_squad_care()
 
 
 func _advance_days(n: int) -> void:

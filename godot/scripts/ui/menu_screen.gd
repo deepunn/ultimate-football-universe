@@ -6,8 +6,9 @@ const Responsive = preload("res://scripts/ui/responsive.gd")
 const HeroBackdrop = preload("res://scripts/ui/hero_backdrop.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const WorldGenerator = preload("res://scripts/data/world_generator.gd")
+const I18N = preload("res://scripts/ui/i18n.gd")
 
-const VERSION_TEXT := "v1.1.0"
+const VERSION_TEXT := "v1.2.2"
 
 var _app
 var _load_box: VBoxContainer
@@ -73,14 +74,14 @@ func _ready() -> void:
 			has_save = true
 			break
 	if has_save:
-		menu.add_child(UI.button("CONTINUE CAREER", Callable(self, "_on_continue"), true, 58))
-	var new_btn := UI.button("NEW CAREER", Callable(self, "_on_new_career"), not has_save, 58)
+		menu.add_child(UI.button(I18N.tr("CONTINUE CAREER"), Callable(self, "_on_continue"), true, 58))
+	var new_btn := UI.button(I18N.tr("NEW CAREER"), Callable(self, "_on_new_career"), not has_save, 58)
 	menu.add_child(new_btn)
-	var load_btn := UI.button("LOAD CAREER", Callable(self, "_on_toggle_load"), false, 58)
+	var load_btn := UI.button(I18N.tr("LOAD CAREER"), Callable(self, "_on_toggle_load"), false, 58)
 	menu.add_child(load_btn)
-	var settings_btn := UI.button("SETTINGS & CREDITS", Callable(self, "_on_settings"), false, 58)
+	var settings_btn := UI.button(I18N.tr("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 58)
 	menu.add_child(settings_btn)
-	var quit_btn := UI.button("QUIT", Callable(self, "_on_quit"), false, 58)
+	var quit_btn := UI.button(I18N.tr("QUIT"), Callable(self, "_on_quit"), false, 58)
 	menu.add_child(quit_btn)
 
 	_load_box = UI.vbox(8)
@@ -103,7 +104,7 @@ func _ready() -> void:
 		var cv := UI.vbox(10)
 		card.add_child(cv)
 		cv.add_child(UI.label("YOUR CLUB. YOUR CAREER.", 22, UI.GOLD, true))
-		cv.add_child(UI.wrapped_label("Take charge of a club in a living football world. Build the squad, set the tactics, manage the board and the fans, and watch your matches unfold in 2D and 3D.", 16, UI.TEXT))
+		cv.add_child(UI.wrapped_label("Take charge of a club in a living football world. Build the squad, set the tactics, manage the board and the fans, and watch your matches unfold in a premium 2.5D broadcast view.", 16, UI.TEXT))
 		cv.add_child(UI.divider())
 		if WorldGenerator.real_world_available():
 			var rs: Dictionary = WorldGenerator.real_summary()

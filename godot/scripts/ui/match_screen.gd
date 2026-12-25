@@ -38,6 +38,9 @@ var _ratings_panel: Control
 var _live_lbl: Label
 var _weather_lbl: Label
 var _accent := UI.GOLD
+var _speed_btn: Button = null
+var _pause_btn: Button = null
+var _speed_mult := 1.0
 
 # Interactive half time
 var _second_half_started := false
@@ -154,6 +157,8 @@ func _make_view(mode: String) -> void:
 	_match.finished.connect(Callable(self, "_on_finished"))
 	_match.halted.connect(Callable(self, "_on_match_halted"))
 	_match.reduced_motion = bool(_app.reduced_motion)
+	if _match.has_method("set_speed"):
+		_match.set_speed(_speed_mult)
 	if old_minute > 0.0:
 		_match._minute = old_minute
 	if _is_interactive():
@@ -299,6 +304,12 @@ func _build_overlay() -> void:
 	_event_lbl = UI.label("Kick-off", 17, UI.TEXT, true)
 	_event_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ticker_h.add_child(_event_lbl)
+	_pause_btn = UI.small_button("PAUSE", Callable(self, "_on_toggle_pause"))
+	_pause_btn.custom_minimum_size = Vector2(90, 38)
+	ticker_h.add_child(_pause_btn)
+	_speed_btn = UI.small_button("SPEED 1x", Callable(self, "_on_cycle_speed"))
+	_speed_btn.custom_minimum_size = Vector2(100, 38)
+	ticker_h.add_child(_speed_btn)
 	_replay_btn = UI.small_button("REPLAY", Callable(self, "_on_replay"))
 	_replay_btn.custom_minimum_size = Vector2(100, 38)
 	_replay_btn.disabled = true
@@ -415,6 +426,33 @@ func _is_interactive() -> bool:
 	## match started by Career.begin_match).
 	return bool(_result.get("interactive", false)) and _result.has("halftime") and not _second_half_started
 
+
+func _on_toggle_pause() -> void:
+	if _speed_mult <= 0.01:
+		_speed_mult = 1.0
+	else:
+		_speed_mult = 0.0
+	if _match != null and _match.has_method("set_speed"):
+		_match.set_speed(_speed_mult)
+	if _pause_btn != null:
+		_pause_btn.text = "PLAY" if _speed_mult <= 0.01 else "PAUSE"
+	if _speed_btn != null:
+		_speed_btn.text = "SPEED %sx" % str(_speed_mult)
+
+func _on_cycle_speed() -> void:
+	var steps: Array[float] = [0.5, 1.0, 2.0, 4.0, 8.0]
+	var idx := 1
+	for i in range(steps.size()):
+		if absf(_speed_mult - steps[i]) < 0.05:
+			idx = (i + 1) % steps.size()
+			break
+	_speed_mult = steps[idx]
+	if _match != null and _match.has_method("set_speed"):
+		_match.set_speed(_speed_mult)
+	if _speed_btn != null:
+		_speed_btn.text = "SPEED %sx" % str(_speed_mult)
+	if _pause_btn != null:
+		_pause_btn.text = "PAUSE"
 
 func _on_skip() -> void:
 	if _match != null and not _match.is_finished():
