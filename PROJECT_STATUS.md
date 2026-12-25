@@ -5,7 +5,8 @@
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
 - **Version:** 1.1.0 (versionCode 110)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
-- **Latest green run:** 906 core + 177 UI tests
+- **Latest green run:** 967 core + 177 UI tests (v1.2.0, commit f199b3e)
+- **v1.2.0 batch:** finance ledger fixes, compact-save integrity (wages/contracts/extra stats/stadium capacity), real match analytics (PPDA/xA/heatmaps/receiver ids/coordinates), working deterministic youth competitions with persisted U21 league, Freebuff handoff + OpenCode visual brief
 
 ## Milestones
 

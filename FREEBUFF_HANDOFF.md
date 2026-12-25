@@ -58,9 +58,15 @@ All items below are covered by new core tests (`finance_and_save_integrity`, `ma
 
 - Freebuff baseline (v1.1.0): core 906 passed, 0 failed.
 - New in v1.2.0: finance_and_save_integrity (25), match_analytics (21), youth_competitions (15).
+- v1.2.0 result (run on Termux headless, Godot 4.8): core **967 passed, 0 failed**; UI **177 passed, 0 failed**.
 - Run the full core suite and UI suite before every push; report real numbers only.
 
-## 4. Still open / next work (do NOT assume done)
+## 4. Release
+
+- Commit `f199b3e` on `main`, tag `v1.2.0`. Pushing the tag runs the Android CI build and the GitHub Release workflow.
+- APK artifact: GitHub Actions job `build-apk` (debug-signed arm64); Release: `Ultimate Football Universe v1.2.0`.
+
+## 5. Still open / next work (do NOT assume done)
 
 From the known-risks audit (see `KNOWN_ISSUES.md`, `NEXT_ACTIONS.md`, `FEATURE_COMPLETION_MATRIX.md`):
 
@@ -76,7 +82,7 @@ From the known-risks audit (see `KNOWN_ISSUES.md`, `NEXT_ACTIONS.md`, `FEATURE_C
    - 2.5D match presentation, free camera, stadiums, player models, animations, broadcast graphics.
    - The user explicitly asked that OpenCode stop producing primitive-looking placeholder visuals and low-quality procedural art. See `OPENCODE_BRIEF.md` for the rules to send to OpenCode.
 
-## 5. Git rules
+## 6. Git rules
 
 - Keep all existing code, saves, database and git history.
 - Commit only green suites. Never commit tokens/credentials or untracked scratch files (`_preview_menu.png`, `godot/tests/_resize.gd` were left untracked).
