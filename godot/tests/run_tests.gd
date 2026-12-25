@@ -36,6 +36,8 @@ const Continental = preload("res://scripts/core/continental.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
 const ModManager = preload("res://scripts/core/mod_manager.gd")
 const Instructions = preload("res://scripts/core/instructions.gd")
+const MatchAnalytics = preload("res://scripts/core/match_analytics.gd")
+const YouthCompetitions = preload("res://scripts/core/youth_competitions.gd")
 
 var _passed := 0
 var _failed := 0
@@ -93,6 +95,9 @@ func _init() -> void:
 		["bye_week", _test_bye_week],
 		["long_career", _test_long_career],
 		["real_world", _test_real_world],
+		["finance_and_save_integrity", _test_finance_and_save_integrity],
+		["match_analytics", _test_match_analytics],
+		["youth_competitions", _test_youth_competitions],
 	]
 	# Optional single-suite runs while developing: UFU_TEST_FILTER=continental.
 	var filter := OS.get_environment("UFU_TEST_FILTER")
@@ -1462,6 +1467,295 @@ func _test_real_world() -> void:
 	_check(str(ov_loaded.world.players["P00001"].last_name) == "Overridden", "player name overrides survive the compact real save")
 	SaveSystem.delete_slot(5)
 	SaveSystem.delete_slot(5)
+
+
+func _test_finance_and_save_integrity() -> void:
+	print("[finance ledger and save integrity]")
+	var w = WorldGenerator.generate(6161, ["TR"])
+	var cid: String = w.leagues["TR_L1"].club_ids[0]
+	var career = Career.create_with_world("Ledger Tester", cid, w)
+	var club = career.current_club()
+	# --- Sponsorship is credited once, through the ledger ---
+	club.board_confidence = 90
+	club.budget = 10_000_000
+	var deal: Dictionary = Boardroom.negotiate_sponsorship(career, 1)
+	_check(deal["ok"], "a tier-1 sponsorship deal is signed")
+	var weekly: int = int(deal["granted"])
+	var b0: Dictionary = career.weekly_finance_breakdown()
+	_check(int(b0["sponsorship_deals"]) == weekly, "the sponsorship deal appears in the weekly finance breakdown")
+	var budget_before: int = int(club.budget)
+	career.play_next_match(false)
+	var ledger: Dictionary = career.finance_history[0]
+	var breakdown: Dictionary = ledger["breakdown"]
+	_check(int(breakdown["sponsorship_deals"]) == weekly and int(breakdown["broadcast"]) == Boardroom.broadcasting_income(career), "the ledger row carries the real breakdown")
+	var expected_budget: int = maxi(0, budget_before + int(ledger["net"]))
+	_check(int(club.budget) == expected_budget, "club budget changes by exactly the ledger net (sponsorship is not double-credited)")
+	var b_before: int = int(club.budget)
+	Boardroom.apply_sponsorship_income(career)
+	_check(int(club.budget) == b_before, "apply_sponsorship_income advances weeks without crediting the budget itself")
+	# --- Matchday income only for home matches ---
+	var other = w.leagues["TR_L1"].club_ids[1]
+	career.last_match = {"home_id": cid, "away_id": other}
+	var home_b: Dictionary = career.weekly_finance_breakdown()
+	career.last_match = {"home_id": other, "away_id": cid}
+	var away_b: Dictionary = career.weekly_finance_breakdown()
+	_check(int(home_b["matchday"]) > 0 and int(away_b["matchday"]) == 0, "matchday income applies to home matches only")
+	_check(int(home_b["expenses"]) == int(away_b["expenses"]) and int(home_b["expenses"]) >= int(home_b["wages"]) + int(home_b["staff_wages"]) + int(home_b["stadium_upkeep"]), "expenses include wages, staff, stadium upkeep and debt interest")
+	_check(int(b0["income"]) == int(b0["sponsor_base"]) + int(b0["broadcast"]) + int(b0["sponsorship_deals"]) + int(b0["matchday"]), "income is the sum of its parts")
+	# --- Debt input validation ---
+	_check(not Boardroom.borrow_money(career, 0)["ok"] and not Boardroom.borrow_money(career, -5000)["ok"], "non-positive borrow amounts are rejected")
+	_check(not Boardroom.repay_debt(career, 0)["ok"] and not Boardroom.repay_debt(career, -100)["ok"], "non-positive repay amounts are rejected")
+	# --- Stadium expansion: paid now, seats open after construction ---
+	club.board_confidence = 90
+	club.budget = 100_000_000
+	var cap0: int = int(club.stadium_capacity)
+	var exp: Dictionary = Boardroom.stadium_expand(career, 5000)
+	_check(exp["ok"] and int(club.stadium_capacity) == cap0, "stadium expansion starts construction without instant capacity")
+	_check(int(exp.get("weeks", 0)) == 4 and Boardroom.stadium_projects_seats(career) == 5000, "a 5000-seat expansion takes 4 weeks and is tracked as pending")
+	_check(not Boardroom.stadium_expand(career, 0)["ok"], "a zero-seat expansion is rejected")
+	for i in range(4):
+		Boardroom.advance_stadium_projects(career)
+	_check(int(club.stadium_capacity) == cap0 + 5000 and Boardroom.stadium_projects_seats(career) == 0, "stadium capacity opens after construction finishes")
+	# Pending construction and the new capacity roundtrip through a career save.
+	var cap1: int = int(club.stadium_capacity)
+	Boardroom.stadium_expand(career, 3000)
+	var mid_load = Career.from_dict(career.to_dict())
+	_check(mid_load.stadium_projects.size() == 1 and int(mid_load.current_club().stadium_capacity) == cap1, "pending stadium projects and capacity persist in a save")
+	var no_proj = career.to_dict()
+	no_proj.erase("stadium_projects")
+	_check(Career.from_dict(no_proj).stadium_projects.is_empty(), "older saves load with no pending stadium projects")
+	# --- Compact real-world save keeps wages, contract fields, extra stats and stadium capacity ---
+	var wr = WorldGenerator.generate_real(424242)
+	var rcid: String = wr.leagues[wr.league_order[0]].club_ids[0]
+	var rcareer = Career.create_with_world("Real Integrity", rcid, wr)
+	var rclub = rcareer.current_club()
+	var cap_static: int = int(rclub.stadium_capacity)
+	var p1 = wr.players["P00001"]
+	p1.wage = 77777
+	p1.value = 12345000
+	p1.release_clause = 25000000
+	p1.signing_bonus = 111111
+	p1.goal_bonus = 4321
+	p1.transfer_listed = true
+	p1.transfer_listed_price = 999000
+	p1.fee_installments = 4
+	p1.installments_paid = 2
+	p1.installment_amount = 1000000
+	p1.installment_payee_id = rcid
+	p1.season_stats["intl_duty_until"] = 12
+	p1.season_stats["intl_country"] = "Türkiye"
+	rclub.stadium_capacity = 88888
+	var rloaded = Career.from_dict(rcareer.to_dict())
+	var rp = rloaded.world.players["P00001"]
+	_check(int(rp.wage) == 77777 and int(rp.value) == 12345000, "negotiated wage and value survive the compact real save")
+	_check(int(rp.release_clause) == 25000000 and int(rp.signing_bonus) == 111111 and int(rp.goal_bonus) == 4321, "contract and bonus fields survive the compact real save")
+	_check(bool(rp.transfer_listed) and int(rp.transfer_listed_price) == 999000, "transfer-list state survives the compact real save")
+	_check(int(rp.fee_installments) == 4 and int(rp.installments_paid) == 2 and int(rp.installment_amount) == 1000000 and str(rp.installment_payee_id) == rcid, "installment state survives the compact real save")
+	_check(int(rp.season_stats.get("intl_duty_until", -1)) == 12 and str(rp.season_stats.get("intl_country", "")) == "Türkiye", "international duty state survives the compact real save")
+	_check(int(rloaded.world.clubs[rcid].stadium_capacity) == 88888, "stadium capacity survives the compact real save")
+	var p2 = wr.players["P00002"]
+	_check(int(rloaded.world.players["P00002"].wage) == int(p2.wage) and int(rloaded.world.players["P00002"].fee_installments) == 1, "unchanged players keep their derived values and defaults")
+	# Older compact saves without the new keys still load with safe defaults.
+	var raw_old: Dictionary = rcareer.to_dict()
+	raw_old["world"].erase("player_fields")
+	raw_old["world"].erase("extra_stats")
+	for i in range(raw_old["world"]["clubs"].size()):
+		raw_old["world"]["clubs"][i] = raw_old["world"]["clubs"][i].slice(0, 10)
+	var rold = Career.from_dict(raw_old)
+	var rop = rold.world.players["P00001"]
+	var derived = PlayerData.new()
+	derived.overall = int(rop.overall)
+	derived.potential = int(rop.potential)
+	derived.age = int(rop.age)
+	derived.recompute_value()
+	_check(int(rop.wage) == derived.wage and int(rop.release_clause) == 0 and int(rop.fee_installments) == 1, "older compact saves load with derived wages and default contract fields")
+	_check(not rop.season_stats.has("intl_duty_until") and int(rold.world.clubs[rcid].stadium_capacity) == cap_static, "older compact saves load without extra stats and with the static stadium capacity")
+
+
+func _test_match_analytics() -> void:
+	print("[match analytics from real simulation data]")
+	var w = WorldGenerator.generate(5252, ["TR"])
+	var cid: String = w.leagues["TR_L1"].club_ids[3]
+	var career = Career.create_with_world("Analytics Tester", cid, w)
+	career.play_next_match(true)
+	var lm: Dictionary = career.last_match
+	_check(str(lm.get("engine", "")) == "positional", "the played match ran on the positional engine")
+	var an: Dictionary = career.get_match_analytics()
+	_check(not an.is_empty(), "match analytics are available after a match")
+	var home: Dictionary = an["home"]
+	var away: Dictionary = an["away"]
+	# Team summaries and PPDA counters.
+	var hs: Dictionary = lm["stats"]["home"]
+	var as_: Dictionary = lm["stats"]["away"]
+	_check(int(hs.get("opp_passes_own_half", 0)) > 0 and int(as_.get("opp_passes_own_half", 0)) > 0, "PPDA pass counters are recorded for both sides")
+	_check(int(hs.get("def_actions_opp_half", 0)) > 0 and int(as_.get("def_actions_opp_half", 0)) > 0, "PPDA defensive action counters are recorded for both sides")
+	var exp_home_ppda: float = round(float(int(hs.get("def_actions_opp_half", 0))) / float(int(hs.get("opp_passes_own_half", 1))) * 100.0) / 100.0
+	_check(is_equal_approx(float(home["ppda"]), exp_home_ppda) and float(home["ppda"]) > 0.0, "home PPDA equals defensive actions per opponent own-half pass (%.2f)" % float(home["ppda"]))
+	_check(float(an["weaknesses_away"]["ppda"]) > 0.0, "opponent weakness report carries a real PPDA value")
+	# xA is real and rounded to two decimals.
+	_check(float(home["xa"]) > 0.0 and float(away["xa"]) > 0.0, "xA is credited from real shot assists (%.2f vs %.2f)" % [float(home["xa"]), float(away["xa"])])
+	_check(float(home["xa"]) == float(round(float(home["xa"]) * 100.0) / 100.0), "xA is rounded to two decimals")
+	var report_text: String = " ".join(an["report"]["summary"])
+	_check(report_text.contains("PPDA") and report_text.contains("xA"), "the written report includes xA and PPDA")
+	# Shot map: presentation coordinates, filtered by the side's real team string.
+	var hshots: Array = an["shots_home"]["shots"]
+	var ashots: Array = an["shots_away"]["shots"]
+	var shot_goals_home := 0
+	for ev in lm["events"]:
+		if str(ev.get("type", "")) == "goal" and str(ev.get("team", "")) == "home":
+			shot_goals_home += 1
+	var hgoal_rows := 0
+	var shot_coords_ok := true
+	for s in hshots:
+		if str(s["type"]) == "goal":
+			hgoal_rows += 1
+		if float(s["z"]) < 0.0 or float(s["z"]) > 105.0 or absf(float(s["x"])) > 22.0:
+			shot_coords_ok = false
+	_check(not hshots.is_empty() and hshots.size() >= shot_goals_home and hgoal_rows == shot_goals_home, "home shot map matches the home goal events")
+	_check(home["shots"] >= hshots.size() and shot_coords_ok, "shot locations use real in-pitch coordinates")
+	var away_wrong := false
+	for s in ashots:
+		if float(s["x"]) == 0.0 and float(s["z"]) == 0.0:
+			away_wrong = true
+	_check(not ashots.is_empty() and not away_wrong, "away shot map is not empty or zeroed")
+	# Passing network: real receiver ids and edges within the side.
+	var net: Dictionary = an["passing_home"]
+	var home_ids := {}
+	for pr in lm["player_ratings"]:
+		if str(pr["team"]) == "home":
+			home_ids[str(pr["id"])] = true
+	_check(not net["edges"].is_empty(), "the passing network has real completed-pass edges")
+	var edge_ok := true
+	for e in net["edges"]:
+		if not home_ids.has(str(e["from"])) or not home_ids.has(str(e["to"])):
+			edge_ok = false
+	_check(edge_ok, "passing network edges connect real home players (receiver ids resolved)")
+	var away_net: Dictionary = an["passing_away"]
+	var away_edge_ok := true
+	for e in away_net["edges"]:
+		if not str(e["from"]).begins_with("P") or not str(e["to"]).begins_with("P"):
+			away_edge_ok = false
+	_check(not away_net["edges"].is_empty() and away_edge_ok, "the away passing network uses player ids, not slot numbers")
+	var node_ok := true
+	for n in net["nodes"]:
+		if float(n["y"]) < 0.0 or float(n["y"]) > 105.0 or absf(float(n["x"])) > 22.0:
+			node_ok = false
+	_check(node_ok, "passing network node positions are in pitch coordinates")
+	# Heatmaps: team grids are populated; per-player heatmaps resolve player ids.
+	var total_home_heat := 0
+	for row in an["heatmap_home"]:
+		for c in row:
+			total_home_heat += int(c)
+	_check(total_home_heat > 0, "team heatmap is populated from timeline frames")
+	var starter_id: String = str(lm["lineups"]["home"][0])
+	var pheat: Array = MatchAnalytics.player_heatmap(lm, starter_id)
+	var pheat_total := 0
+	for row in pheat:
+		for c in row:
+			pheat_total += int(c)
+	_check(pheat_total > 0, "player heatmap resolves a real player id to its rig slot")
+	var unknown_heat: Array = MatchAnalytics.player_heatmap(lm, "P_NOT_A_PLAYER")
+	var unknown_total := 0
+	for row in unknown_heat:
+		for c in row:
+			unknown_total += int(c)
+	_check(unknown_total == 0, "player heatmap for an unknown id is empty, not mis-slotted")
+	var weak_home: Array = an["weaknesses_home"]["shots"]
+	var weak_ok := true
+	for s in weak_home:
+		if not s.has("x") or not s.has("z"):
+			weak_ok = false
+	_check(weak_ok and weak_home.size() == hshots.size(), "opponent weakness zones mirror the real shot map with x/z coordinates")
+	# Old match data (events without pass_to_id) still resolves receivers.
+	var legacy_lm: Dictionary = lm.duplicate(true)
+	for ev in legacy_lm["events"]:
+		if ev.has("pass_to_id"):
+			ev.erase("pass_to_id")
+		if ev.has("pass_ex"):
+			ev.erase("pass_ex")
+		if ev.has("pass_ez"):
+			ev.erase("pass_ez")
+	var legacy_net: Dictionary = MatchAnalytics.passing_network(legacy_lm, "home")
+	_check(not legacy_net["edges"].is_empty(), "older pass events resolve receiver ids from slot index and half")
+
+
+func _test_youth_competitions() -> void:
+	print("[youth competitions: real squads, deterministic matches, saved results]")
+	var w = WorldGenerator.generate(7373, ["TR"])
+	var league = w.leagues["TR_L1"]
+	var uid: String = league.club_ids[0]
+	var career = Career.create_with_world("Youth Guru", uid, w)
+	var uclub = career.current_club()
+	# Per-club squads: the user's academy only for the user's club; another club
+	# gets its own under-21 players, never the user's prospects.
+	var usquad: Array = YouthCompetitions.youth_squad(w, uclub, career)
+	var usquad_ok: bool = usquad.size() == int(career.youth_ids.size())
+	for pid in usquad:
+		if not career.youth_ids.has(pid):
+			usquad_ok = false
+	_check(usquad_ok, "the user's youth squad is the user's own academy")
+	var other = w.clubs[league.club_ids[1]]
+	var osquad: Array = YouthCompetitions.youth_squad(w, other, career)
+	var osquad_ok: bool = osquad.size() > 0
+	for pid in osquad:
+		if not other.player_ids.has(pid) or career.youth_ids.has(pid):
+			osquad_ok = false
+	_check(osquad_ok, "another club's youth squad uses that club's own under-21 players")
+	# The academy starts with 5 prospects but a match needs 11: trialists top it up.
+	_check(career.youth_ids.size() == Youth.INTAKE_SIZE, "the academy starts with the normal intake (%d)" % career.youth_ids.size())
+	var before_ids: int = career.youth_ids.size()
+	var lines: Array = YouthCompetitions.advance_week(w, career, Rng.new(9001))
+	var yl: Dictionary = career.youth_league
+	_check(not lines.is_empty() and str(lines[lines.size() - 1]).contains("U21 League"), "a youth league match is played and reported")
+	var playable: Array = YouthCompetitions.youth_squad_for_club(w, career, uclub, Rng.new(1), true)
+	_check(int(yl.get("week", 0)) == 1 and playable.size() >= YouthCompetitions.YOUTH_SQUAD_MIN, "the youth squad reaches a playable eleven (academy %d, squad %d)" % [before_ids, playable.size()])
+	var table: Array = yl.get("table", [])
+	var user_row = null
+	var opp_row = null
+	var results: Array = yl.get("results", [])
+	_check(results.size() == 1, "the youth result is recorded in the career state")
+	var opp_id: String = str(results[0].get("opponent_id", "")) if results.size() > 0 else ""
+	_check(opp_id != uid and league.club_ids.has(opp_id), "the opponent is another club from the same league")
+	for row in table:
+		if str(row["club_id"]) == uid:
+			user_row = row
+		if str(row["club_id"]) == opp_id:
+			opp_row = row
+	_check(user_row != null and opp_row != null and int(user_row["played"]) == 1 and int(opp_row["played"]) == 1, "both clubs' youth league rows are updated")
+	var hg: int = int(results[0].get("hg", 0)) if results.size() > 0 else 0
+	var ag: int = int(results[0].get("ag", 0)) if results.size() > 0 else 0
+	var exp_pts: int = 3 if hg > ag else (1 if hg == ag else 0)
+	_check(int(user_row["gf"]) == hg and int(user_row["ga"]) == ag and int(user_row["pts"]) == exp_pts, "the youth table reflects the real scoreline")
+	# Youth match statistics are written to the players.
+	var apps_any := false
+	for pid in career.youth_ids:
+		if w.players.has(pid) and int(w.players[pid].season_stats.get("apps", 0)) > 0:
+			apps_any = true
+	_check(apps_any, "youth match appearances are recorded on the prospects")
+	var sorted_rows: Array = YouthCompetitions.sorted_table(table)
+	var sorted_ok := true
+	for i in range(sorted_rows.size() - 1):
+		if int(sorted_rows[i]["pts"]) < int(sorted_rows[i + 1]["pts"]):
+			sorted_ok = false
+		if int(sorted_rows[i]["pts"]) == int(sorted_rows[i + 1]["pts"]) and int(sorted_rows[i]["gd"]) < int(sorted_rows[i + 1]["gd"]):
+			sorted_ok = false
+	_check(sorted_ok and int(sorted_rows[0].get("pos", 0)) == 1, "the youth table sorts by points then goal difference")
+	# Determinism: the same seed and rng produce the same youth result.
+	var w2 = WorldGenerator.generate(7373, ["TR"])
+	var c2 = Career.create_with_world("Youth Guru", uid, w2)
+	var l2: Array = YouthCompetitions.advance_week(w2, c2, Rng.new(9001))
+	var r2 = c2.youth_league["results"][0]
+	_check(int(r2["hg"]) == hg and int(r2["ag"]) == ag and l2.size() == lines.size(), "youth matches are deterministic for the same seed")
+	# Persistence and old-save defaults.
+	var loaded = Career.from_dict(career.to_dict())
+	_check(int(loaded.youth_league.get("week", 0)) == 1 and loaded.youth_league.get("results", []).size() == 1, "the youth league state persists in the save")
+	var old = career.to_dict()
+	old.erase("youth_league")
+	var old_loaded = Career.from_dict(old)
+	_check(old_loaded.youth_league == {}, "older saves load with an empty youth league state")
+	var old2 = career.to_dict()
+	old2["youth_league"] = "bad"
+	_check(Career.from_dict(old2).youth_league == {}, "a malformed youth league field is ignored safely")
 
 
 func _test_bye_week() -> void:

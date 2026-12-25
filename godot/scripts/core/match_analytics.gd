@@ -13,6 +13,57 @@ static func _round_d(v: float, d: int) -> float:
 	var p: float = pow(10.0, float(d))
 	return round(v * p) / p
 
+## ------------------------------------------------------------------ shared helpers
+
+static func _event_side(ev: Dictionary) -> String:
+	## Events carry "home"/"away" as text; older/merged data may carry 0/1.
+	var t = ev.get("team", "")
+	if typeof(t) == TYPE_INT or typeof(t) == TYPE_FLOAT:
+		return "home" if int(t) == 0 else "away"
+	return str(t)
+
+
+static func _slot_for_player(match: Dictionary, pid: String) -> int:
+	## Rig slot (0..21) for a player id: home XI 0..10, away XI 11..21.
+	if pid.is_valid_int():
+		return int(pid)
+	for key in ["lineups", "end_lineups"]:
+		var lu: Dictionary = match.get(key, {})
+		var home_lu: Array = lu.get("home", [])
+		for i in range(home_lu.size()):
+			if str(home_lu[i]) == pid:
+				return i
+		var away_lu: Array = lu.get("away", [])
+		for i in range(away_lu.size()):
+			if str(away_lu[i]) == pid:
+				return 11 + i
+	return -1
+
+
+static func _pass_receiver_id(match: Dictionary, ev: Dictionary) -> String:
+	## Receiver of a pass event: direct id when present, else resolve the
+	## engine's slot index using the half (second half swaps ends).
+	var direct: String = str(ev.get("pass_to_id", ""))
+	if direct != "":
+		return direct
+	var idx: int = int(ev.get("pass_to", -1))
+	if idx < 0 or idx >= 22:
+		return ""
+	var side: String = _event_side(ev)
+	var first_half: bool = int(ev.get("minute", 0)) < 45
+	# First half: home XI is slots 0..10, away XI slots 11..21.
+	# Second half (ends swapped): home XI is slots 11..21, away XI slots 0..10.
+	var li: int = -1
+	if side == "home":
+		li = idx if first_half else idx - 11
+	else:
+		li = idx - 11 if first_half else idx
+	var arr: Array = match.get("lineups", {}).get(side, [])
+	if li >= 0 and li < arr.size():
+		return str(arr[li])
+	return ""
+
+
 ## ------------------------------------------------------------------ heatmap
 
 static func player_heatmap(match: Dictionary, pid: String) -> Array:
@@ -29,9 +80,7 @@ static func player_heatmap(match: Dictionary, pid: String) -> Array:
 	var nframes: int = frames.size() / 44
 	if nframes == 0:
 		return grid
-	var slot: int = -1
-	if pid.is_valid_int():
-		slot = int(pid)
+	var slot: int = _slot_for_player(match, pid)
 	if slot < 0 or slot >= 22:
 		return grid
 	var stride: int = 44
@@ -80,7 +129,6 @@ static func team_heatmap(match: Dictionary, side: String) -> Array:
 static func passing_network(match: Dictionary, side: String) -> Dictionary:
 	## Build a passing network from pass events: nodes = players (by id), edges
 	## = completed passes between them with count and total xG-weighted value.
-	var side_idx: int = 0 if side == "home" else 1
 	var events: Array = match.get("events", [])
 	var nodes: Dictionary = {}
 	var edges: Dictionary = {}
@@ -95,23 +143,29 @@ static func passing_network(match: Dictionary, side: String) -> Dictionary:
 	for ev in events:
 		if str(ev.get("type", "")) != "pass":
 			continue
-		if int(ev.get("team", -1)) != side_idx:
+		if _event_side(ev) != side:
 			continue
 		var frm: String = str(ev.get("player", ""))
-		var to: String = str(ev.get("pass_to", ""))
+		var to: String = _pass_receiver_id(match, ev)
+		if frm == "" or to == "":
+			continue
 		var xg: float = float(ev.get("xg", 0.0))
+		var ex: float = float(ev.get("x", 0.0))
+		var ez: float = float(ev.get("z", 0.0))
+		var tx: float = float(ev.get("pass_ex", ex))
+		var tz: float = float(ev.get("pass_ez", ez))
 		if not nodes.has(frm):
-			nodes[frm] = {"id": frm, "name": str(ev.get("text", "").split("->")[0].strip_edges()), "x": float(ev.get("bx", 0.0)), "y": float(ev.get("bz", 0.0)), "passes": 0, "received": 0}
+			nodes[frm] = {"id": frm, "name": str(ev.get("text", "").split("->")[0].strip_edges()), "x": ex, "y": ez, "passes": 0, "received": 0}
 		if not nodes.has(to):
-			nodes[to] = {"id": to, "name": str(ev.get("text", "").split("->")[1].strip_edges()) if ev.get("text", "").find("->") >= 0 else to, "x": float(ev.get("pass_x", 0.0)), "y": float(ev.get("pass_z", 0.0)), "passes": 0, "received": 0}
+			nodes[to] = {"id": to, "name": str(ev.get("text", "").split("->")[1].strip_edges()) if ev.get("text", "").find("->") >= 0 else to, "x": tx, "y": tz, "passes": 0, "received": 0}
 		var n: Dictionary = nodes[frm]
 		n["passes"] = int(n.get("passes", 0)) + 1
-		n["x"] = float(ev.get("bx", 0.0))
-		n["y"] = float(ev.get("bz", 0.0))
+		n["x"] = ex
+		n["y"] = ez
 		var r: Dictionary = nodes[to]
 		r["received"] = int(r.get("received", 0)) + 1
-		r["x"] = float(ev.get("pass_x", 0.0))
-		r["y"] = float(ev.get("pass_z", 0.0))
+		r["x"] = tx
+		r["y"] = tz
 		var key: String = frm + "|" + to
 		if not edges.has(key):
 			edges[key] = {"from": frm, "to": to, "count": 0, "xg": 0.0}
@@ -131,18 +185,18 @@ static func passing_network(match: Dictionary, side: String) -> Dictionary:
 
 static func shot_map(match: Dictionary, side: String) -> Dictionary:
 	## Returns all shot events for a side with xG, outcome and location.
-	var side_idx: int = 0 if side == "home" else 1
+	## Locations use the presentation convention: x in [-22, 22], z in [0, 105].
 	var events: Array = match.get("events", [])
 	var shots: Array = []
 	for ev in events:
 		var etype: String = str(ev.get("type", ""))
 		if etype != "goal" and etype != "miss" and etype != "save":
 			continue
-		if int(ev.get("team", -1)) != side_idx:
+		if _event_side(ev) != side:
 			continue
 		var xg: float = float(ev.get("xg", 0.0))
 		shots.append({"minute": int(ev.get("minute", 0)), "player": str(ev.get("player", "")),
-			"x": float(ev.get("bx", 0.0)), "y": float(ev.get("bz", 0.0)),
+			"x": float(ev.get("x", 0.0)), "z": float(ev.get("z", 0.0)),
 			"xg": xg, "type": etype, "assist": str(ev.get("assist", ""))})
 	return {"shots": shots, "total_xg": _round_d(float(match.get("stats", {}).get(side, {}).get("xg", 0.0)), 2)}
 
@@ -179,8 +233,12 @@ static func team_summary(match: Dictionary, side: String) -> Dictionary:
 	var def_actions: float = float(st.get("def_actions_opp_half", 0.0))
 	if opp_passes > 0:
 		ppda = _round_d(def_actions / opp_passes, 2)
+	if ppda <= 0.0:
+		ppda = float(st.get("ppda", 0.0))
+	if st.has("xa"):
+		xa = float(st.get("xa", xa))
 	return {"possession": int(st.get("possession", 50)), "shots": int(st.get("shots", shots)),
-		"on_target": on_target, "xg": float(st.get("xg", xg)), "xa": _round_d(xa, 0.02),
+		"on_target": on_target, "xg": float(st.get("xg", xg)), "xa": _round_d(xa, 2),
 		"passes": passes, "completed": completed, "accuracy": acc,
 		"fouls": int(st.get("fouls", 0)), "corners": int(st.get("corners", 0)),
 		"tackles": tackles, "saves": int(st.get("saves", 0)), "ppda": ppda,
@@ -191,24 +249,22 @@ static func team_summary(match: Dictionary, side: String) -> Dictionary:
 
 static func opponent_weaknesses(match: Dictionary, side: String) -> Dictionary:
 	## Infer opponent weak zones from where the user side's shots originate.
-	var side_idx: int = 0 if side == "home" else 1
 	var events: Array = match.get("events", [])
 	var shot_zones: Array = []
 	for ev in events:
 		var etype: String = str(ev.get("type", ""))
 		if etype == "goal" or etype == "miss" or etype == "save":
-			if int(ev.get("team", -1)) == side_idx:
-				shot_zones.append({"x": float(ev.get("bx", 0.0)), "y": float(ev.get("bz", 0.0)),
+			if _event_side(ev) == side:
+				shot_zones.append({"x": float(ev.get("x", 0.0)), "z": float(ev.get("z", 0.0)),
 					"xg": float(ev.get("xg", 0.0)), "type": etype})
-	var stats: Dictionary = match.get("stats", {}).get(side, {})
 	var opp_side: String = "away" if side == "home" else "home"
 	var opp_st: Dictionary = match.get("stats", {}).get(opp_side, {})
-	var weak_zones: Array = []
-	for sz in shot_zones:
-		weak_zones.append(sz)
-	return {"shots": weak_zones, "opp_passes_own_half": int(opp_st.get("opp_passes_own_half", 0)),
+	var opp_ppda: float = float(opp_st.get("ppda", 0.0))
+	if opp_ppda <= 0.0 and float(opp_st.get("opp_passes_own_half", 0)) > 0.0:
+		opp_ppda = _round_d(float(opp_st.get("def_actions_opp_half", 0)) / float(opp_st.get("opp_passes_own_half", 0)), 2)
+	return {"shots": shot_zones, "opp_passes_own_half": int(opp_st.get("opp_passes_own_half", 0)),
 		"def_actions_opp_half": int(opp_st.get("def_actions_opp_half", 0)),
-		"ppda": float(opp_st.get("ppda", 0.0))}
+		"ppda": opp_ppda}
 
 
 ## ------------------------------------------------------------------ match report
@@ -233,16 +289,13 @@ static func match_report(match: Dictionary, user_club_id: String) -> Dictionary:
 			goals.append("%s %d'" % [str(ev.get("player", "")), int(ev.get("minute", 0))])
 	if not goals.is_empty():
 		summary.append("Goals: " + ", ".join(goals))
-	# Key stats
-	var home_s: Dictionary = match.get("stats", {}).get("home", {})
-	var away_s: Dictionary = match.get("stats", {}).get("away", {})
-	var u_st: Dictionary = home_s if is_home else away_s
-	var o_st: Dictionary = away_s if is_home else home_s
-	summary.append("Possession %d%% \u00b7 Shots %d (%d on target) \u00b7 xG %.2f \u00b7 xA %.2f \u00b7 Passes %d/%d (%.0f%%) \u00b7 Fouls %d \u00b7 Corners %d"
-		% [int(u_st.get("possession", 50)), int(u_st.get("shots", 0)), int(u_st.get("on_target", 0)),
-			float(u_st.get("xg", 0.0)), float(u_st.get("xa", 0.0)), int(u_st.get("passes", 0)),
-			int(u_st.get("completed", 0)), float(u_st.get("pass_accuracy", 0)),
-			int(u_st.get("fouls", 0)), int(u_st.get("corners", 0))])
+	# Key stats (from the same team summary the analytics tables use)
+	var u_sum: Dictionary = team_summary(match, "home" if is_home else "away")
+	summary.append("Possession %d%% \u00b7 Shots %d (%d on target) \u00b7 xG %.2f \u00b7 xA %.2f \u00b7 Passes %d/%d (%.0f%%) \u00b7 Fouls %d \u00b7 Corners %d \u00b7 PPDA %.2f"
+		% [int(u_sum.get("possession", 50)), int(u_sum.get("shots", 0)), int(u_sum.get("on_target", 0)),
+			float(u_sum.get("xg", 0.0)), float(u_sum.get("xa", 0.0)), int(u_sum.get("completed", 0)),
+			int(u_sum.get("passes", 0)), float(u_sum.get("accuracy", 0.0)),
+			int(u_sum.get("fouls", 0)), int(u_sum.get("corners", 0)), float(u_sum.get("ppda", 0.0))])
 	# MOTM
 	var motm_id: String = str(match.get("motm", ""))
 	var motm_name: String = ""

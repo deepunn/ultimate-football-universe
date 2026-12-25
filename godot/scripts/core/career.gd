@@ -67,6 +67,8 @@ var facilities := {"training": 0, "youth": 0, "medical": 0, "stadium": 0}
 var board_request_round := -10
 var club_debt := {}       # club_id -> outstanding debt amount
 var club_sponsorships := {}  # club_id -> [{tier, weekly, weeks_left, started, tier_label}]
+var stadium_projects := []    # [{seats, weeks_left, ordered}] — stadium expansions under construction
+var youth_league := {}        # {season, league_id, table: [...], results: [...], week}
 var board_history: Array = []
 var player_relations := {}
 var player_talks := {}
@@ -523,33 +525,53 @@ func _weekly_squad_care() -> void:
 		_add_news(str(line))
 
 
-func _weekly_finances() -> void:
+func weekly_finance_breakdown(sponsorship_total: int = -1) -> Dictionary:
+	## Full weekly club economy. Shared by the real ledger (_weekly_finances)
+	## and the Finances screen so both always agree.
 	var club = current_club()
 	var wages := 0
 	for pid in club.player_ids:
 		if world.players.has(pid):
 			wages += int(world.players[pid].wage)
 	var rep: int = int(club.reputation)
-	var sponsor: int = rep * rep * 80
+	var sponsor_base: int = rep * rep * 80
 	var broadcast: int = Boardroom.broadcasting_income(self)
-	var matchday: int = int(float(club.stadium_capacity) * 10.0 * Boardroom.matchday_multiplier(self))
-	var sponsorship_income: int = Boardroom.apply_sponsorship_income(self)
-	# Debt interest
+	var is_home: bool = not last_match.is_empty() and str(last_match.get("home_id", "")) == club_id
+	var matchday: int = 0
+	if is_home:
+		matchday = int(float(club.stadium_capacity) * 10.0 * Boardroom.matchday_multiplier(self))
+	var deals_income: int = sponsorship_total if sponsorship_total >= 0 else Boardroom.sponsorship_income_total(self)
 	var debt_info: Dictionary = Boardroom.debt_level(self)
 	var debt_interest: int = int(debt_info.get("weekly_interest", 0))
-	var total_income: int = sponsor + broadcast + matchday + sponsorship_income
-	var expenses: int = wages + Staff.weekly_wage(self) + int(club.stadium_capacity) * 2 + debt_interest
-	var net: int = total_income - expenses
+	var staff_wages: int = Staff.weekly_wage(self)
+	var stadium_upkeep: int = int(club.stadium_capacity) * 2
+	var total_income: int = sponsor_base + broadcast + matchday + deals_income
+	var expenses: int = wages + staff_wages + stadium_upkeep + debt_interest
+	return {"sponsor_base": sponsor_base, "broadcast": broadcast, "matchday": matchday, "is_home": is_home,
+		"sponsorship_deals": deals_income, "wages": wages, "staff_wages": staff_wages,
+		"stadium_upkeep": stadium_upkeep, "debt_interest": debt_interest,
+		"income": total_income, "expenses": expenses, "net": total_income - expenses}
+
+
+func _weekly_finances() -> void:
+	var club = current_club()
+	# Advance sponsorship deals by one week and credit them once, through the ledger.
+	var deals_income: int = Boardroom.apply_sponsorship_income(self)
+	var b: Dictionary = weekly_finance_breakdown(deals_income)
+	var total_income: int = int(b["income"])
+	var expenses: int = int(b["expenses"])
+	var net: int = int(b["net"])
 	club.budget = maxi(0, int(club.budget) + net)
 	var salary := int(personal.get("salary", 0))
 	var living := int(float(salary) * 0.30)
 	personal["bank"] = int(personal.get("bank", 0)) + salary - living
-	finance_history.push_front({"date": date_string(), "income": total_income, "expenses": expenses, "net": net, "balance": int(club.budget)})
+	finance_history.push_front({"date": date_string(), "income": total_income, "expenses": expenses, "net": net, "balance": int(club.budget), "breakdown": b.duplicate()})
 	if finance_history.size() > 30:
 		finance_history.resize(30)
 	personal_history.push_front({"date": date_string(), "amount": salary - living, "text": "Salary %d - living %d" % [salary, living]})
 	if personal_history.size() > 30:
 		personal_history.resize(30)
+	Boardroom.advance_stadium_projects(self)
 
 
 func run_preseason(transfer_deals: int = 40) -> void:
@@ -826,6 +848,8 @@ func to_dict() -> Dictionary:
 		"instructions": instructions.duplicate(true),
 		"club_debt": club_debt.duplicate(true),
 		"club_sponsorships": club_sponsorships.duplicate(true),
+		"stadium_projects": stadium_projects.duplicate(true),
+		"youth_league": youth_league.duplicate(true),
 	}
 
 
@@ -867,6 +891,11 @@ static func from_dict(d: Dictionary):
 	c.board_request_round = int(d.get("board_request_round", -10))
 	c.club_debt = d.get("club_debt", {}).duplicate(true)
 	c.club_sponsorships = d.get("club_sponsorships", {}).duplicate(true)
+	c.stadium_projects = d.get("stadium_projects", []).duplicate(true)
+	if not c.stadium_projects is Array:
+		c.stadium_projects = []
+	var yl_raw = d.get("youth_league", {})
+	c.youth_league = yl_raw.duplicate(true) if typeof(yl_raw) == TYPE_DICTIONARY else {}
 	c.board_history = d.get("board_history", []).duplicate(true)
 	c.player_relations = d.get("player_relations", {}).duplicate(true)
 	c.player_talks = d.get("player_talks", {}).duplicate(true)

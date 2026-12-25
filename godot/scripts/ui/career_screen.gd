@@ -20,6 +20,7 @@ const ModManager = preload("res://scripts/core/mod_manager.gd")
 const Staff = preload("res://scripts/core/staff.gd")
 const Instructions = preload("res://scripts/core/instructions.gd")
 const PlayerRealism = preload("res://scripts/core/player_realism.gd")
+const YouthCompetitions = preload("res://scripts/core/youth_competitions.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
 const ClubCrest = preload("res://scripts/ui/club_crest.gd")
 
@@ -2112,22 +2113,18 @@ func _build_finances() -> void:
 	head.add_child(UI.label("FINANCES", 26, UI.GOLD, true))
 	head.add_child(UI.label("Weekly club economy and your personal money.", 14, UI.MUTED))
 
-	var wages := 0
-	for pid in club.player_ids:
-		if _career.world.players.has(pid):
-			wages += int(_career.world.players[pid].wage)
-	var rep: int = int(club.reputation)
-	var matchday: int = int(float(club.stadium_capacity) * 10.0 * Boardroom.matchday_multiplier(_career))
-	var income: int = rep * rep * 80 + rep * rep * 60 + matchday
-	var expenses: int = wages + int(club.stadium_capacity) * 2
+	var b: Dictionary = _career.weekly_finance_breakdown()
+	var wages: int = int(b["wages"])
+	var income: int = int(b["income"])
+	var expenses: int = int(b["expenses"])
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	_content.add_child(grid)
 	grid.add_child(_stat_card("TRANSFER BUDGET", UI.money(club.budget), "Board confidence %d%%" % club.board_confidence))
-	grid.add_child(_stat_card("WEEKLY INCOME", UI.money(income), "Sponsors, broadcast, matchday"))
-	grid.add_child(_stat_card("WEEKLY EXPENSES", UI.money(expenses), "Wages %s + stadium" % UI.money(wages)))
+	grid.add_child(_stat_card("WEEKLY INCOME", UI.money(income), "Sponsors %s + broadcast %s + home gate %s + deals %s" % [UI.money(int(b["sponsor_base"])), UI.money(int(b["broadcast"])), UI.money(int(b["matchday"])), UI.money(int(b["sponsorship_deals"]))]))
+	grid.add_child(_stat_card("WEEKLY EXPENSES", UI.money(expenses), "Wages %s + staff %s + stadium %s + interest %s" % [UI.money(wages), UI.money(int(b["staff_wages"])), UI.money(int(b["stadium_upkeep"])), UI.money(int(b["debt_interest"]))]))
 	grid.add_child(_stat_card("WEEKLY NET", UI.money(income - expenses), "Applied after every match"))
 	grid.add_child(_stat_card("PERSONAL BANK", UI.money(int(_career.personal.get("bank", 0))), "Salary %s / week" % UI.money(int(_career.personal.get("salary", 0)))))
 	grid.add_child(_stat_card("WAGE BUDGET", UI.money(club.wage_budget), "Wage bill %s" % UI.money(wages)))
@@ -2206,6 +2203,46 @@ func _build_youth() -> void:
 		var notice_panel := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
 		_content.add_child(notice_panel)
 		notice_panel.add_child(UI.wrapped_label(_transfer_notice, 15, UI.GOLD))
+
+	var yl: Dictionary = _career.youth_league if _career.youth_league is Dictionary else {}
+	var yl_table: Array = yl.get("table", []) if yl.get("table", []) is Array else []
+	var yl_results: Array = yl.get("results", []) if yl.get("results", []) is Array else []
+	if not yl_table.is_empty() and int(yl.get("week", 0)) > 0:
+		var yl_panel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+		_content.add_child(yl_panel)
+		var yl_v := UI.vbox(8)
+		yl_panel.add_child(yl_v)
+		yl_v.add_child(UI.label("U21 YOUTH LEAGUE  ·  Week %d" % int(yl.get("week", 0)), 12, UI.MUTED, true))
+		var yl_head := UI.hbox(10)
+		yl_v.add_child(yl_head)
+		for col in ["#", "CLUB", "P", "GF", "GA", "GD", "PTS"]:
+			var hl := UI.label(col, 11, UI.MUTED, true)
+			hl.custom_minimum_size = Vector2(230 if col == "CLUB" else 46, 0)
+			if col != "CLUB":
+				hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			yl_head.add_child(hl)
+		var shown_rows := 0
+		for row in YouthCompetitions.sorted_table(yl_table):
+			if shown_rows >= 8:
+				break
+			shown_rows += 1
+			var rc = _career.world.clubs.get(str(row["club_id"]))
+			var rl := UI.hbox(10)
+			var is_user_yl: bool = str(row["club_id"]) == str(_career.club_id)
+			var vals: Array = [str(int(row.get("pos", shown_rows))), str(rc.name) if rc != null else str(row["club_id"]), str(int(row.get("played", 0))), str(int(row.get("gf", 0))), str(int(row.get("ga", 0))), "%+d" % int(row.get("gd", 0)), str(int(row.get("pts", 0)))]
+			for i in range(vals.size()):
+				var cl := UI.label(str(vals[i]), 13, UI.GOLD if is_user_yl else UI.TEXT, is_user_yl)
+				cl.custom_minimum_size = Vector2(230 if i == 1 else 46, 0)
+				if i != 1:
+					cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				cl.clip_text = true
+				rl.add_child(cl)
+			yl_v.add_child(rl)
+		if not yl_results.is_empty():
+			yl_v.add_child(UI.label("RECENT YOUTH RESULTS", 11, UI.MUTED, true))
+			for r in yl_results.slice(0, 5):
+				var res_lbl := UI.label("W%d  %s %d-%d %s" % [int(r.get("week", 0)), str(r.get("home", "")), int(r.get("hg", 0)), int(r.get("ag", 0)), str(r.get("opponent", ""))], 13, UI.TEXT)
+				yl_v.add_child(res_lbl)
 
 	if _career.youth_ids.is_empty():
 		_content.add_child(UI.label("No academy prospects right now. The next intake arrives before next season.", 15, UI.MUTED))

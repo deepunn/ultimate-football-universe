@@ -383,6 +383,8 @@ static func merge_halves(r1: Dictionary, r2: Dictionary, home, away, ht_plans: D
 	stats["away"]["possession"] = 100 - int(stats["home"]["possession"])
 	for k in ["home", "away"]:
 		stats[k]["xg"] = snappedf(float(stats[k]["xg"]), 0.01)
+		var opp_passes_m: float = float(stats[k].get("opp_passes_own_half", 0))
+		stats[k]["ppda"] = snappedf(float(stats[k].get("def_actions_opp_half", 0)) / opp_passes_m, 0.01) if opp_passes_m > 0.0 else 0.0
 	# Timeline: first half frames are [home XI][away XI]; second half frames are
 	# [away XI][home XI] and must be reordered to match the rig order.
 	var frames2: PackedFloat32Array = r2["timeline"]["players"]
@@ -461,6 +463,7 @@ static func merge_halves(r1: Dictionary, r2: Dictionary, home, away, ht_plans: D
 			"shots": int(st2["acts"].get("shots", 0)), "tackles": int(st2["acts"].get("tackles", 0)),
 			"saves": int(st2["acts"].get("saves", 0)), "passes": int(st2["acts"].get("pass_ok", 0)),
 			"yellow": int(st2.get("yellow", 0)), "red": int(st2.get("red", 0)),
+			"xg": float(st2["acts"].get("xg", 0.0)), "xa": float(st2["acts"].get("xa", 0.0)),
 		})
 		var ti := 0 if team2 == "home" else 1
 		tot[ti] += rating
@@ -1589,9 +1592,16 @@ func _try_pickup() -> bool:
 			var prz: float = float(_players[_passer]["pos"].y)
 			var rrx: float = float(pl["pos"].x)
 			var rrz: float = float(pl["pos"].y)
-			_add_event("pass", int(_players[_passer]["side"]), _passer,
+			var pside: int = int(_players[_passer]["side"])
+			var pex: float = clampf(rrx if pside == 0 else -rrx, -22.0, 22.0)
+			var pez: float = clampf((rrz + HALF_L) if pside == 0 else (HALF_L - rrz), 0.0, 105.0)
+			# PPDA: this completed pass was played in the passing team's own half.
+			if (prz < 0.0 and pside == 0) or (prz > 0.0 and pside == 1):
+				var opp_st: Dictionary = _stats["home" if pside == 1 else "away"]
+				opp_st["opp_passes_own_half"] = int(opp_st.get("opp_passes_own_half", 0)) + 1
+			_add_event("pass", pside, _passer,
 				"%d'  Pass  %s -> %s" % [_minute, _players[_passer]["p"].short_name(), pl["p"].short_name()],
-				prx, prz, "", "", {"pass_to": int(pl["id"]), "pass_x": rrx, "pass_z": rrz, "third_man": _pass_is_third_man})
+				prx, prz, "", "", {"pass_to": best, "pass_to_id": str(pl["id"]), "pass_x": rrx, "pass_z": rrz, "pass_ex": pex, "pass_ez": pez, "third_man": _pass_is_third_man})
 			# A completed pass sets up the third-man combination: a teammate
 			# ahead of the receiver runs into space for the next ball.
 			if _players[_passer]["role"] != "GK" and _passer != best:
@@ -1600,6 +1610,11 @@ func _try_pickup() -> bool:
 			_last_assist_tick = _tick_now
 		else:
 			_stats[key]["interceptions"] += 1
+			# PPDA: an interception in the opponent's half is a pressing action.
+			var int_side: int = int(pl["side"])
+			if ((pl["pos"] as Vector2).y > 0.0 and int_side == 0) or ((pl["pos"] as Vector2).y < 0.0 and int_side == 1):
+				var int_st: Dictionary = _stats["home" if int_side == 0 else "away"]
+				int_st["def_actions_opp_half"] = int(int_st.get("def_actions_opp_half", 0)) + 1
 			_players[_passer]["confidence"] = clampf(float(_players[_passer].get("confidence", 0.5)) - 0.02, 0.0, 1.0)
 			_pass_is_third_man = false
 			_third_man_idx = -1
@@ -2000,7 +2015,11 @@ func _try_tackles(tick: int) -> void:
 		if _rng.chance(win_p):
 			# Defender wins the ball.
 			op["acts"]["tackles"] += 1
-			_stats["home" if int(op["side"]) == 0 else "away"]["tackles"] += 1
+			var tac_st: Dictionary = _stats["home" if int(op["side"]) == 0 else "away"]
+			tac_st["tackles"] += 1
+			# PPDA: a tackle won in the opponent's half is a pressing action.
+			if ((op["pos"] as Vector2).y > 0.0 and int(op["side"]) == 0) or ((op["pos"] as Vector2).y < 0.0 and int(op["side"]) == 1):
+				tac_st["def_actions_opp_half"] = int(tac_st.get("def_actions_opp_half", 0)) + 1
 			_owner = j
 			_last_kicker = j
 			_passer = -1
@@ -2018,6 +2037,9 @@ func _foul(fouler, victim) -> void:
 	var side: int = fouler["side"]
 	var st: Dictionary = _stats["home" if side == 0 else "away"]
 	st["fouls"] += 1
+	# PPDA: a foul committed in the opponent's half is a pressing action.
+	if ((fouler["pos"] as Vector2).y > 0.0 and side == 0) or ((fouler["pos"] as Vector2).y < 0.0 and side == 1):
+		st["def_actions_opp_half"] = int(st.get("def_actions_opp_half", 0)) + 1
 	var pos: Vector2 = victim["pos"]
 	var sign := 1.0 if side == 0 else -1.0
 	var own_goal := Vector2(0, -sign * HALF_L)
@@ -2405,6 +2427,7 @@ func _shoot(pl, fk: bool = false) -> void:
 	_shot_saved = false
 	_shot_xg = _estimate_xg(pos, sign) * (0.6 if fk else 1.0)
 	pl["acts"]["shots"] += 1
+	pl["acts"]["xg"] = float(pl["acts"].get("xg", 0.0)) + _shot_xg
 	var st: Dictionary = _stats["home" if side == 0 else "away"]
 	st["shots"] += 1
 	st["xg"] += _shot_xg
@@ -2979,6 +3002,8 @@ func _build_half_result(home, away) -> Dictionary:
 	for side_key in ["home", "away"]:
 		var s: Dictionary = _stats[side_key]
 		s["pass_accuracy"] = clampi(int(round(100.0 * float(s.get("completed", 0)) / maxf(1.0, float(s["passes"])))), 0, 100)
+		var opp_p: float = float(s.get("opp_passes_own_half", 0))
+		s["ppda"] = snappedf(float(s.get("def_actions_opp_half", 0)) / opp_p, 0.01) if opp_p > 0.0 else 0.0
 	_events.sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
 	return {
 		"home_id": home.id, "away_id": away.id,

@@ -164,6 +164,8 @@ func _to_real_dict() -> Dictionary:
 	var lead_bytes := PackedByteArray()
 	var rel_map := {}
 	var stats := {}
+	var player_fields := {}
+	var extra_stats := {}
 	var extra: Array = []
 	var k := 0
 	for i in range(max_id):
@@ -200,6 +202,59 @@ func _to_real_dict() -> Dictionary:
 		var cas := int(cs.get("assists", 0))
 		if sa != 0 or sg != 0 or sas != 0 or ca != 0 or cg != 0 or cas != 0:
 			stats[pid] = [sa, sg, sas, ca, cg, cas]
+		# Dynamic fields outside the packed columns: negotiated wages/values
+		# (only when they differ from the derived default), contract/market
+		# fields and extra season-stat keys (international duty, relations).
+		var orig_wage: int = int(p.wage)
+		var orig_value: int = int(p.value)
+		p.recompute_value()
+		var derived_wage: int = int(p.wage)
+		var derived_value: int = int(p.value)
+		p.wage = orig_wage
+		p.value = orig_value
+		var pfields := {}
+		if orig_wage != derived_wage:
+			pfields["wage"] = orig_wage
+		if orig_value != derived_value:
+			pfields["value"] = orig_value
+		if int(p.release_clause) != 0:
+			pfields["release_clause"] = int(p.release_clause)
+		if int(p.agent_fee_percent) != 5:
+			pfields["agent_fee_percent"] = int(p.agent_fee_percent)
+		if bool(p.transfer_listed):
+			pfields["transfer_listed"] = true
+		if int(p.transfer_listed_price) != 0:
+			pfields["transfer_listed_price"] = int(p.transfer_listed_price)
+		if int(p.contract_extension_fee) != 0:
+			pfields["contract_extension_fee"] = int(p.contract_extension_fee)
+		if int(p.signing_bonus) != 0:
+			pfields["signing_bonus"] = int(p.signing_bonus)
+		if int(p.loyalty_bonus) != 0:
+			pfields["loyalty_bonus"] = int(p.loyalty_bonus)
+		if int(p.appearance_bonus) != 0:
+			pfields["appearance_bonus"] = int(p.appearance_bonus)
+		if int(p.goal_bonus) != 0:
+			pfields["goal_bonus"] = int(p.goal_bonus)
+		if int(p.fee_installments) != 1:
+			pfields["fee_installments"] = int(p.fee_installments)
+		if int(p.installments_paid) != 0:
+			pfields["installments_paid"] = int(p.installments_paid)
+		if int(p.installment_amount) != 0:
+			pfields["installment_amount"] = int(p.installment_amount)
+		if int(p.installment_due_month) != 0:
+			pfields["installment_due_month"] = int(p.installment_due_month)
+		if str(p.installment_payee_id) != "":
+			pfields["installment_payee_id"] = str(p.installment_payee_id)
+		if not pfields.is_empty():
+			player_fields[pid] = pfields
+		var xstats := {}
+		for sk in p.season_stats.keys():
+			var skey: String = str(sk)
+			if skey == "apps" or skey == "goals" or skey == "assists":
+				continue
+			xstats[skey] = p.season_stats[sk]
+		if not xstats.is_empty():
+			extra_stats[pid] = xstats
 		if i + 1 > base_count:
 			extra.append([i + 1, p.first_name, p.last_name, p.country, p.position, int(p.age) - (season - base_season)])
 		k += 1
@@ -209,7 +264,7 @@ func _to_real_dict() -> Dictionary:
 		var t: Dictionary = c.tactics
 		clubs_out.append([c.budget, c.wage_budget, c.board_confidence, c.fan_confidence, c.formation,
 			int(t.get("mentality", 3)), int(t.get("pressing", 3)), int(t.get("tempo", 3)),
-			int(t.get("width", 3)), int(t.get("passing_risk", 3))])
+			int(t.get("width", 3)), int(t.get("passing_risk", 3)), int(c.stadium_capacity)])
 	var leagues_out := {}
 	for lid in league_order:
 		var l = leagues[lid]
@@ -238,6 +293,7 @@ func _to_real_dict() -> Dictionary:
 			"confidence": Marshalls.raw_to_base64(conf_bytes), "leadership": Marshalls.raw_to_base64(lead_bytes),
 		},
 		"extra": extra, "stats": stats, "relationships": rel_map,
+		"player_fields": player_fields, "extra_stats": extra_stats,
 	}
 
 
@@ -295,6 +351,8 @@ static func _from_real_dict(d: Dictionary):
 		club.formation = str(st[4])
 		club.tactics = {"mentality": int(st[5]), "pressing": int(st[6]), "tempo": int(st[7]),
 			"width": int(st[8]), "passing_risk": int(st[9])}
+		if st.size() > 10:
+			club.stadium_capacity = maxi(1000, int(st[10]))
 		w.clubs[cid] = club
 	# Rebuild leagues and regenerate fixtures deterministically.
 	var league_state: Dictionary = d.get("leagues", {})
@@ -338,6 +396,8 @@ static func _from_real_dict(d: Dictionary):
 	var conf_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("confidence", "")))
 	var lead_bytes: PackedByteArray = Marshalls.base64_to_raw(str(cols.get("leadership", "")))
 	var rel_map: Dictionary = d.get("relationships", {}) if typeof(d.get("relationships", {})) == TYPE_DICTIONARY else {}
+	var player_fields: Dictionary = d.get("player_fields", {}) if typeof(d.get("player_fields", {})) == TYPE_DICTIONARY else {}
+	var extra_stats: Dictionary = d.get("extra_stats", {}) if typeof(d.get("extra_stats", {})) == TYPE_DICTIONARY else {}
 	var n: int = int(d.get("player_count", 0))
 	# New saves carry the real slot count plus a presence bitmap; old saves
 	# assume contiguous ids P00001..P0000n (all present).
@@ -396,6 +456,42 @@ static func _from_real_dict(d: Dictionary):
 		if rel_map.has(p.id) and typeof(rel_map[p.id]) == TYPE_DICTIONARY:
 			p.relationships = rel_map[p.id].duplicate()
 		p.recompute_value()
+		# Restore negotiated wages/values and contract/market fields carried by
+		# newer saves; older saves keep the derived defaults above.
+		var pf = player_fields.get(p.id)
+		if pf is Dictionary:
+			if pf.has("wage"):
+				p.wage = int(pf["wage"])
+			if pf.has("value"):
+				p.value = int(pf["value"])
+			if pf.has("release_clause"):
+				p.release_clause = int(pf["release_clause"])
+			if pf.has("agent_fee_percent"):
+				p.agent_fee_percent = int(pf["agent_fee_percent"])
+			if pf.has("transfer_listed"):
+				p.transfer_listed = bool(pf["transfer_listed"])
+			if pf.has("transfer_listed_price"):
+				p.transfer_listed_price = int(pf["transfer_listed_price"])
+			if pf.has("contract_extension_fee"):
+				p.contract_extension_fee = int(pf["contract_extension_fee"])
+			if pf.has("signing_bonus"):
+				p.signing_bonus = int(pf["signing_bonus"])
+			if pf.has("loyalty_bonus"):
+				p.loyalty_bonus = int(pf["loyalty_bonus"])
+			if pf.has("appearance_bonus"):
+				p.appearance_bonus = int(pf["appearance_bonus"])
+			if pf.has("goal_bonus"):
+				p.goal_bonus = int(pf["goal_bonus"])
+			if pf.has("fee_installments"):
+				p.fee_installments = int(pf["fee_installments"])
+			if pf.has("installments_paid"):
+				p.installments_paid = int(pf["installments_paid"])
+			if pf.has("installment_amount"):
+				p.installment_amount = int(pf["installment_amount"])
+			if pf.has("installment_due_month"):
+				p.installment_due_month = int(pf["installment_due_month"])
+			if pf.has("installment_payee_id"):
+				p.installment_payee_id = str(pf["installment_payee_id"])
 		var tr: Dictionary = WG._traits(w.seed_value, idx)
 		p.foot = tr["foot"]
 		p.personality = tr["personality"]
@@ -406,6 +502,10 @@ static func _from_real_dict(d: Dictionary):
 		if st != null:
 			p.season_stats = {"apps": int(st[0]), "goals": int(st[1]), "assists": int(st[2])}
 			p.career_stats = {"apps": int(st[3]), "goals": int(st[4]), "assists": int(st[5])}
+		var xs = extra_stats.get(p.id)
+		if xs is Dictionary:
+			for xk in xs.keys():
+				p.season_stats[str(xk)] = xs[xk]
 		w.players[p.id] = p
 		k += 1
 	# Rebuild club squad lists in player-index order.

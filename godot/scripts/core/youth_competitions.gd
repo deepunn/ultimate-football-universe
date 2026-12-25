@@ -6,6 +6,7 @@ extends RefCounted
 ## outcomes, not fabricated numbers.
 
 const PlayerData = preload("res://scripts/data/player.gd")
+const ClubData = preload("res://scripts/data/club.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const PositionalMatch = preload("res://scripts/sim/positional_match.gd")
 const Rng = preload("res://scripts/core/rng.gd")
@@ -13,22 +14,63 @@ const Rng = preload("res://scripts/core/rng.gd")
 const YOUTH_AGE_MAX := 21        # U21: players 21 or under
 const YOUTH_SQUAD_MIN := 11      # minimum outfield + GK for a youth match
 const YOUTH_SQUAD_MAX := 22
-const YOUTH_LEAGUE_NAME := "U19 League"
+const YOUTH_LEAGUE_NAME := "U21 League"
 const YOUTH_MATCH_MINUTES := 90
 
 ## ------------------------------------------------------------------ youth team setup
 
 static func youth_squad(world, club, career) -> Array:
-	## Returns the youth squad (prospect ids) for a club: academy prospects
-	## aged 21 or under who are not in the senior squad.
+	## Returns the youth squad (prospect ids) for one club: the user's academy
+	## prospects for the user's club, and the club's own under-21 players for
+	## every other club (never another club's academy).
 	var out: Array = []
-	for pid in career.youth_ids:
-		if not world.players.has(pid):
+	if world == null or club == null:
+		return out
+	if career != null and str(club.id) == str(career.club_id):
+		for pid in career.youth_ids:
+			if not world.players.has(pid):
+				continue
+			var p = world.players[pid]
+			if int(p.age) > YOUTH_AGE_MAX:
+				continue
+			out.append(pid)
+	else:
+		var senior_ids: Array = club.player_ids
+		for pid in senior_ids:
+			if not world.players.has(pid):
+				continue
+			var p = world.players[pid]
+			if int(p.age) > YOUTH_AGE_MAX or int(p.injury_days) > 0:
+				continue
+			out.append(pid)
+	return out
+
+
+static func youth_squad_for_club(world, career, club, rng, allow_trialists: bool = true) -> Array:
+	## Match-ready youth squad for one club. The user's club is topped up from
+	## its under-21 senior players and, if still short of eleven, with academy
+	## trialists that join the academy and persist in the save.
+	var out: Array = youth_squad(world, club, career)
+	if club == null or world == null:
+		return out
+	var is_user: bool = career != null and str(club.id) == str(career.club_id)
+	if not is_user:
+		return out.slice(0, YOUTH_SQUAD_MAX)
+	for pid in club.player_ids:
+		if out.size() >= YOUTH_SQUAD_MAX:
+			break
+		if out.has(pid) or not world.players.has(pid):
 			continue
 		var p = world.players[pid]
-		if int(p.age) > YOUTH_AGE_MAX:
-			continue
-		out.append(pid)
+		if int(p.age) <= YOUTH_AGE_MAX and int(p.injury_days) == 0:
+			out.append(pid)
+	if allow_trialists and out.size() < YOUTH_SQUAD_MIN and career != null:
+		var Youth = load("res://scripts/core/youth.gd")
+		var need: int = YOUTH_SQUAD_MIN - out.size()
+		var ids: Array = Youth.generate(world, club, rng, need)
+		for pid in ids:
+			career.youth_ids.append(pid)
+			out.append(pid)
 	return out
 
 
@@ -135,31 +177,38 @@ static func simulate_youth_match(world, home_ids: Array, away_ids: Array, rng) -
 
 
 static func _dummy_club(club_id: String, lineup: Array, world) -> Object:
-	## Creates a minimal club-like object for the positional engine.
-	var club = Object.new()
+	## Real ClubData object for the positional engine, carrying the club's
+	## identity and the youth lineup. (A plain Object cannot hold properties,
+	## so the AI pre-match and engine setup used to fail before kickoff.)
+	var real_club = world.clubs.get(club_id) if world != null else null
+	var club = ClubData.new()
 	club.id = club_id
-	club.name = club_id
-	club.player_ids = lineup
+	club.name = str(real_club.name) if real_club != null else club_id
+	club.short_name = str(real_club.short_name) if real_club != null else club_id
+	club.city = str(real_club.city) if real_club != null else ""
+	club.country = str(real_club.country) if real_club != null else ""
+	club.league_id = str(real_club.league_id) if real_club != null else ""
+	club.reputation = int(real_club.reputation) if real_club != null else 50
+	club.stadium_name = str(real_club.stadium_name) if real_club != null else ""
+	club.stadium_capacity = int(real_club.stadium_capacity) if real_club != null else 5000
+	club.primary_color = str(real_club.primary_color) if real_club != null else "1B5E3B"
+	club.secondary_color = str(real_club.secondary_color) if real_club != null else "D4AF37"
+	club.player_ids = lineup.duplicate()
+	club.formation = "4-3-3"
 	club.tactics = {"mentality": 3, "pressing": 3, "tempo": 3, "width": 3, "passing_risk": 3}
-	club.formation = ""
-	club.board_confidence = 50
-	club.fan_confidence = 50
-	club.budget = 0
-	club.wage_budget = 0
-	club.reputation = 50
-	club.slot_list = func(): return ["GK", "DC", "DC", "DL", "DR", "DM", "MC", "MC", "ML", "MR", "ST"]
-	club.best_xi = func(players): return lineup.duplicate()
 	return club
 
 
 ## ------------------------------------------------------------------ development from match
 
-static func apply_match_development(world, career, match: Dictionary, youth_ids: Array) -> Array:
+static func apply_match_development(world, career, match: Dictionary, youth_ids: Array, rng = null) -> Array:
 	## Award development to youth players who featured in a match. Playing
 	## minutes and good performances (goals, assists, clean sheets) improve
 	## attributes faster than academy training alone.
 	var lines: Array = []
 	var player_stats: Dictionary = match.get("player_stats", {})
+	if rng == null:
+		rng = Rng.new(int(world.seed_value) * 29 + int(world.season) * 101 + 7)
 	for pid in youth_ids:
 		if not world.players.has(pid):
 			continue
@@ -172,7 +221,7 @@ static func apply_match_development(world, career, match: Dictionary, youth_ids:
 		var p = world.players[pid]
 		var improved: bool = false
 		# Playing time itself gives a small chance to improve.
-		if minutes >= 45 and rng_chance(0.20):
+		if minutes >= 45 and rng_chance(rng, 0.20):
 			var key: String = _best_attr_for_position(p.position)
 			if int(p.attr(key)) < 95:
 				p.set_attr(key, int(p.attr(key)) + 1)
@@ -183,7 +232,7 @@ static func apply_match_development(world, career, match: Dictionary, youth_ids:
 		# Goals/assists give a bigger boost.
 		var goals: int = int(st.get("acts", {}).get("goals", 0))
 		var assists: int = int(st.get("acts", {}).get("assists", 0))
-		if goals > 0 and rng_chance(0.40):
+		if goals > 0 and rng_chance(rng, 0.40):
 			var key: String = _best_attr_for_position(p.position)
 			if int(p.attr(key)) < 95:
 				p.set_attr(key, int(p.attr(key)) + 1)
@@ -191,7 +240,7 @@ static func apply_match_development(world, career, match: Dictionary, youth_ids:
 				p.recompute_value()
 				improved = true
 				lines.append("Youth: %s scored %d goal(s) and improved %s." % [p.short_name(), goals, key.replace("_", " ")])
-		if assists > 0 and rng_chance(0.40):
+		if assists > 0 and rng_chance(rng, 0.40):
 			var key: String = "passing"
 			if int(p.attr(key)) < 95:
 				p.set_attr(key, int(p.attr(key)) + 1)
@@ -199,9 +248,12 @@ static func apply_match_development(world, career, match: Dictionary, youth_ids:
 				p.recompute_value()
 				improved = true
 				lines.append("Youth: %s made %d assist(s) and improved passing." % [p.short_name(), assists])
-		# Clean sheet for defenders/goalkeepers.
-		if (p.position == "GK" or p.position == "DC" or p.position == "DL" or p.position == "DR") and int(match.get("away_goals", 0)) == 0:
-			if rng_chance(0.30):
+		# Clean sheet for defenders/goalkeepers: check the goals conceded by
+		# this player's own side (home or away).
+		var team: String = str(st.get("team", "home"))
+		var conceded: int = int(match.get("away_goals", 0)) if team == "home" else int(match.get("home_goals", 0))
+		if (p.position == "GK" or p.position == "DC" or p.position == "DL" or p.position == "DR") and conceded == 0:
+			if rng_chance(rng, 0.30):
 				var key: String = "reflexes" if p.position == "GK" else "marking"
 				if int(p.attr(key)) < 95:
 					p.set_attr(key, int(p.attr(key)) + 1)
@@ -234,9 +286,11 @@ static func _best_attr_for_position(pos: String) -> String:
 	return "passing"
 
 
-static func rng_chance(p: float) -> bool:
-	var r := Rng.new()
-	return r.chance(p)
+static func rng_chance(rng, p: float) -> bool:
+	## Deterministic chance: uses the weekly rng passed by the caller.
+	if rng == null:
+		rng = Rng.new(1)
+	return rng.chance(p)
 
 
 ## ------------------------------------------------------------------ league table
@@ -284,17 +338,40 @@ static func apply_result(table: Array, home_id: String, away_id: String, hg: int
 	at["gd"] = int(at["gf"]) - int(at["ga"])
 
 
+## ------------------------------------------------------------------ youth league state
+
+static func _new_state(world, career) -> Dictionary:
+	var league = career.current_league()
+	var ids: Array = league.club_ids.duplicate()
+	return {"season": int(world.season), "league_id": str(league.id), "table": init_youth_table(ids), "results": [], "week": 0}
+
+
+static func league_state(world, career) -> Dictionary:
+	## Current season's youth league state carried on the career (persisted in
+	## saves). Old saves without the field start a fresh state.
+	var st = career.youth_league
+	if typeof(st) != TYPE_DICTIONARY:
+		st = {}
+	var league = career.current_league()
+	if int(st.get("season", -1)) != int(world.season) or str(st.get("league_id", "")) != str(league.id) or not st.get("table", []) is Array:
+		st = _new_state(world, career)
+		career.youth_league = st
+	return st
+
+
 ## ------------------------------------------------------------------ weekly advance
 
 static func advance_week(world, career, rng) -> Array:
-	## Advance youth competitions by one week: simulate one youth match for the
-	## user's club against a generated opponent, apply development to youth
-	## players who featured, and return news lines.
+	## Advance youth competitions by one week: the user's U21 youth side plays
+	## a real simulated match against an opponent from the same league, the
+	## result updates the youth league table and history, individual match
+	## development applies, and news lines are returned.
 	var lines: Array = []
 	var club = career.current_club()
 	if club == null:
 		return lines
-	var squad: Array = youth_squad(world, club, career)
+	var st: Dictionary = league_state(world, career)
+	var squad: Array = youth_squad_for_club(world, career, club, rng, true)
 	if squad.size() < YOUTH_SQUAD_MIN:
 		# Not enough youth players for a match; just train them.
 		for pid in squad:
@@ -307,31 +384,92 @@ static func advance_week(world, career, rng) -> Array:
 						p.overall = p.compute_overall()
 						p.recompute_value()
 		return lines
-	# Generate a generic opponent squad from free agents / unattached players.
-	var opp_squad: Array = _generate_opponent_squad(world, rng)
-	if opp_squad.size() < YOUTH_SQUAD_MIN:
+	var league = career.current_league()
+	var opp_ids: Array = []
+	for cid in league.club_ids:
+		if str(cid) != str(club.id):
+			opp_ids.append(str(cid))
+	if opp_ids.is_empty():
 		return lines
+	var week: int = int(st.get("week", 0))
+	var opp_id: String = str(opp_ids[week % opp_ids.size()])
+	var opp_club = world.clubs.get(opp_id)
+	var opp_squad: Array = youth_squad_for_club(world, career, opp_club, rng, false)
+	var temp_ids: Array = []
+	if opp_squad.size() < YOUTH_SQUAD_MIN:
+		var exclude: Array = squad.duplicate()
+		for yid in career.youth_ids:
+			if not exclude.has(yid):
+				exclude.append(yid)
+		for pid in _generate_opponent_squad(world, rng, exclude):
+			if not opp_squad.has(pid):
+				opp_squad.append(pid)
+			if opp_squad.size() >= YOUTH_SQUAD_MAX:
+				break
+	if opp_squad.size() < YOUTH_SQUAD_MIN:
+		# Small squads get temporary youth fillers for this match only; they
+		# are removed again after the simulation so they never pollute the world.
+		var Youth = load("res://scripts/core/youth.gd")
+		var filler_club = opp_club if opp_club != null else club
+		var need_opp: int = YOUTH_SQUAD_MIN - opp_squad.size()
+		var fill: Array = Youth.generate(world, filler_club, rng, need_opp)
+		for pid in fill:
+			opp_squad.append(pid)
+			temp_ids.append(pid)
 	var res: Dictionary = simulate_youth_match(world, squad, opp_squad, rng)
+	for pid in temp_ids:
+		world.players.erase(pid)
 	# Apply development to the user's youth players who featured.
-	var dev: Array = apply_match_development(world, career, res, squad)
+	var dev: Array = apply_match_development(world, career, res, squad, rng)
 	for line in dev:
 		lines.push_back(line)
 	var hg: int = int(res.get("home_goals", 0))
 	var ag: int = int(res.get("away_goals", 0))
-	var outcome: String = "drew"
+	var outcome: String = "drew with"
 	if hg > ag:
 		outcome = "beat"
 	elif ag > hg:
 		outcome = "lost to"
-	lines.append("Youth: %s %s %s %d-%d." % [club.name, outcome, "opponents", hg, ag])
+	var opp_name: String = str(opp_club.name) if opp_club != null else opp_id
+	var table: Array = st["table"]
+	apply_result(table, club.id, opp_id, hg, ag)
+	st["week"] = week + 1
+	st["table"] = table
+	var results: Array = st.get("results", [])
+	results.push_front({"week": week + 1, "opponent": opp_name, "opponent_id": opp_id, "hg": hg, "ag": ag,
+		"home": str(club.name), "season": int(world.season)})
+	if results.size() > 24:
+		results.resize(24)
+	st["results"] = results
+	lines.append("Youth (%s): %s %s %s %d-%d." % [YOUTH_LEAGUE_NAME, club.name, outcome, opp_name, hg, ag])
 	return lines
 
 
-static func _generate_opponent_squad(world, rng) -> Array:
-	## Generate a generic opponent youth squad from free agents or unattached
-	## players of the right age.
+static func sorted_table(table: Array) -> Array:
+	## Table sorted by points, goal difference, goals scored and club id.
+	var rows: Array = table.duplicate()
+	rows.sort_custom(func(a, b):
+		if int(a["pts"]) != int(b["pts"]):
+			return int(a["pts"]) > int(b["pts"])
+		if int(a["gd"]) != int(b["gd"]):
+			return int(a["gd"]) > int(b["gd"])
+		if int(a["gf"]) != int(b["gf"]):
+			return int(a["gf"]) > int(b["gf"])
+		return str(a["club_id"]) < str(b["club_id"]))
+	for i in range(rows.size()):
+		rows[i]["pos"] = i + 1
+	return rows
+
+
+static func _generate_opponent_squad(world, rng, exclude: Array = []) -> Array:
+	## Fallback opponent youth squad from unattached players of the right age.
 	var out: Array = []
+	var ex := {}
+	for e in exclude:
+		ex[str(e)] = true
 	for pid in world.players.keys():
+		if ex.has(str(pid)):
+			continue
 		var p = world.players[pid]
 		if p == null:
 			continue
@@ -342,11 +480,13 @@ static func _generate_opponent_squad(world, rng) -> Array:
 		if int(p.injury_days) > 0:
 			continue
 		out.append(pid)
-		if out.size() >= YOUTH_SQUAD_MAX:
+		if out.size() >= YOUTH_SQUAD_MAX * 2:
 			break
 	out.sort_custom(func(a, b):
 		var pa = world.players[a]
 		var pb = world.players[b]
-		return int(pb.overall) - int(pa.overall)
+		if int(pa.overall) != int(pb.overall):
+			return int(pa.overall) > int(pb.overall)
+		return str(a) < str(b)
 	)
 	return out.slice(0, YOUTH_SQUAD_MAX)
