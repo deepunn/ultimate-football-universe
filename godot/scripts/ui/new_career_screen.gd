@@ -121,7 +121,11 @@ func _ready() -> void:
 
 	# Populate countries
 	for c in _world.countries:
-		_country_opt.add_item("%s" % c["name"])
+		var flag := UI.flag_tex(str(c.get("code", "")))
+		if flag != null:
+			_country_opt.add_icon_item(flag, "%s" % c["name"])
+		else:
+			_country_opt.add_item("%s" % c["name"])
 	if _country_opt.item_count > 0:
 		_country_opt.select(0)
 		_on_country_selected(0)

@@ -416,8 +416,24 @@ func _gui_input(event: InputEvent) -> void:
 # ------------------------------------------------------------------ drawing
 
 func _screen(p: Vector2) -> Vector2:
-	# Pitch coordinates: x = width, y = length. Screen: length along x.
+	# 2.5D broadcast perspective: pitch coordinates (x=width, y=length).
+	# Length maps to screen X; width maps to screen Y with far-side compression.
+	var depth: float = clampf((p.x + HALF_W) / PITCH_W, 0.0, 1.0)
+	var persp: float = lerpf(0.84, 1.0, depth)
+	return _origin + Vector2(p.y * _scale, p.x * _scale * persp)
+
+
+func _screen_flat(p: Vector2) -> Vector2:
+	# Non-perspective mapping (used for axis-aligned UI overlays anchored to pitch).
 	return _origin + Vector2(p.y, p.x) * _scale
+
+
+func _poly_world(points: Array, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for p in points:
+		pts.append(_screen(p))
+	if pts.size() >= 3:
+		draw_colored_polygon(pts, col)
 
 
 func _ball_screen(b: Vector3) -> Vector2:
@@ -493,55 +509,74 @@ func _draw() -> void:
 		draw_texture_rect(_vignette_tex, bg, false)
 
 
+func _pitch_poly(margin_x: float = 0.0, margin_y: float = 0.0) -> PackedVector2Array:
+	# World-space margin in meters, mapped through perspective.
+	return PackedVector2Array([
+		_screen(Vector2(-HALF_W - margin_x, -HALF_L - margin_y)),
+		_screen(Vector2(-HALF_W - margin_x, HALF_L + margin_y)),
+		_screen(Vector2(HALF_W + margin_x, HALF_L + margin_y)),
+		_screen(Vector2(HALF_W + margin_x, -HALF_L - margin_y)),
+	])
+
+
+func _draw_pitch_poly(pts: PackedVector2Array, col: Color) -> void:
+	if pts.size() >= 3:
+		draw_colored_polygon(pts, col)
+
+
 func _draw_pitch() -> void:
 	var tl := _screen(Vector2(-HALF_W, -HALF_L))
 	var br := _screen(Vector2(HALF_W, HALF_L))
 	var pitch := Rect2(tl, br - tl)
 	draw_rect(Rect2(Vector2.ZERO, size), Color("070A0F"))
-	# --- stadium bowl: upper tier, concourse, lower tier, ad ring, runoff ---
-	draw_rect(pitch.grow(126.0), Color("0B0F16"))
+	# --- stadium bowl: perspective-aware layers ---
+	_draw_pitch_poly(_pitch_poly(10.0, 14.0), Color("0B0F16"))
 	_draw_stand_band(pitch, 64.0, 122.0, Color(0.62, 0.66, 0.78))
-	draw_rect(pitch.grow(62.0), Color("11161E"))
-	# Concourse wall + LED ribbon between the tiers.
-	draw_rect(pitch.grow(60.0), Color("1B2330"))
-	draw_rect(Rect2(pitch.position.x - 60.0, pitch.position.y - 60.0, pitch.size.x + 120.0, 2.0), Color(0.95, 0.82, 0.38, 0.55))
-	draw_rect(Rect2(pitch.position.x - 60.0, pitch.end.y + 58.0, pitch.size.x + 120.0, 2.0), Color(0.95, 0.82, 0.38, 0.55))
+	_draw_pitch_poly(_pitch_poly(5.2, 7.4), Color("11161E"))
+	# Concourse wall + LED ribbon.
+	_draw_pitch_poly(_pitch_poly(5.0, 7.0), Color("1B2330"))
 	_draw_stand_band(pitch, 22.0, 58.0, Color(0.86, 0.89, 0.97))
+	# LED ribbon lines (perspective)
+	var led_col := Color(0.95, 0.82, 0.38, 0.55)
+	_line_px(_screen(Vector2(-HALF_W - 5.0, -HALF_L - 7.0)), _screen(Vector2(-HALF_W - 5.0, HALF_L + 7.0)), led_col, 2.0)
+	_line_px(_screen(Vector2(HALF_W + 5.0, -HALF_L - 7.0)), _screen(Vector2(HALF_W + 5.0, HALF_L + 7.0)), led_col, 2.0)
 	_draw_ad_ring(pitch)
-	draw_rect(pitch.grow(11.0), Color("0E1A13"))
-	draw_rect(pitch.grow(5.0), Color("153A24"))
-	# --- grass: high-res texture with mown stripes and wear ---
+	_draw_pitch_poly(_pitch_poly(1.0, 1.4), Color("0E1A13"))
+	_draw_pitch_poly(_pitch_poly(0.5, 0.7), Color("153A24"))
+	# --- grass: perspective trapezoid with mown stripes ---
+	var grass := _pitch_poly(0.0, 0.0)
 	if _grass_tex != null:
-		draw_texture_rect(_grass_tex, pitch, false, Color(1.0, 1.02, 0.96))
+		draw_colored_polygon(grass, Color(1.0, 1.02, 0.96), PackedVector2Array([Vector2(0,0), Vector2(1,0), Vector2(1,1), Vector2(0,1)]), _grass_tex)
 	else:
-		draw_rect(pitch, Color("1E5E2E"))
+		_draw_pitch_poly(grass, Color("1E5E2E"))
+	# Mown stripes as perspective quads.
 	var stripes := 14
-	var stripe_w: float = pitch.size.x / float(stripes)
 	for i in range(stripes):
-		var sc: Color = Color(1.0, 0.98, 0.88, 0.075) if i % 2 == 0 else Color(0.0, 0.03, 0.0, 0.115)
-		draw_rect(Rect2(Vector2(pitch.position.x + i * stripe_w, pitch.position.y), Vector2(stripe_w + 0.5, pitch.size.y)), sc)
-		# Fine mower lanes lighten the first half of each light stripe.
+		var x0: float = -HALF_L + (PITCH_L / float(stripes)) * float(i)
+		var x1: float = -HALF_L + (PITCH_L / float(stripes)) * float(i + 1)
+		var sc: Color = Color(1.0, 0.98, 0.88, 0.065) if i % 2 == 0 else Color(0.0, 0.03, 0.0, 0.10)
+		_poly_world([Vector2(-HALF_W, x0), Vector2(-HALF_W, x1), Vector2(HALF_W, x1), Vector2(HALF_W, x0)], sc)
 		if i % 2 == 0:
-			draw_rect(Rect2(pitch.position.x + i * stripe_w + stripe_w * 0.5, pitch.position.y, stripe_w * 0.5, pitch.size.y), Color(1.0, 1.0, 0.92, 0.025))
-	# Soft top-to-bottom light falloff (floodlights brightest near the centre).
-	var shade_h: float = pitch.size.y
-	draw_rect(Rect2(pitch.position.x, pitch.position.y, pitch.size.x, shade_h * 0.10), Color(0, 0, 0, 0.10))
-	draw_rect(Rect2(pitch.position.x, pitch.position.y + shade_h * 0.90, pitch.size.x, shade_h * 0.10), Color(0, 0, 0, 0.10))
-	# Aged / worn goalmouth & centre patches.
-	var wear := Color(0.42, 0.36, 0.18, 0.11)
-	if _glow_tex != null:
-		for gx in [pitch.position.x - 10.0, pitch.end.x - 110.0]:
-			draw_texture_rect(_glow_tex, Rect2(gx, pitch.position.y + pitch.size.y * 0.5 - pitch.size.y * 0.20, 120.0, pitch.size.y * 0.40), false, wear)
-		draw_texture_rect(_glow_tex, Rect2(pitch.position.x + pitch.size.x * 0.5 - 110.0, pitch.position.y + pitch.size.y * 0.5 - 80.0, 220.0, 160.0), false, Color(wear.r, wear.g, wear.b, 0.07))
+			var xm: float = (x0 + x1) * 0.5
+			_poly_world([Vector2(-HALF_W, xm), Vector2(-HALF_W, x1), Vector2(HALF_W, x1), Vector2(HALF_W, xm)], Color(1.0, 1.0, 0.92, 0.02))
+	# Top/bottom light falloff (perspective bands).
+	_poly_world([Vector2(-HALF_W,-HALF_L), Vector2(-HALF_W,-HALF_L + PITCH_L*0.10), Vector2(HALF_W,-HALF_L + PITCH_L*0.10), Vector2(HALF_W,-HALF_L)], Color(0,0,0,0.10))
+	_poly_world([Vector2(-HALF_W,HALF_L - PITCH_L*0.10), Vector2(-HALF_W,HALF_L), Vector2(HALF_W,HALF_L), Vector2(HALF_W,HALF_L - PITCH_L*0.10)], Color(0,0,0,0.10))
+	# Worn goalmouth / centre patches.
+	var wear := Color(0.42, 0.36, 0.18, 0.10)
+	_poly_world([Vector2(-10.0,-HALF_L), Vector2(-10.0,-HALF_L+10.0), Vector2(10.0,-HALF_L+10.0), Vector2(10.0,-HALF_L)], wear)
+	_poly_world([Vector2(-10.0,HALF_L-10.0), Vector2(-10.0,HALF_L), Vector2(10.0,HALF_L), Vector2(10.0,HALF_L-10.0)], wear)
+	_poly_world([Vector2(-12.0,-6.0), Vector2(-12.0,6.0), Vector2(12.0,6.0), Vector2(12.0,-6.0)], Color(wear.r, wear.g, wear.b, 0.06))
 	var weather: Dictionary = _result.get("weather", {})
 	var rain_amt: float = float(weather.get("rain", 0.0)) if not weather.is_empty() else 0.0
 	if rain_amt > 0.0:
-		draw_rect(pitch, Color(0.72, 0.84, 1.0, 0.06 * rain_amt))
+		_draw_pitch_poly(grass, Color(0.72, 0.84, 1.0, 0.06 * rain_amt))
 		snow_check(pitch, weather)
 	# Subtle interior edge shading.
-	draw_rect(pitch.grow(-3.0), Color(0, 0, 0, 0.12), false, 6.0)
-	var line := Color(0.95, 0.98, 0.95, 0.95)
-	var lw: float = maxf(1.6, _scale * 0.155)
+	_line_px(_screen(Vector2(-HALF_W+0.3,-HALF_L+0.3)), _screen(Vector2(-HALF_W+0.3,HALF_L-0.3)), Color(0,0,0,0.12), 5.0)
+	_line_px(_screen(Vector2(HALF_W-0.3,-HALF_L+0.3)), _screen(Vector2(HALF_W-0.3,HALF_L-0.3)), Color(0,0,0,0.12), 5.0)
+	var line := Color(0.97, 0.99, 0.97, 0.98)
+	var lw: float = maxf(1.8, _scale * 0.165)
 	# Outer boundary.
 	_line_px(tl, Vector2(br.x, tl.y), line, lw)
 	_line_px(Vector2(br.x, tl.y), br, line, lw)

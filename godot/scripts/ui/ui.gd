@@ -32,6 +32,7 @@ static var _display_font: Font = null
 static var _display_black_font: Font = null
 static var _click_player: AudioStreamPlayer = null
 static var _hover_player: AudioStreamPlayer = null
+static var _flag_cache: Dictionary = {}
 
 
 static func _load_font(path: String, fallback_weight: int) -> Font:
@@ -183,6 +184,76 @@ static func play_hover() -> void:
 			_hover_player.volume_db = -16.0
 	if _hover_player != null and _hover_player.stream != null and not _hover_player.playing:
 		_hover_player.play()
+
+
+static var _portrait_cache: Dictionary = {}
+static var _crest_cache: Dictionary = {}
+
+static func _tex_from_res(path: String) -> Texture2D:
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return null
+	var buf: PackedByteArray = f.get_buffer(f.get_length())
+	f.close()
+	var img := Image.new()
+	var ok := ERR_FILE_UNRECOGNIZED
+	if path.to_lower().ends_with(".png"):
+		ok = img.load_png_from_buffer(buf)
+	elif path.to_lower().ends_with(".jpg") or path.to_lower().ends_with(".jpeg"):
+		ok = img.load_jpg_from_buffer(buf)
+	elif path.to_lower().ends_with(".webp"):
+		ok = img.load_webp_from_buffer(buf)
+	else:
+		ok = img.load_png_from_buffer(buf)
+	if ok != OK or img.is_empty():
+		return null
+	return ImageTexture.create_from_image(img)
+
+static func flag_tex(country_code: String) -> Texture2D:
+	var key := str(country_code).to_lower()
+	if _flag_cache.has(key):
+		return _flag_cache[key]
+	var tex := _tex_from_res("res://assets/flags/%s.png" % key)
+	_flag_cache[key] = tex
+	return tex
+
+static func portrait_key(player_name: String, club_id: String = "") -> String:
+	var base := (str(club_id) + "_" + str(player_name)).to_lower().strip_edges()
+	var out := ""
+	for i in range(base.length()):
+		var ch := base.substr(i, 1)
+		if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9"):
+			out += ch
+		elif ch == " " or ch == "-" or ch == "_" or ch == ".":
+			out += "_"
+	# collapse underscores
+	while out.find("__") != -1:
+		out = out.replace("__", "_")
+	return out.strip_edges()
+
+static func portrait_tex(player_id: String) -> Texture2D:
+	## Licensed/local player portrait. Returns null when no real photo is available.
+	var key := str(player_id)
+	if _portrait_cache.has(key):
+		return _portrait_cache[key]
+	var tex := _tex_from_res("res://assets/portraits/%s.png" % key)
+	if tex == null:
+		tex = _tex_from_res("res://assets/portraits/%s.jpg" % key)
+	_portrait_cache[key] = tex
+	return tex
+
+static func club_logo_tex(club_id: String) -> Texture2D:
+	## Licensed/local club crest. Returns null when no real crest is available.
+	var key := str(club_id)
+	if _crest_cache.has(key):
+		return _crest_cache[key]
+	var tex := _tex_from_res("res://assets/crests/%s.png" % key)
+	if tex == null:
+		tex = _tex_from_res("res://assets/crests/%s.jpg" % key)
+	_crest_cache[key] = tex
+	return tex
 
 
 static func small_button(text: String, cb: Callable = Callable()) -> Button:

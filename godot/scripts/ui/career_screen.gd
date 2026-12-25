@@ -84,16 +84,17 @@ func _ready() -> void:
 	swatch.custom_minimum_size = Vector2(5, 44)
 	top.add_child(swatch)
 	var logo_added := false
-	if _career.mod_logos.has(club.id):
-		var logo_tex = _load_logo(str(_career.mod_logos[club.id]))
-		if logo_tex != null:
-			var logo := TextureRect.new()
-			logo.texture = logo_tex
-			logo.custom_minimum_size = Vector2(44, 44)
-			logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			top.add_child(logo)
-			logo_added = true
+	var logo_tex = UI.club_logo_tex(club.id)
+	if logo_tex == null and _career.mod_logos.has(club.id):
+		logo_tex = _load_logo(str(_career.mod_logos[club.id]))
+	if logo_tex != null:
+		var logo := TextureRect.new()
+		logo.texture = logo_tex
+		logo.custom_minimum_size = Vector2(44, 44)
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		top.add_child(logo)
+		logo_added = true
 	if not logo_added:
 		var crest = ClubCrest.new().setup(club)
 		crest.custom_minimum_size = Vector2(36, 42)
@@ -102,7 +103,23 @@ func _ready() -> void:
 	var title_box := UI.vbox(0)
 	top.add_child(title_box)
 	title_box.add_child(UI.label(club.name, 22, UI.TEXT, true))
-	title_box.add_child(UI.label("%s  ·  %s  ·  Reputation %d" % [_career.current_league().name, _career.manager_name, _career.manager_reputation], 13, UI.MUTED))
+	var country_code := ""
+	for ctry in _career.world.countries:
+		if str(ctry.get("code", "")) == str(_career.current_league().country_code):
+			country_code = str(ctry.get("code", ""))
+			break
+	var sub_row := UI.hbox(6)
+	title_box.add_child(sub_row)
+	var cflag := UI.flag_tex(country_code)
+	if cflag != null:
+		var fi := TextureRect.new()
+		fi.texture = cflag
+		fi.custom_minimum_size = Vector2(20, 14)
+		fi.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		fi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sub_row.add_child(fi)
+	sub_row.add_child(UI.label("%s  ·  %s  ·  Reputation %d" % [_career.current_league().name, _career.manager_name, _career.manager_reputation], 13, UI.MUTED))
 	top.add_child(UI.spacer())
 	var date_box := UI.vbox(0)
 	top.add_child(date_box)
@@ -597,6 +614,28 @@ func _show_player(player_id: String) -> void:
 	_content.add_child(head_panel)
 	var hv := UI.hbox(24)
 	head_panel.add_child(hv)
+	var portrait := UI.portrait_tex(p.id)
+	if portrait == null:
+		portrait = UI.portrait_tex(UI.portrait_key(p.full_name(), p.club_id))
+	if portrait == null:
+		portrait = UI.portrait_tex(UI.portrait_key(p.full_name(), ""))
+	if portrait != null:
+		var pimg := TextureRect.new()
+		pimg.texture = portrait
+		pimg.custom_minimum_size = Vector2(96, 96)
+		pimg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pimg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pimg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hv.add_child(pimg)
+	else:
+		var pbox := UI.panel(Color("1A2230"), 0, 0)
+		pbox.custom_minimum_size = Vector2(96, 96)
+		pbox.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var pcenter := CenterContainer.new()
+		pcenter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pbox.add_child(pcenter)
+		pcenter.add_child(UI.label(p.position, 22, UI.MUTED, true))
+		hv.add_child(pbox)
 	var name_v := UI.vbox(2)
 	name_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.add_child(name_v)

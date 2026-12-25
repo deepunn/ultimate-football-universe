@@ -1,6 +1,8 @@
 # CURRENT TASK
 
-**Task:** v1.2.0 batch - data integrity, finance ledger, match analytics and youth competitions (committed/pushed on `main`, release tag v1.2.0).
+**Task:** post-v1.2.0 sync + presentation/asset/quality batch (in progress, local). Sync with Freebuff v1.2.0 done; visual/engine/DB work continuing.
+
+**Latest pushed baseline:** `aad12ab` on `main` (v1.1.1 patch rebased on top of Freebuff v1.2.0 `ae66714`) — 967 core + 177 UI green after rebase.
 
 **Previous baseline:** v1.1.0 (`19a7fb5`) - 906 core + 177 UI.
 
@@ -14,10 +16,23 @@
 
 **Tests:** see `FREEBUFF_HANDOFF.md` (new core checks: finance_and_save_integrity 25, match_analytics 21, youth_competitions 15). Full suites run before push.
 
-**Remaining / next:**
-- National teams fixes (country code/name resolution, call-up return, ClubData national team, separate international stats, competitions, UI).
-- Remaining audit risks from the master prompt (transfers, training/injuries, continental qualification, mod manager, DB editor, world simulation, AI).
-- Visual/UI + 2.5D match overhaul and real assets (see `OPENCODE_BRIEF.md` visual-quality rules).
+**Post-sync local work (uncommitted, being validated):**
+- Sync audit: `OPENCODE_SYNC_AUDIT.md` (remote v1.2.0 preserved, local patch rebased cleanly, backup branch `backup/local-2d5d-dd5b748`).
+- 2.5D match: perspective pitch projection (`_screen` depth scaling), perspective grass/stripe polygons, depth-scaled player figures; 3D renderer removed from UI path (modes map to 2.5D view for compat).
+- Press room: fake drawn face/body models removed; broadcast-style speaker badges/podium panel (no face placeholders).
+- Menu/visual: hero backdrop banding fix; menu screenshot refreshed.
+- Assets: 39 real country flags (`godot/assets/flags/`, Flagcdn) wired into new-career country selector and career top bar.
+- Licensed-photo infrastructure: `UI.portrait_tex()` / `UI.club_logo_tex()` (real photo/crest auto-used when present), player profile portrait slot, career crest prefers real logo file.
+- Tooling: `tools/import_commons_photos.py` (Commons CC BY/CC BY-SA/CC0/PD license check + attribution TSV).
+- Attribution updated with flag source + photo-license policy + user-provided permission statement (must still keep verifiable per-file records).
+
+**Remaining / next (honest):**
+- Run core+UI after this batch; commit/push as one big green update.
+- Engine: further match-AI/tactics/ball physics realism passes (careful, deterministic, test-backed).
+- 2.5D visual quality: stronger broadcast camera feel, better player silhouettes/kits, richer crowd/stadium depth, better lighting; no fake human faces.
+- Real licensed photos/crests: import only files with verifiable license/permission records; map to player/club IDs.
+- DB expansion toward master target (158/298/4393): currently 39/53/919/23730 from Wikipedia pipeline; requires staged licensed/verified data collection (no invented data).
+- National teams, transfers/training/injuries/continental/mod/DB-editor/world-sim/AI audit items remain open per master directive.
 
 **Rules:**
 - Both test suites must be green before committing.
