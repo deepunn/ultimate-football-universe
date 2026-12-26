@@ -2,6 +2,7 @@ extends Control
 ## Career shell: top bar, side navigation and the Dashboard / Squad / Table tabs.
 
 const UI = preload("res://scripts/ui/ui.gd")
+const I18N = preload("res://scripts/ui/i18n.gd")
 const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 const Loans = preload("res://scripts/core/loans.gd")
@@ -166,9 +167,9 @@ func _ready() -> void:
 	_status_lbl = UI.wrapped_label("", 13, UI.MUTED)
 	nav.add_child(_status_lbl)
 	nav.add_child(UI.spacer())
-	_continue_btn = UI.button("CONTINUE", Callable(self, "_on_continue"), true, 54)
+	_continue_btn = UI.button(I18N.t("CONTINUE"), Callable(self, "_on_continue"), true, 54)
 	nav.add_child(_continue_btn)
-	var adv_btn := UI.button("ADVANCE DAY", Callable(self, "_on_advance_day"), false, 42)
+	var adv_btn := UI.button(I18N.t("ADVANCE DAY"), Callable(self, "_on_advance_day"), false, 42)
 	nav.add_child(adv_btn)
 	nav.add_child(UI.label("Offline career  ·  Autosave on match end", 11, UI.MUTED))
 
@@ -222,7 +223,8 @@ func _process(delta: float) -> void:
 
 
 func _add_nav(nav: VBoxContainer, key: String, text: String) -> void:
-	var b := UI.button(text, Callable(self, "_show_tab").bind(key), false, 40)
+	var label_text := I18N.t(text.to_upper()) if I18N.lang == "tr" else text
+	var b := UI.button(label_text, Callable(self, "_show_tab").bind(key), false, 40)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	nav.add_child(b)
 	_nav_buttons[key] = b

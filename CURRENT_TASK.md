@@ -3,7 +3,7 @@
 **Task:** post-v1.2.0 sync + presentation/asset/quality batch (in progress, local). Sync with Freebuff v1.2.0 done; visual/engine/DB work continuing.
 
 **Latest pushed baseline:** `fc939a8` (v1.2.1) on `main` — 967 core + 177 UI green.
-**This batch (local, green):** v1.2.2 watchable match + day-advance + press-room/menu polish — 967 core + 178 UI green.
+**This batch (local, green):** v1.2.3 TR language toggle + licensed portraits batch + settings persistence — 967 core + 177 UI green.
 
 **Previous baseline:** v1.1.0 (`19a7fb5`) - 906 core + 177 UI.
 

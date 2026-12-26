@@ -8,7 +8,7 @@ const SaveSystem = preload("res://scripts/core/save_system.gd")
 const WorldGenerator = preload("res://scripts/data/world_generator.gd")
 const I18N = preload("res://scripts/ui/i18n.gd")
 
-const VERSION_TEXT := "v1.2.2"
+const VERSION_TEXT := "v1.2.3"
 
 var _app
 var _load_box: VBoxContainer
@@ -74,15 +74,17 @@ func _ready() -> void:
 			has_save = true
 			break
 	if has_save:
-		menu.add_child(UI.button(I18N.tr("CONTINUE CAREER"), Callable(self, "_on_continue"), true, 58))
-	var new_btn := UI.button(I18N.tr("NEW CAREER"), Callable(self, "_on_new_career"), not has_save, 58)
+		menu.add_child(UI.button(I18N.t("CONTINUE CAREER"), Callable(self, "_on_continue"), true, 58))
+	var new_btn := UI.button(I18N.t("NEW CAREER"), Callable(self, "_on_new_career"), not has_save, 58)
 	menu.add_child(new_btn)
-	var load_btn := UI.button(I18N.tr("LOAD CAREER"), Callable(self, "_on_toggle_load"), false, 58)
+	var load_btn := UI.button(I18N.t("LOAD CAREER"), Callable(self, "_on_toggle_load"), false, 58)
 	menu.add_child(load_btn)
-	var settings_btn := UI.button(I18N.tr("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 58)
+	var settings_btn := UI.button(I18N.t("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 58)
 	menu.add_child(settings_btn)
-	var quit_btn := UI.button(I18N.tr("QUIT"), Callable(self, "_on_quit"), false, 58)
+	var quit_btn := UI.button(I18N.t("QUIT"), Callable(self, "_on_quit"), false, 58)
 	menu.add_child(quit_btn)
+	var lang_btn := UI.small_button(("DİL: TÜRKÇE" if I18N.lang == "tr" else "LANG: ENGLISH"), Callable(self, "_on_toggle_lang"))
+	menu.add_child(lang_btn)
 
 	_load_box = UI.vbox(8)
 	_load_box.visible = false
@@ -137,6 +139,13 @@ func _on_continue() -> void:
 
 func _on_settings() -> void:
 	_app.show_settings()
+
+
+func _on_toggle_lang() -> void:
+	I18N.toggle()
+	if _app != null and _app.has_method("save_app_settings"):
+		_app.save_app_settings()
+	_app.show_menu()
 
 
 func _on_toggle_load() -> void:

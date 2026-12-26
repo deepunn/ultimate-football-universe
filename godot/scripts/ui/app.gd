@@ -12,6 +12,7 @@ const MatchScreen = preload("res://scripts/ui/match_screen.gd")
 const PhoneScreen = preload("res://scripts/ui/phone_screen.gd")
 const SettingsScreen = preload("res://scripts/ui/settings_screen.gd")
 const AppSettings = preload("res://scripts/core/app_settings.gd")
+const I18N = preload("res://scripts/ui/i18n.gd")
 const ModManager = preload("res://scripts/core/mod_manager.gd")
 const AudioLibrary = preload("res://scripts/core/audio_library.gd")
 
@@ -30,6 +31,7 @@ var _music: AudioStreamPlayer = null
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var st: Dictionary = AppSettings.load_settings()
+	I18N.lang = str(st.get("language", "en"))
 	default_match_view = str(st.get("default_match_view", "2d"))
 	text_scale = float(st.get("text_scale", 1.0))
 	reduced_motion = bool(st.get("reduced_motion", false))
@@ -47,7 +49,7 @@ func _ready() -> void:
 
 
 func save_app_settings() -> void:
-	AppSettings.save_settings({"default_match_view": default_match_view, "text_scale": text_scale, "reduced_motion": reduced_motion, "color_mode": color_mode, "audio_volume": audio_volume})
+	AppSettings.save_settings({"default_match_view": default_match_view, "text_scale": text_scale, "reduced_motion": reduced_motion, "color_mode": color_mode, "audio_volume": audio_volume, "language": I18N.lang})
 
 
 func apply_color_mode(mode: String) -> void:

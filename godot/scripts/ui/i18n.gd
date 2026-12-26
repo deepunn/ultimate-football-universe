@@ -40,7 +40,7 @@ const STRINGS := {
 	"FULL TIME": {"tr": "MAÇ SONU"},
 }
 
-static func tr(text: String) -> String:
+static func t(text: String) -> String:
 	if lang != "tr":
 		return text
 	var key := str(text)
