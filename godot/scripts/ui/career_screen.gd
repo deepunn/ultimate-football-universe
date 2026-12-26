@@ -353,6 +353,7 @@ func _build_dashboard() -> void:
 	_content.add_child(hero)
 	var hero_v := UI.vbox(10)
 	hero.add_child(hero_v)
+	hero_v.add_child(UI.label("%s  ·  Season %s" % [_career.date_string(), _career.season_label()], 13, UI.MUTED, true))
 	if _career.season_over():
 		hero_v.add_child(UI.label("SEASON COMPLETE", 13, UI.MUTED, true))
 		hero_v.add_child(UI.label("%s finished %s in %s" % [club.name, _ordinal(_career.user_position()), _career.current_league().name], 24, UI.TEXT, true))

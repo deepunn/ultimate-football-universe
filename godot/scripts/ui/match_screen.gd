@@ -8,6 +8,7 @@ const Match3D = preload("res://scripts/ui/match_3d.gd")
 const TeamTalk = preload("res://scripts/core/team_talk.gd")
 const ClubData = preload("res://scripts/data/club.gd")
 const AudioLibrary = preload("res://scripts/core/audio_library.gd")
+const I18N = preload("res://scripts/ui/i18n.gd")
 
 var _app
 var _result: Dictionary
@@ -250,7 +251,7 @@ func _build_overlay() -> void:
 	_minute_lbl = UI.label("0'", 22, Color.WHITE, true)
 	_minute_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clock_v.add_child(_minute_lbl)
-	_live_lbl = UI.label("LIVE", 10, accent, true)
+	_live_lbl = UI.label(I18N.t("LIVE"), 10, accent, true)
 	_live_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clock_v.add_child(_live_lbl)
 	var weather: Dictionary = _result.get("weather", {})
@@ -301,27 +302,27 @@ func _build_overlay() -> void:
 	ticker_panel.add_child(ticker_v)
 	var ticker_h := UI.hbox(12)
 	ticker_v.add_child(ticker_h)
-	_event_lbl = UI.label("Kick-off", 17, UI.TEXT, true)
+	_event_lbl = UI.label("Santra" if I18N.lang == "tr" else "Kick-off", 17, UI.TEXT, true)
 	_event_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ticker_h.add_child(_event_lbl)
-	_pause_btn = UI.small_button("PAUSE", Callable(self, "_on_toggle_pause"))
+	_pause_btn = UI.small_button(I18N.t("PAUSE"), Callable(self, "_on_toggle_pause"))
 	_pause_btn.custom_minimum_size = Vector2(90, 38)
 	ticker_h.add_child(_pause_btn)
 	_speed_btn = UI.small_button("SPEED 1x", Callable(self, "_on_cycle_speed"))
 	_speed_btn.custom_minimum_size = Vector2(100, 38)
 	ticker_h.add_child(_speed_btn)
-	_replay_btn = UI.small_button("REPLAY", Callable(self, "_on_replay"))
+	_replay_btn = UI.small_button(I18N.t("REPLAY"), Callable(self, "_on_replay"))
 	_replay_btn.custom_minimum_size = Vector2(100, 38)
 	_replay_btn.disabled = true
 	ticker_h.add_child(_replay_btn)
-	_ratings_btn = UI.small_button("RATINGS", Callable(self, "_on_toggle_ratings"))
+	_ratings_btn = UI.small_button(I18N.t("RATINGS"), Callable(self, "_on_toggle_ratings"))
 	_ratings_btn.custom_minimum_size = Vector2(110, 38)
 	_ratings_btn.visible = false
 	ticker_h.add_child(_ratings_btn)
-	_skip_btn = UI.small_button("SKIP", Callable(self, "_on_skip"))
+	_skip_btn = UI.small_button(I18N.t("SKIP"), Callable(self, "_on_skip"))
 	_skip_btn.custom_minimum_size = Vector2(90, 38)
 	ticker_h.add_child(_skip_btn)
-	_continue_btn = UI.button("CONTINUE", Callable(self, "_on_continue"), true, 44)
+	_continue_btn = UI.button(I18N.t("CONTINUE"), Callable(self, "_on_continue"), true, 44)
 	_continue_btn.visible = false
 	_continue_btn.custom_minimum_size = Vector2(180, 44)
 	ticker_h.add_child(_continue_btn)
@@ -435,7 +436,7 @@ func _on_toggle_pause() -> void:
 	if _match != null and _match.has_method("set_speed"):
 		_match.set_speed(_speed_mult)
 	if _pause_btn != null:
-		_pause_btn.text = "PLAY" if _speed_mult <= 0.01 else "PAUSE"
+		_pause_btn.text = I18N.t("PLAY") if _speed_mult <= 0.01 else I18N.t("PAUSE")
 	if _speed_btn != null:
 		_speed_btn.text = "SPEED %sx" % str(_speed_mult)
 
@@ -452,7 +453,7 @@ func _on_cycle_speed() -> void:
 	if _speed_btn != null:
 		_speed_btn.text = "SPEED %sx" % str(_speed_mult)
 	if _pause_btn != null:
-		_pause_btn.text = "PAUSE"
+		_pause_btn.text = I18N.t("PAUSE")
 
 func _on_skip() -> void:
 	if _match != null and not _match.is_finished():

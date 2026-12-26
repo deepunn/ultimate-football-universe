@@ -8,7 +8,7 @@ const SaveSystem = preload("res://scripts/core/save_system.gd")
 const WorldGenerator = preload("res://scripts/data/world_generator.gd")
 const I18N = preload("res://scripts/ui/i18n.gd")
 
-const VERSION_TEXT := "v1.2.3"
+const VERSION_TEXT := "v1.2.4"
 
 var _app
 var _load_box: VBoxContainer
@@ -60,7 +60,7 @@ func _ready() -> void:
 	rule.custom_minimum_size = Vector2(96, 3)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(rule)
-	left.add_child(UI.label("TAKE CHARGE.  BUILD A LEGACY.", 15, Color(UI.TEXT.r, UI.TEXT.g, UI.TEXT.b, 0.86), true))
+	left.add_child(UI.label(I18N.t("TAKE CHARGE. BUILD A LEGACY.") if I18N.lang == "en" else "TAKIMI DEVRAL. MIRAS BIRAK.", 15, Color(UI.TEXT.r, UI.TEXT.g, UI.TEXT.b, 0.86), true))
 	left.add_child(UI.spacer())
 
 	var menu := UI.vbox(12)
