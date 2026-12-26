@@ -1354,9 +1354,9 @@ func _test_real_world() -> void:
 	var w = WorldGenerator.generate_real(20261222)
 	print("    real world generated in %d ms" % (Time.get_ticks_msec() - t0))
 	_check(w.source == "real", "world source is real")
-	_check(w.countries.size() == 39, "39 countries in the real database")
-	_check(w.leagues.size() == 53, "53 leagues in the real database")
-	_check(w.clubs.size() == 919, "919 real clubs (deduped)")
+	_check(w.countries.size() == 124, "124 countries in the real database")
+	_check(w.leagues.size() == 166, "166 leagues in the real database")
+	_check(w.clubs.size() == 2517, "2517 real clubs (deduped)")
 	_check(w.players.size() > 20000, "more than 20,000 real players (%d)" % w.players.size())
 	var gk_ok := true
 	var xi_ok := true

@@ -1,6 +1,9 @@
 extends Control
-## Match screen: professional 2D broadcast view (default) with an optional 3D
-## view, a competition-styled scoreboard, camera controls and post-match stats.
+## Match screen: 2.5D broadcast view with a top-right scoreboard, live
+## touchline controls (tactics / shout), a compact bottom own-XI strip with
+## per-player actions (call out / substitute), interactive half time and a
+## full-time summary. Live changes re-simulate the current half through the
+## Career/PositionalMatch pipeline so timeline, score and stats stay real.
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Match2D = preload("res://scripts/ui/match_2d.gd")
@@ -10,11 +13,28 @@ const ClubData = preload("res://scripts/data/club.gd")
 const AudioLibrary = preload("res://scripts/core/audio_library.gd")
 const I18N = preload("res://scripts/ui/i18n.gd")
 
+const LIVE_TACTIC_KEYS := ["mentality", "pressing", "tempo", "width", "passing_risk"]
+const TACTIC_LEVELS_EN := {
+	"mentality": ["Very defensive", "Defensive", "Balanced", "Attacking", "Very attacking"],
+	"pressing": ["Very low", "Low", "Standard", "High", "Very high"],
+	"tempo": ["Very slow", "Slow", "Standard", "Fast", "Very fast"],
+	"width": ["Very narrow", "Narrow", "Standard", "Wide", "Very wide"],
+	"passing_risk": ["Very safe", "Safe", "Standard", "Risky", "Very risky"],
+}
+const TACTIC_LEVELS_TR := {
+	"mentality": ["Çok defansif", "Defansif", "Dengeli", "Hücumcu", "Çok hücumcu"],
+	"pressing": ["Çok düşük", "Düşük", "Standart", "Yüksek", "Çok yüksek"],
+	"tempo": ["Çok yavaş", "Yavaş", "Standart", "Hızlı", "Çok hızlı"],
+	"width": ["Çok dar", "Dar", "Standart", "Geniş", "Çok geniş"],
+	"passing_risk": ["Çok güvenli", "Güvenli", "Standart", "Riskli", "Çok riskli"],
+}
+const SPEED_STEPS: Array[float] = [0.5, 1.0, 2.0, 4.0]
+
 var _app
 var _result: Dictionary
-var _match                      # active view (Match2D or Match3D)
+var _match
 var _view_box: Control
-var _view_mode := "2d"  # 2.5D broadcast (3D removed)
+var _view_mode := "2d"
 var _minute_lbl: Label
 var _score_lbl: Label
 var _event_lbl: Label
@@ -32,6 +52,7 @@ var _last_goal_count := 0
 var _comp_name := ""
 var _home_club
 var _away_club
+var _user_club
 var _minute_at_switch := 0.0
 var _ratings_btn: Button
 var _replay_btn: Button
@@ -39,12 +60,55 @@ var _ratings_panel: Control
 var _live_lbl: Label
 var _weather_lbl: Label
 var _accent := UI.GOLD
+var _palette_bg := Color("12161D")
 var _speed_btn: Button = null
 var _pause_btn: Button = null
 var _speed_mult := 1.0
+var _resume_speed := 1.0
 
-# Interactive half time
+# Match/user state
+var _user_side := "home"
+var _match_interactive := false
+var _match_finished := false
+var _finalized := false
 var _second_half_started := false
+
+# Live touchline controls (top right)
+var _live_tactics_btn: Button
+var _live_shout_btn: Button
+var _live_busy := false
+var _live_notice_lbl: Label
+var _live_notice_time := 0.0
+var _sheet_paused_match := false
+var _tactics_paused_match := false
+var _score_last_minute := -1
+var _score_dirty := false
+var _xi_energy_bucket := {}
+var _live_formation := ""
+var _live_tactics := {}
+
+# Bottom own-XI strip
+var _xi_panel: PanelContainer
+var _xi_row: HBoxContainer
+var _xi_energy_bars := {}
+var _xi_rating_lbls := {}
+var _xi_last_minute := -1
+var _xi_ht_stamina := {}
+var _xi_end_stamina := {}
+
+# Player action sheet / tactics modal
+var _sheet: Control
+var _sheet_holder: MarginContainer
+var _sheet_pid := ""
+var _sheet_mode := "actions"
+var _sheet_notice := ""
+var _tactics_modal: Control
+var _tactics_holder: MarginContainer
+var _tac_formation := ""
+var _tac_tactics := {}
+var _tac_notice := ""
+
+# Interactive half time (kept API-compatible with tests)
 var _ht_panel: Control
 var _ht_holder: MarginContainer
 var _ht_talk_id := "none"
@@ -66,6 +130,13 @@ var _ht_notice := ""
 var _ht_status_lbl: Label
 var _ht_start_btn: Button
 var _ht_formation_lbl: Label
+
+# Full time panel
+var _ft_panel: Control
+var _ft_assessment_lbl: Label
+var _ft_next_lbl: Label
+var _ft_key_box: VBoxContainer
+var _ft_stats_box: VBoxContainer
 
 # Audio (bundled procedural WAV pack via AudioLibrary, synth fallback)
 var _ambience: AudioStreamPlayer
@@ -95,9 +166,21 @@ func _ready() -> void:
 		_view_mode = str(_app.default_match_view)
 	_home_club = _app.career.world.clubs.get(_result.get("home_id", "")) if _app != null else null
 	_away_club = _app.career.world.clubs.get(_result.get("away_id", "")) if _app != null else null
+	_user_club = _app.career.current_club() if _app != null and _app.career != null else null
+	_user_side = str(_result.get("halftime", {}).get("user_side", "home"))
+	_match_interactive = bool(_result.get("interactive", false))
+	if _user_club != null:
+		_live_formation = str(_user_club.formation)
+		if not ClubData.FORMATION_SLOTS.has(_live_formation):
+			_live_formation = "4-3-3"
+		_live_tactics = _user_club.tactics.duplicate()
 	_make_view(_view_mode)
 	_build_overlay()
 	_setup_audio()
+	_refresh_xi_strip()
+	_last_goal_count = _score_at(0.0).x + _score_at(0.0).y
+	_score_last_minute = -1
+	_update_live_controls()
 
 
 func _setup_audio() -> void:
@@ -146,6 +229,7 @@ func _stop_audio() -> void:
 
 func _make_view(mode: String) -> void:
 	var old_minute := _minute_at_switch
+	var was_finished := _match_finished
 	for c in _view_box.get_children():
 		c.queue_free()
 	# Real 3D mode removed; both modes use the 2.5D broadcast view.
@@ -157,179 +241,23 @@ func _make_view(mode: String) -> void:
 	_match.setup(_app.career.world, _result)
 	_match.finished.connect(Callable(self, "_on_finished"))
 	_match.halted.connect(Callable(self, "_on_match_halted"))
+	_match.event_applied.connect(Callable(self, "_on_match_event"))
 	_match.reduced_motion = bool(_app.reduced_motion)
 	if _match.has_method("set_speed"):
-		_match.set_speed(_speed_mult)
-	if old_minute > 0.0:
+		_match.set_speed(0.0 if _match.get_speed() <= 0.01 or _resume_speed <= 0.01 else _speed_mult)
+	if was_finished:
+		_match.skip()
+	elif old_minute > 0.0:
 		_match._minute = old_minute
+		if _match.has_method("refresh_result"):
+			_match.refresh_result(_result, true)
 	if _is_interactive():
 		_match.pause_at(45.0)
 	if _cam_btn != null:
 		_cam_btn.visible = true
-		_cam_btn.text = "CAM · %s" % _match.camera_mode().to_upper()
+		_cam_btn.text = _cam_label(_match.camera_mode())
 	if _toggle_btn != null:
-		_toggle_btn.text = "2.5D CAM" if _view_mode == "2d" else "2.5D WIDE"
-
-
-func _build_overlay() -> void:
-	var palette := _palette(_comp_name)
-	var bg: Color = palette[0]
-	var accent: Color = palette[1]
-	_accent = accent
-
-	var overlay := Control.new()
-	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(overlay)
-
-	# ---------- broadcast scoreboard ----------
-	var top := MarginContainer.new()
-	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.add_theme_constant_override("margin_left", 24)
-	top.add_theme_constant_override("margin_right", 24)
-	top.add_theme_constant_override("margin_top", 14)
-	overlay.add_child(top)
-	var top_row := UI.hbox(10)
-	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_child(top_row)
-
-	var sb := PanelContainer.new()
-	var sb_style := StyleBoxFlat.new()
-	sb_style.bg_color = Color(bg.r, bg.g, bg.b, 0.95)
-	sb_style.set_corner_radius_all(6)
-	sb_style.border_color = accent
-	sb_style.border_width_bottom = 3
-	sb_style.content_margin_left = 14
-	sb_style.content_margin_right = 14
-	sb_style.content_margin_top = 6
-	sb_style.content_margin_bottom = 8
-	sb.add_theme_stylebox_override("panel", sb_style)
-	top_row.add_child(sb)
-	var sbv := UI.vbox(2)
-	sb.add_child(sbv)
-	_comp_lbl = UI.label(_comp_name.to_upper(), 11, accent, true)
-	_comp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sbv.add_child(_comp_lbl)
-	var row := UI.hbox(14)
-	sbv.add_child(row)
-	var home_chip := ColorRect.new()
-	home_chip.color = _club_color(_home_club, UI.GREEN)
-	home_chip.custom_minimum_size = Vector2(6, 30)
-	home_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(home_chip)
-	_home_lbl = UI.label(str(_result.get("home_name", "Home")), 20, Color.WHITE, true)
-	_home_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_home_lbl.custom_minimum_size = Vector2(230, 0)
-	_home_lbl.clip_text = true
-	row.add_child(_home_lbl)
-	_score_lbl = UI.label("0 - 0", 26, Color.WHITE, true)
-	_score_lbl.custom_minimum_size = Vector2(96, 0)
-	_score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	row.add_child(_score_lbl)
-	_away_lbl = UI.label(str(_result.get("away_name", "Away")), 20, Color.WHITE, true)
-	_away_lbl.custom_minimum_size = Vector2(230, 0)
-	_away_lbl.clip_text = true
-	row.add_child(_away_lbl)
-	var away_chip := ColorRect.new()
-	away_chip.color = _club_color(_away_club, UI.RED)
-	away_chip.custom_minimum_size = Vector2(6, 30)
-	away_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(away_chip)
-
-	var clock_panel := PanelContainer.new()
-	var cp_style := StyleBoxFlat.new()
-	cp_style.bg_color = Color(bg.r, bg.g, bg.b, 0.95)
-	cp_style.set_corner_radius_all(6)
-	cp_style.border_color = accent
-	cp_style.border_width_bottom = 3
-	cp_style.content_margin_left = 14
-	cp_style.content_margin_right = 14
-	clock_panel.add_theme_stylebox_override("panel", cp_style)
-	top_row.add_child(clock_panel)
-	var clock_v := UI.vbox(0)
-	clock_panel.add_child(clock_v)
-	_minute_lbl = UI.label("0'", 22, Color.WHITE, true)
-	_minute_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clock_v.add_child(_minute_lbl)
-	_live_lbl = UI.label(I18N.t("LIVE"), 10, accent, true)
-	_live_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clock_v.add_child(_live_lbl)
-	var weather: Dictionary = _result.get("weather", {})
-	if not weather.is_empty():
-		_weather_lbl = UI.label("%s %d°" % [str(weather.get("label", "Clear")).to_upper(), int(weather.get("temp_c", 15))], 9, UI.MUTED, true)
-		_weather_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		clock_v.add_child(_weather_lbl)
-
-	# ---------- view controls ----------
-	var ctrl := MarginContainer.new()
-	ctrl.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	ctrl.add_theme_constant_override("margin_top", 110)
-	ctrl.add_theme_constant_override("margin_right", 24)
-	overlay.add_child(ctrl)
-	var ctrl_h := UI.hbox(8)
-	ctrl.add_child(ctrl_h)
-	_toggle_btn = UI.small_button("2.5D CAM", Callable(self, "_on_toggle_view"))
-	ctrl_h.add_child(_toggle_btn)
-	_cam_btn = UI.small_button("CAM · BROADCAST", Callable(self, "_on_camera"))
-	_cam_btn.visible = true
-	ctrl_h.add_child(_cam_btn)
-
-	# ---------- goal banner ----------
-	_goal_banner = UI.label("", 44, accent, true)
-	_goal_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_goal_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_goal_banner.offset_top = 150
-	_goal_banner.offset_left = -400
-	_goal_banner.offset_right = 400
-	_goal_banner.modulate.a = 0.0
-	overlay.add_child(_goal_banner)
-
-	# ---------- bottom bar ----------
-	var bottom := UI.vbox(8)
-	bottom.anchor_left = 0.0
-	bottom.anchor_right = 1.0
-	bottom.anchor_top = 1.0
-	bottom.anchor_bottom = 1.0
-	bottom.offset_left = 24.0
-	bottom.offset_right = -24.0
-	bottom.offset_top = -12.0
-	bottom.offset_bottom = -16.0
-	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	overlay.add_child(bottom)
-	var ticker_panel := UI.panel(Color(0.05, 0.07, 0.09, 0.90), 10, 12, UI.OUTLINE)
-	bottom.add_child(ticker_panel)
-	var ticker_v := UI.vbox(6)
-	ticker_panel.add_child(ticker_v)
-	var ticker_h := UI.hbox(12)
-	ticker_v.add_child(ticker_h)
-	_event_lbl = UI.label("Santra" if I18N.lang == "tr" else "Kick-off", 17, UI.TEXT, true)
-	_event_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ticker_h.add_child(_event_lbl)
-	_pause_btn = UI.small_button(I18N.t("PAUSE"), Callable(self, "_on_toggle_pause"))
-	_pause_btn.custom_minimum_size = Vector2(90, 38)
-	ticker_h.add_child(_pause_btn)
-	_speed_btn = UI.small_button("SPEED 1x", Callable(self, "_on_cycle_speed"))
-	_speed_btn.custom_minimum_size = Vector2(100, 38)
-	ticker_h.add_child(_speed_btn)
-	_replay_btn = UI.small_button(I18N.t("REPLAY"), Callable(self, "_on_replay"))
-	_replay_btn.custom_minimum_size = Vector2(100, 38)
-	_replay_btn.disabled = true
-	ticker_h.add_child(_replay_btn)
-	_ratings_btn = UI.small_button(I18N.t("RATINGS"), Callable(self, "_on_toggle_ratings"))
-	_ratings_btn.custom_minimum_size = Vector2(110, 38)
-	_ratings_btn.visible = false
-	ticker_h.add_child(_ratings_btn)
-	_skip_btn = UI.small_button(I18N.t("SKIP"), Callable(self, "_on_skip"))
-	_skip_btn.custom_minimum_size = Vector2(90, 38)
-	ticker_h.add_child(_skip_btn)
-	_continue_btn = UI.button(I18N.t("CONTINUE"), Callable(self, "_on_continue"), true, 44)
-	_continue_btn.visible = false
-	_continue_btn.custom_minimum_size = Vector2(180, 44)
-	ticker_h.add_child(_continue_btn)
-	_stats_lbl = UI.label("", 13, UI.MUTED)
-	_stats_lbl.visible = false
-	_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ticker_v.add_child(_stats_lbl)
+		_toggle_btn.text = I18N.t("2.5D CAM") if _view_mode == "2d" else I18N.t("2.5D WIDE")
 
 
 func _club_color(club, fallback: Color) -> Color:
@@ -337,6 +265,252 @@ func _club_color(club, fallback: Color) -> Color:
 		return fallback
 	var s: String = str(club.primary_color)
 	return Color(s) if s.is_valid_html_color() else fallback
+
+
+func _panel_style(bg: Color, radius: int, pad_h: int, pad_v: int, border: Color = Color.TRANSPARENT, border_bottom: int = 0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.border_color = border
+	if border_bottom > 0:
+		sb.border_width_bottom = border_bottom
+	elif border.a > 0.0:
+		sb.set_border_width_all(1)
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	return sb
+
+
+func _styled_panel(bg: Color, radius: int, pad_h: int, pad_v: int, border: Color = Color.TRANSPARENT, border_bottom: int = 0) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _panel_style(bg, radius, pad_h, pad_v, border, border_bottom))
+	return p
+
+
+func _hud_btn(text: String, cb: Callable, min_w: int = 0, font_size: int = 13, accent_border: bool = false) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(min_w, 32)
+	b.add_theme_font_override("font", UI.bold_font())
+	b.add_theme_font_size_override("font_size", font_size)
+	var base_bg := Color(0.07, 0.09, 0.12, 0.94)
+	var border := UI.GOLD if accent_border else UI.OUTLINE
+	b.add_theme_stylebox_override("normal", _panel_style(base_bg, 6, 9, 5, border))
+	b.add_theme_stylebox_override("hover", _panel_style(UI.SURFACE3, 6, 9, 5, UI.GOLD if accent_border else UI.OUTLINE))
+	b.add_theme_stylebox_override("pressed", _panel_style(Color("151920"), 6, 9, 5, UI.OUTLINE))
+	b.add_theme_stylebox_override("disabled", _panel_style(Color(0.05, 0.06, 0.08, 0.75), 6, 9, 5, Color("262C36")))
+	b.add_theme_color_override("font_color", UI.GOLD if accent_border else UI.TEXT)
+	b.add_theme_color_override("font_hover_color", UI.GOLD if accent_border else Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", UI.MUTED)
+	b.add_theme_color_override("font_disabled_color", Color("5D6673"))
+	if cb.is_valid():
+		b.pressed.connect(cb)
+	return b
+
+
+func _add_crest(row: HBoxContainer, club, fallback: Color, size_px: int = 28) -> void:
+	var cid: String = str(club.id) if club != null else ""
+	var tex: Texture2D = UI.club_logo_tex(cid) if cid != "" else null
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(size_px, size_px)
+		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(tr)
+	else:
+		var chip := ColorRect.new()
+		chip.color = fallback
+		chip.custom_minimum_size = Vector2(5, size_px)
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(chip)
+
+
+func _build_overlay() -> void:
+	var palette := _palette(_comp_name)
+	var bg: Color = palette[0]
+	var accent: Color = palette[1]
+	_accent = accent
+	_palette_bg = bg
+
+	var overlay := Control.new()
+	overlay.name = "MatchOverlay"
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(overlay)
+
+	# ---------- top left: competition, weather and view controls ----------
+	var tl := MarginContainer.new()
+	tl.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	tl.add_theme_constant_override("margin_left", 18)
+	tl.add_theme_constant_override("margin_top", 12)
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(tl)
+	var tl_v := UI.vbox(5)
+	tl_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tl.add_child(tl_v)
+	var comp_panel := _styled_panel(Color(bg.r, bg.g, bg.b, 0.93), 6, 10, 5, UI.OUTLINE)
+	comp_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	tl_v.add_child(comp_panel)
+	var comp_row := UI.hbox(7)
+	comp_panel.add_child(comp_row)
+	var comp_bar := ColorRect.new()
+	comp_bar.color = accent
+	comp_bar.custom_minimum_size = Vector2(3, 16)
+	comp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	comp_row.add_child(comp_bar)
+	_comp_lbl = UI.label(_comp_name.to_upper(), 12, accent, true)
+	comp_row.add_child(_comp_lbl)
+	var weather: Dictionary = _result.get("weather", {})
+	if not weather.is_empty():
+		_weather_lbl = UI.label("· %s %d°" % [str(weather.get("label", "Clear")).to_upper(), int(weather.get("temp_c", 15))], 10, UI.MUTED, true)
+		comp_row.add_child(_weather_lbl)
+	var view_row := UI.hbox(5)
+	view_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tl_v.add_child(view_row)
+	_toggle_btn = _hud_btn(I18N.t("2.5D CAM"), Callable(self, "_on_toggle_view"), 0, 11)
+	view_row.add_child(_toggle_btn)
+	_cam_btn = _hud_btn(I18N.t("CAM · BROADCAST"), Callable(self, "_on_camera"), 0, 11)
+	_cam_btn.visible = true
+	view_row.add_child(_cam_btn)
+
+	# ---------- top right: broadcast scoreboard + touchline buttons ----------
+	var top_right := HBoxContainer.new()
+	top_right.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_right.offset_left = 18.0
+	top_right.offset_right = -18.0
+	top_right.offset_top = 10.0
+	top_right.offset_bottom = 86.0
+	top_right.alignment = BoxContainer.ALIGNMENT_END
+	top_right.add_theme_constant_override("separation", 8)
+	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(top_right)
+	top_right.add_child(UI.spacer())
+
+	var sb := _styled_panel(Color(bg.r, bg.g, bg.b, 0.96), 8, 12, 6, accent, 3)
+	sb.mouse_filter = Control.MOUSE_FILTER_STOP
+	top_right.add_child(sb)
+	var sbv := UI.vbox(1)
+	sb.add_child(sbv)
+	var row := UI.hbox(8)
+	sb.add_child(row)
+	_add_crest(row, _home_club, _club_color(_home_club, UI.GREEN), 28)
+	_home_lbl = UI.label(str(_result.get("home_name", "Home")), 18, Color.WHITE, true)
+	_home_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_home_lbl.custom_minimum_size = Vector2(172, 0)
+	_home_lbl.clip_text = true
+	row.add_child(_home_lbl)
+	var score_col := UI.vbox(0)
+	score_col.custom_minimum_size = Vector2(84, 0)
+	row.add_child(score_col)
+	_score_lbl = UI.label("0 - 0", 25, Color.WHITE, true)
+	_score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	score_col.add_child(_score_lbl)
+	var clock_row := UI.hbox(5)
+	clock_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	score_col.add_child(clock_row)
+	_minute_lbl = UI.label("0'", 14, accent, true)
+	clock_row.add_child(_minute_lbl)
+	_live_lbl = UI.label(I18N.t("LIVE"), 10, accent, true)
+	_live_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	clock_row.add_child(_live_lbl)
+	_away_lbl = UI.label(str(_result.get("away_name", "Away")), 18, Color.WHITE, true)
+	_away_lbl.custom_minimum_size = Vector2(172, 0)
+	_away_lbl.clip_text = true
+	row.add_child(_away_lbl)
+	_add_crest(row, _away_club, _club_color(_away_club, UI.RED), 28)
+
+	var live_col := UI.vbox(4)
+	live_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	live_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_right.add_child(live_col)
+	_live_tactics_btn = _hud_btn(I18N.t("CHANGE TACTICS"), Callable(self, "_open_tactics_modal"), 166, 12, true)
+	live_col.add_child(_live_tactics_btn)
+	_live_shout_btn = _hud_btn(I18N.t("SHOUT AT PLAYERS"), Callable(self, "_on_shout_players"), 166, 12, true)
+	live_col.add_child(_live_shout_btn)
+
+	# ---------- goal / action banner ----------
+	_goal_banner = UI.label("", 42, accent, true)
+	_goal_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_goal_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_goal_banner.offset_top = 128
+	_goal_banner.offset_left = -400
+	_goal_banner.offset_right = 400
+	_goal_banner.modulate.a = 0.0
+	_goal_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(_goal_banner)
+
+	_live_notice_lbl = UI.label("", 14, UI.GOLD, true)
+	_live_notice_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_live_notice_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_live_notice_lbl.offset_top = 188
+	_live_notice_lbl.offset_left = -360
+	_live_notice_lbl.offset_right = 360
+	_live_notice_lbl.modulate.a = 0.0
+	_live_notice_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(_live_notice_lbl)
+
+	# ---------- bottom: own XI strip + ticker + controls ----------
+	var bottom := UI.vbox(6)
+	bottom.name = "BottomStack"
+	bottom.anchor_left = 0.0
+	bottom.anchor_right = 1.0
+	bottom.anchor_top = 1.0
+	bottom.anchor_bottom = 1.0
+	bottom.offset_left = 16.0
+	bottom.offset_right = -16.0
+	bottom.offset_top = -10.0
+	bottom.offset_bottom = -10.0
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.add_child(bottom)
+
+	_xi_panel = _styled_panel(Color(0.04, 0.06, 0.08, 0.94), 8, 6, 5, UI.OUTLINE)
+	_xi_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	bottom.add_child(_xi_panel)
+	_xi_row = UI.hbox(4)
+	_xi_panel.add_child(_xi_row)
+
+	var ticker_panel := _styled_panel(Color(0.05, 0.07, 0.09, 0.93), 10, 8, 6, UI.OUTLINE)
+	ticker_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	bottom.add_child(ticker_panel)
+	var ticker_v := UI.vbox(4)
+	ticker_panel.add_child(ticker_v)
+	var ticker_h := UI.hbox(6)
+	ticker_v.add_child(ticker_h)
+	_event_lbl = UI.label("Santra" if I18N.lang == "tr" else "Kick-off", 15, UI.TEXT, true)
+	_event_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_event_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_event_lbl.clip_text = true
+	_event_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ticker_h.add_child(_event_lbl)
+	_pause_btn = _hud_btn(I18N.t("PAUSE"), Callable(self, "_on_toggle_pause"))
+	ticker_h.add_child(_pause_btn)
+	_speed_btn = _hud_btn("%s 1x" % I18N.t("SPEED"), Callable(self, "_on_cycle_speed"))
+	ticker_h.add_child(_speed_btn)
+	_replay_btn = _hud_btn(I18N.t("REPLAY"), Callable(self, "_on_replay"))
+	_replay_btn.disabled = true
+	ticker_h.add_child(_replay_btn)
+	_ratings_btn = _hud_btn(I18N.t("RATINGS"), Callable(self, "_on_toggle_ratings"))
+	_ratings_btn.visible = false
+	ticker_h.add_child(_ratings_btn)
+	_skip_btn = _hud_btn(I18N.t("SKIP"), Callable(self, "_on_skip"))
+	ticker_h.add_child(_skip_btn)
+	_continue_btn = UI.button(I18N.t("CONTINUE"), Callable(self, "_on_continue"), true, 36)
+	_continue_btn.add_theme_font_size_override("font_size", 14)
+	_continue_btn.custom_minimum_size = Vector2(128, 36)
+	_continue_btn.visible = false
+	ticker_h.add_child(_continue_btn)
+	_stats_lbl = UI.label("", 12, UI.MUTED)
+	_stats_lbl.visible = false
+	_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ticker_v.add_child(_stats_lbl)
 
 
 func _palette(comp: String) -> Array:
@@ -378,10 +552,19 @@ func _process(delta: float) -> void:
 	if _match == null:
 		return
 	_minute_at_switch = float(_match._minute)
-	_minute_lbl.text = "%d'" % _match.get_minute()
-	var sc := _score_at(float(_match._minute))
-	_score_lbl.text = "%d - %d" % [sc.x, sc.y]
-	_event_lbl.text = _match.last_event_text
+	var m_int: int = _match.get_minute()
+	var m_txt: String = "%d'" % m_int
+	if _minute_lbl.text != m_txt:
+		_minute_lbl.text = m_txt
+	if m_int != _score_last_minute:
+		_score_last_minute = m_int
+		var sc := _score_at(float(_match._minute))
+		var s_txt: String = "%d - %d" % [sc.x, sc.y]
+		if _score_lbl.text != s_txt:
+			_score_lbl.text = s_txt
+	var ev_txt: String = _match.last_event_text
+	if _event_lbl.text != ev_txt:
+		_event_lbl.text = ev_txt
 	if _match.last_event_text != _last_audio_text:
 		_last_audio_text = str(_match.last_event_text)
 		var txt: String = _last_audio_text
@@ -393,16 +576,54 @@ func _process(delta: float) -> void:
 			_play_sfx("whistle")
 	if _replay_btn != null and _match.has_method("has_replay"):
 		_replay_btn.disabled = not bool(_match.has_replay())
-	var goals := sc.x + sc.y
-	if goals > _last_goal_count:
-		_last_goal_count = goals
-		_goal_banner_time = 2.6
-		_goal_banner.text = _event_lbl.text
+	if _score_dirty:
+		_score_dirty = false
+		_refresh_score_now()
+		var sc_now := _score_at(float(_match._minute))
+		var goals := sc_now.x + sc_now.y
+		if goals > _last_goal_count:
+			_last_goal_count = goals
+			_goal_banner_time = 2.6
+			_goal_banner.text = _event_lbl.text
 	if _goal_banner_time > 0.0:
 		_goal_banner_time -= delta
 		_goal_banner.modulate.a = clampf(_goal_banner_time / 0.6, 0.0, 1.0)
 	else:
 		_goal_banner.modulate.a = 0.0
+	if _live_notice_time > 0.0:
+		_live_notice_time -= delta
+		_live_notice_lbl.modulate.a = clampf(_live_notice_time / 0.5, 0.0, 1.0)
+	else:
+		_live_notice_lbl.modulate.a = 0.0
+	if m_int != _xi_last_minute:
+		_update_xi_energy()
+
+
+func _refresh_score_now() -> void:
+	var sc := _score_at(float(_match._minute) if _match != null else 0.0)
+	var s_txt: String = "%d - %d" % [sc.x, sc.y]
+	if _score_lbl != null and _score_lbl.text != s_txt:
+		_score_lbl.text = s_txt
+	_score_dirty = false
+
+
+func _on_match_event(ev: Dictionary) -> void:
+	var etype := str(ev.get("type", ""))
+	if etype == "goal":
+		_score_dirty = true
+	if etype == "sub" and str(ev.get("team", "")) == _user_side:
+		_refresh_xi_strip()
+	elif etype == "red" and str(ev.get("team", "")) == _user_side:
+		_refresh_xi_strip()
+
+
+func _show_live_notice(text: String, color: Color = UI.GOLD) -> void:
+	if _live_notice_lbl == null:
+		return
+	_live_notice_lbl.text = text
+	_live_notice_lbl.add_theme_color_override("font_color", color)
+	_live_notice_time = 2.4
+	_live_notice_lbl.modulate.a = 1.0
 
 
 func _on_toggle_view() -> void:
@@ -419,56 +640,876 @@ func _on_camera() -> void:
 	if _match == null:
 		return
 	var mode: String = _match.cycle_camera_mode()
-	_cam_btn.text = "CAM · %s" % mode.to_upper()
+	if _cam_btn != null:
+		_cam_btn.text = _cam_label(mode)
+
+
+func _cam_label(mode: String) -> String:
+	return I18N.t("CAM · " + mode.to_upper())
 
 
 func _is_interactive() -> bool:
-	## True while the match is paused-capable (first half of an interactive
-	## match started by Career.begin_match).
+	## True while the first half is still running (pauses at 45').
 	return bool(_result.get("interactive", false)) and _result.has("halftime") and not _second_half_started
 
 
+func _supports_live() -> bool:
+	return _match_interactive and not _match_finished and not _live_busy
+
+
 func _on_toggle_pause() -> void:
+	if _match_finished:
+		return
 	if _speed_mult <= 0.01:
-		_speed_mult = 1.0
+		_speed_mult = _resume_speed if _resume_speed > 0.01 else 1.0
 	else:
+		_resume_speed = _speed_mult
 		_speed_mult = 0.0
 	if _match != null and _match.has_method("set_speed"):
 		_match.set_speed(_speed_mult)
 	if _pause_btn != null:
 		_pause_btn.text = I18N.t("PLAY") if _speed_mult <= 0.01 else I18N.t("PAUSE")
 	if _speed_btn != null:
-		_speed_btn.text = "SPEED %sx" % str(_speed_mult)
+		_speed_btn.text = "%s %sx" % [I18N.t("SPEED"), _speed_label(_speed_mult)]
+
+
+func _speed_label(v: float) -> String:
+	if absf(v - round(v)) < 0.05:
+		return str(int(round(v)))
+	return str(v)
+
 
 func _on_cycle_speed() -> void:
-	var steps: Array[float] = [0.5, 1.0, 2.0, 4.0, 8.0]
 	var idx := 1
-	for i in range(steps.size()):
-		if absf(_speed_mult - steps[i]) < 0.05:
-			idx = (i + 1) % steps.size()
-			break
-	_speed_mult = steps[idx]
+	if _speed_mult > 0.01:
+		for i in range(SPEED_STEPS.size()):
+			if absf(_speed_mult - SPEED_STEPS[i]) < 0.05:
+				idx = (i + 1) % SPEED_STEPS.size()
+				break
+	_resume_speed = SPEED_STEPS[idx]
+	_speed_mult = SPEED_STEPS[idx]
 	if _match != null and _match.has_method("set_speed"):
 		_match.set_speed(_speed_mult)
 	if _speed_btn != null:
-		_speed_btn.text = "SPEED %sx" % str(_speed_mult)
+		_speed_btn.text = "%s %sx" % [I18N.t("SPEED"), _speed_label(_speed_mult)]
 	if _pause_btn != null:
 		_pause_btn.text = I18N.t("PAUSE")
+
 
 func _on_skip() -> void:
 	if _match != null and not _match.is_finished():
 		_match.skip()
 
 
+# ------------------------------------------------------------ live touchline
+
+func _update_live_controls() -> void:
+	var show_btns: bool = _match_interactive and not _match_finished
+	var at_ht: bool = _ht_panel != null and _ht_panel.visible
+	var live_ok: bool = _supports_live() and not at_ht
+	if _live_tactics_btn != null:
+		_live_tactics_btn.visible = show_btns
+		_live_shout_btn.visible = show_btns
+		_live_tactics_btn.disabled = not live_ok
+		_live_shout_btn.disabled = not live_ok
+
+
+func _apply_live_change(changes: Array) -> bool:
+	## Sends one batch of live interventions to Career, re-simulates the current
+	## half once, then refreshes the 2.5D timeline and HUD in place.
+	if not _supports_live() or changes.is_empty():
+		return false
+	_live_busy = true
+	_update_live_controls()
+	var payload: Dictionary = _app.apply_live_changes(changes)
+	_live_busy = false
+	if payload.is_empty():
+		_update_live_controls()
+		_show_live_notice(I18N.t("LIVE CHANGE FAILED"), UI.RED)
+		return false
+	_result = payload
+	if _match != null and _match.has_method("refresh_result"):
+		_match.refresh_result(_result, true)
+	_score_dirty = true
+	_refresh_score_now()
+	if _result.has("stamina"):
+		_xi_end_stamina = (_result.get("stamina", {}) as Dictionary).duplicate()
+	_refresh_xi_strip()
+	_update_live_controls()
+	return true
+
+
+func _current_user_lineup() -> Array:
+	var lu: Dictionary = _result.get("lineups", {})
+	var arr: Array = []
+	if lu.has(_user_side):
+		arr = (lu[_user_side] as Array).duplicate()
+	if arr.is_empty() and _result.has("halftime"):
+		arr = (_result["halftime"].get("lineup", []) as Array).duplicate()
+	var cutoff: int = _live_cutoff()
+	for ev in _result.get("events", []):
+		if str(ev.get("type", "")) != "sub" or str(ev.get("team", "")) != _user_side:
+			continue
+		if int(ev.get("minute", 0)) > cutoff:
+			continue
+		var out_id := str(ev.get("out", ""))
+		var in_id := str(ev.get("player", ""))
+		var idx: int = arr.find(out_id)
+		if idx >= 0 and in_id != "":
+			arr[idx] = in_id
+	return arr
+
+
+func _live_cutoff() -> int:
+	var cutoff: int = int(floor(float(_match._minute))) if _match != null else 0
+	if _second_half_started:
+		cutoff = maxi(cutoff, 46)
+	return cutoff
+
+
+func _is_player_sent_off(pid: String) -> bool:
+	var cutoff: int = _live_cutoff()
+	for ev in _result.get("events", []):
+		if str(ev.get("type", "")) == "red" and str(ev.get("team", "")) == _user_side and str(ev.get("player", "")) == pid and int(ev.get("minute", 0)) <= cutoff:
+			return true
+	return false
+
+
+func _bench_players() -> Array:
+	## Eligible bench for a live substitution: the matchday squad minus the
+	## starting XI, anyone already on the pitch or already used in a sub, and
+	## unavailable/injured players.
+	if _user_club == null or _app == null:
+		return []
+	var world = _app.career.world
+	var initial: Array = []
+	var lu: Dictionary = _result.get("lineups", {})
+	if lu.has(_user_side):
+		initial = lu[_user_side]
+	var unavailable := {}
+	for pid in initial:
+		unavailable[str(pid)] = true
+	for pid in _current_user_lineup():
+		unavailable[str(pid)] = true
+	var cutoff: int = _live_cutoff()
+	for ev in _result.get("events", []):
+		if int(ev.get("minute", 0)) > cutoff:
+			continue
+		var etype: String = str(ev.get("type", ""))
+		if etype == "sub" and str(ev.get("team", "")) == _user_side:
+			unavailable[str(ev.get("out", ""))] = true
+			unavailable[str(ev.get("player", ""))] = true
+		elif etype == "injury" and str(ev.get("team", "")) == _user_side:
+			unavailable[str(ev.get("player", ""))] = true
+	var out: Array = []
+	for pid in _user_club.player_ids:
+		var pid_s := str(pid)
+		if unavailable.has(pid_s):
+			continue
+		var p = world.players.get(pid_s)
+		if p == null or int(p.injury_days) > 0:
+			continue
+		out.append(pid_s)
+	out.sort_custom(func(a, b):
+		var pa = world.players[a]
+		var pb = world.players[b]
+		if int(pa.overall) != int(pb.overall):
+			return int(pa.overall) > int(pb.overall)
+		return a < b)
+	return out
+
+
+func _live_subs_used() -> int:
+	if not _second_half_started and _result.has("halftime"):
+		return int(_result["halftime"].get("subs_used", 0))
+	var cutoff: int = _live_cutoff()
+	var n := 0
+	for ev in _result.get("events", []):
+		if str(ev.get("type", "")) == "sub" and str(ev.get("team", "")) == _user_side and int(ev.get("minute", 0)) <= cutoff:
+			n += 1
+	return n
+
+
+func _player_match_rating(pid: String) -> float:
+	if _result.has("player_ratings"):
+		for pr in _result.get("player_ratings", []):
+			if str(pr.get("id", "")) == pid:
+				return float(pr.get("rating", -1.0))
+	if _result.has("halftime"):
+		var rmap: Dictionary = _result["halftime"].get("ratings", {})
+		if rmap.has(pid):
+			return float(rmap[pid])
+	return -1.0
+
+
+func _energy_at(pid: String, minute_f: float) -> float:
+	var end_s: float = float(_xi_end_stamina.get(pid, 1.0))
+	if not _second_half_started:
+		var frac: float = clampf(minute_f / 45.0, 0.0, 1.0)
+		return clampf(1.0 - (1.0 - end_s) * frac, 0.25, 1.0)
+	var start_s: float = float(_xi_ht_stamina.get(pid, 1.0))
+	var frac2: float = clampf((minute_f - 45.0) / 45.0, 0.0, 1.0)
+	return clampf(start_s + (end_s - start_s) * frac2, 0.25, 1.0)
+
+
+# ------------------------------------------------------------- own XI strip
+
+func _energy_color(v: float) -> Color:
+	if v >= 0.62:
+		return UI.GREEN_LIGHT
+	if v >= 0.42:
+		return UI.GOLD
+	return UI.RED
+
+
+func _refresh_xi_strip() -> void:
+	if _xi_row == null:
+		return
+	for c in _xi_row.get_children():
+		_xi_row.remove_child(c)
+		c.queue_free()
+	_xi_energy_bars.clear()
+	_xi_rating_lbls.clear()
+	if _app == null or _app.career == null or _user_club == null or _xi_panel == null:
+		return
+	_xi_panel.visible = not _match_finished
+	_xi_end_stamina = (_result.get("stamina", {}) as Dictionary).duplicate()
+	if _xi_end_stamina.is_empty() and _result.has("halftime"):
+		_xi_end_stamina = (_result["halftime"].get("stamina", {}) as Dictionary).duplicate()
+	var lineup: Array = _current_user_lineup()
+	if lineup.is_empty() and _result.has("halftime"):
+		lineup = (_result["halftime"].get("lineup", []) as Array).duplicate()
+	for pid in lineup:
+		_xi_row.add_child(_build_xi_chip(str(pid)))
+	_xi_last_minute = -1
+	_update_xi_energy()
+
+
+func _build_xi_chip(pid: String) -> Button:
+	var world = _app.career.world
+	var p = world.players.get(pid)
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 44)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_contents = true
+	var sent_off: bool = _is_player_sent_off(pid)
+	var bg: Color = Color("21151A") if sent_off else Color("10151C")
+	b.add_theme_stylebox_override("normal", _ht_row_style(bg, UI.OUTLINE))
+	b.add_theme_stylebox_override("hover", _ht_row_style(UI.SURFACE3, _accent))
+	b.add_theme_stylebox_override("pressed", _ht_row_style(Color("151920"), UI.OUTLINE))
+	if p == null:
+		b.text = "?"
+		return b
+	var num: int = int(p.squad_number)
+	var short: String = p.short_name()
+	b.tooltip_text = "#%d %s (%s) — %s" % [num, p.full_name(), str(p.position), I18N.tr2("Tap for call out / substitute", "Seslen / oyuncu değiştir")]
+	b.pressed.connect(Callable(self, "_on_xi_player").bind(pid))
+	var mc := MarginContainer.new()
+	mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mc.add_theme_constant_override("margin_left", 5)
+	mc.add_theme_constant_override("margin_right", 5)
+	mc.add_theme_constant_override("margin_top", 2)
+	mc.add_theme_constant_override("margin_bottom", 2)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(mc)
+	var v := UI.vbox(1)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_child(v)
+	var top_row := UI.hbox(3)
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(top_row)
+	var num_lbl := UI.label("#%d" % num, 9, UI.RED if sent_off else _accent, true)
+	num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_child(num_lbl)
+	var name_lbl := UI.label(short, 10, UI.RED if sent_off else UI.TEXT, true)
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_child(name_lbl)
+	var pos_lbl := UI.label(str(p.position), 9, UI.MUTED, true)
+	pos_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_child(pos_lbl)
+	var bot_row := UI.hbox(3)
+	bot_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(bot_row)
+	var rating: float = _player_match_rating(pid)
+	var rtxt: String = ("%.1f" % rating) if rating > 0.0 else "–"
+	var rcol: Color = _rating_color(rating) if rating > 0.0 else UI.MUTED
+	var r_lbl := UI.label(rtxt, 9, rcol if rating >= 5.5 else UI.RED, true)
+	r_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bot_row.add_child(r_lbl)
+	_xi_rating_lbls[pid] = r_lbl
+	var bar := UI.progress(100.0, UI.GREEN_LIGHT, 4)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bot_row.add_child(bar)
+	_xi_energy_bars[pid] = bar
+	return b
+
+
+func _update_xi_energy() -> void:
+	if _match == null:
+		return
+	_xi_last_minute = _match.get_minute()
+	var minute_f: float = clampf(float(_match._minute), 0.0, 90.0)
+	for pid in _xi_energy_bars.keys():
+		var bar = _xi_energy_bars[pid]
+		if bar == null or not is_instance_valid(bar):
+			continue
+		var e: float = _energy_at(str(pid), minute_f)
+		bar.value = e * 100.0
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = _energy_color(e)
+		fill.set_corner_radius_all(2)
+		bar.add_theme_stylebox_override("fill", fill)
+		bar.tooltip_text = "%s %d%%" % [I18N.t("ENERGY"), int(round(e * 100.0))]
+
+
+func _on_xi_player(pid: String) -> void:
+	if not _supports_live():
+		return
+	if _ht_panel != null and _ht_panel.visible:
+		return
+	_open_sheet(pid, "actions")
+
+
+func _on_shout_players() -> void:
+	if not _supports_live():
+		return
+	_open_sheet("", "talk")
+
+
+# ----------------------------------------------------------- player sheet
+
+func _ensure_sheet() -> void:
+	if _sheet != null:
+		return
+	_sheet = Control.new()
+	_sheet.name = "PlayerSheet"
+	_sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sheet.visible = false
+	add_child(_sheet)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.02, 0.03, 0.04, 0.62)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sheet.add_child(backdrop)
+	_sheet_holder = MarginContainer.new()
+	_sheet_holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sheet_holder.add_theme_constant_override("margin_left", 230)
+	_sheet_holder.add_theme_constant_override("margin_right", 230)
+	_sheet_holder.add_theme_constant_override("margin_top", 104)
+	_sheet_holder.add_theme_constant_override("margin_bottom", 104)
+	_sheet.add_child(_sheet_holder)
+
+
+func _freeze_for_overlay(which: String) -> void:
+	if _match == null or _match_finished or _match.is_paused():
+		return
+	if _speed_mult <= 0.01 or _match.get_speed() <= 0.01:
+		return
+	if which == "sheet" and not _sheet_paused_match:
+		_sheet_paused_match = true
+		_match.set_speed(0.0)
+	elif which == "tactics" and not _tactics_paused_match:
+		_tactics_paused_match = true
+		_match.set_speed(0.0)
+
+
+func _unfreeze_overlay(which: String) -> void:
+	if which == "sheet" and _sheet_paused_match:
+		_sheet_paused_match = false
+		if _match != null and not _match_finished and _speed_mult > 0.01:
+			_match.set_speed(_speed_mult)
+	elif which == "tactics" and _tactics_paused_match:
+		_tactics_paused_match = false
+		if _match != null and not _match_finished and _speed_mult > 0.01:
+			_match.set_speed(_speed_mult)
+
+
+func _open_sheet(pid: String, mode: String) -> void:
+	_ensure_sheet()
+	_freeze_for_overlay("sheet")
+	_sheet_pid = pid
+	_sheet_mode = mode
+	_sheet_notice = ""
+	_refresh_sheet()
+	_sheet.visible = true
+
+
+func _close_sheet() -> void:
+	if _sheet != null:
+		_sheet.visible = false
+	_sheet_pid = ""
+	_sheet_mode = "actions"
+	_sheet_notice = ""
+	_unfreeze_overlay("sheet")
+
+
+func _sheet_btn(text: String, cb: Callable, accent: bool = false, min_h: int = 40) -> Button:
+	var b := UI.button(text, cb, accent, min_h)
+	b.add_theme_font_size_override("font_size", 14)
+	return b
+
+
+func _refresh_sheet() -> void:
+	if _sheet_holder == null:
+		return
+	for c in _sheet_holder.get_children():
+		_sheet_holder.remove_child(c)
+		c.queue_free()
+	var card := _styled_panel(Color(0.06, 0.08, 0.10, 0.98), 12, 18, 14, UI.OUTLINE)
+	_sheet_holder.add_child(card)
+	var root := UI.vbox(8)
+	card.add_child(root)
+	var world = _app.career.world
+	match _sheet_mode:
+		"talk":
+			_sheet_build_talk(root)
+		"sub":
+			_sheet_build_sub(root, world)
+		_:
+			_sheet_build_actions(root, world)
+
+
+func _sheet_header(root: VBoxContainer, title: String, subtitle: String = "") -> void:
+	var head := UI.hbox(10)
+	root.add_child(head)
+	var htitle := I18N.t("PLAYER ACTIONS") if _sheet_mode == "actions" and _sheet_pid != "" else title
+	head.add_child(UI.label(htitle, 21, UI.GOLD, true))
+	if subtitle != "":
+		var sub_lbl := UI.label(subtitle, 13, UI.MUTED, true)
+		sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sub_lbl.clip_text = true
+		head.add_child(sub_lbl)
+	else:
+		head.add_child(UI.spacer())
+	head.add_child(UI.small_button(I18N.t("CLOSE"), Callable(self, "_close_sheet")))
+	root.add_child(UI.divider())
+
+
+func _sheet_notice_row(root: VBoxContainer, fallback: String = "") -> void:
+	var txt: String = _sheet_notice if _sheet_notice != "" else fallback
+	if txt == "":
+		return
+	root.add_child(UI.wrapped_label(txt, 12, UI.GOLD if _sheet_notice == "" else UI.RED))
+
+
+func _sheet_build_actions(root: VBoxContainer, world) -> void:
+	var p = world.players.get(_sheet_pid)
+	if p == null:
+		_sheet_header(root, I18N.t("PLAYER ACTIONS"))
+		root.add_child(UI.label("?", 16, UI.TEXT))
+		return
+	_sheet_header(root, I18N.t("PLAYER ACTIONS"))
+	var prow := UI.hbox(12)
+	root.add_child(prow)
+	var portrait: Texture2D = UI.portrait_tex(str(p.id))
+	if portrait == null:
+		portrait = UI.portrait_tex(UI.portrait_key(p.full_name(), p.club_id))
+	if portrait == null:
+		portrait = UI.portrait_tex(UI.portrait_key(p.full_name(), ""))
+	if portrait != null:
+		var tr := TextureRect.new()
+		tr.texture = portrait
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.custom_minimum_size = Vector2(64, 64)
+		prow.add_child(tr)
+	var info := UI.vbox(2)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prow.add_child(info)
+	info.add_child(UI.label("#%d  %s" % [int(p.squad_number), p.full_name()], 18, UI.TEXT, true))
+	var meta_parts: Array = [str(p.position), "%s %d" % ["OVR", int(p.overall)], "%s %d" % [I18N.tr2("Age", "Yaş"), int(p.age)]]
+	var rating: float = _player_match_rating(_sheet_pid)
+	if rating > 0.0:
+		meta_parts.append("%s %.1f" % [I18N.tr2("Rating", "Puan"), rating])
+	info.add_child(UI.label("  ·  ".join(PackedStringArray(meta_parts)), 12, UI.MUTED, true))
+	var e: float = _energy_at(_sheet_pid, float(_match._minute) if _match != null else 0.0)
+	var erow := UI.hbox(8)
+	info.add_child(erow)
+	erow.add_child(UI.label("%s %d%%" % [I18N.t("ENERGY"), int(round(e * 100.0))], 12, _energy_color(e), true))
+	var bar := UI.progress(e * 100.0, _energy_color(e), 7)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.custom_minimum_size = Vector2(120, 7)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	erow.add_child(bar)
+	var sent_off: bool = _is_player_sent_off(_sheet_pid)
+	if sent_off:
+		root.add_child(UI.wrapped_label(I18N.tr2("This player has been sent off and cannot be substituted.", "Bu oyuncu oyun dışı kaldı; değiştirilemez."), 12, UI.RED))
+	else:
+		root.add_child(UI.wrapped_label(I18N.t("TAP PLAYER HINT"), 12, UI.MUTED))
+	_sheet_notice_row(root)
+	var row := UI.hbox(10)
+	root.add_child(row)
+	var talk_btn := _sheet_btn("%s  ·  %s" % [I18N.t("CALL OUT"), I18N.t("SHOUT AT PLAYERS")], Callable(self, "_on_sheet_talk"), false, 48)
+	talk_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(talk_btn)
+	var sub_btn := _sheet_btn(I18N.t("SUBSTITUTE"), Callable(self, "_on_sheet_sub"), true, 48)
+	sub_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bench_now: Array = _bench_players()
+	sub_btn.disabled = sent_off or bench_now.is_empty() or _live_subs_used() >= _ht_max_subs
+	if bench_now.is_empty():
+		sub_btn.tooltip_text = I18N.t("NO BENCH")
+	row.add_child(sub_btn)
+
+
+func _sheet_build_talk(root: VBoxContainer) -> void:
+	var subtitle := ""
+	if _sheet_pid != "":
+		var p = _app.career.world.players.get(_sheet_pid)
+		if p != null:
+			subtitle = p.short_name()
+	_sheet_header(root, I18N.t("SHOUT AT PLAYERS"), subtitle)
+	root.add_child(UI.label(I18N.t("CALL OUT TITLE"), 14, UI.TEXT, true))
+	for opt in TeamTalk.options(I18N.lang):
+		var oid: String = str(opt["id"])
+		if oid == "none":
+			continue
+		var b := _sheet_btn(str(opt["label"]), Callable(self, "_sheet_apply_talk").bind(oid), false, 42)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		root.add_child(b)
+		var hint := UI.wrapped_label(str(opt["hint"]), 11, UI.MUTED)
+		root.add_child(hint)
+	_sheet_notice_row(root)
+	var foot := UI.hbox(8)
+	root.add_child(foot)
+	if _sheet_pid != "":
+		foot.add_child(UI.small_button(I18N.tr2("BACK", "GERİ"), Callable(self, "_on_sheet_back")))
+	foot.add_child(UI.spacer())
+	foot.add_child(UI.small_button(I18N.t("CLOSE"), Callable(self, "_close_sheet")))
+
+
+func _sheet_build_sub(root: VBoxContainer, world) -> void:
+	var out_p = world.players.get(_sheet_pid)
+	var out_name: String = out_p.short_name() if out_p != null else "?"
+	_sheet_header(root, I18N.t("CHOOSE BENCH PLAYER"), "%s: #%d %s (%s)" % [I18N.tr2("OUT", "ÇIKAN"), int(out_p.squad_number) if out_p != null else 0, out_name, str(out_p.position) if out_p != null else ""])
+	var used: int = _live_subs_used()
+	if used >= _ht_max_subs:
+		root.add_child(UI.wrapped_label("%s  (%d / %d)" % [I18N.t("NO SUBS LEFT"), used, _ht_max_subs], 13, UI.RED))
+	var bench_now: Array = _bench_players()
+	if bench_now.is_empty():
+		root.add_child(UI.wrapped_label(I18N.t("NO BENCH"), 14, UI.MUTED))
+	else:
+		var sc := _ht_scroll()
+		sc.custom_minimum_size = Vector2(0, 330)
+		root.add_child(sc)
+		var rows := UI.vbox(4)
+		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(rows)
+		for pid in bench_now:
+			var bp = world.players.get(pid)
+			if bp == null:
+				continue
+			var gk_block: bool = out_p != null and str(out_p.position) == "GK" and str(bp.position) != "GK"
+			var text := "#%d  %s  %s  ·  OVR %d" % [int(bp.squad_number), bp.short_name(), str(bp.position), int(bp.overall)]
+			if used >= _ht_max_subs:
+				text += "  ·  %s" % I18N.t("NO SUBS LEFT")
+			elif gk_block:
+				text += "  ·  GK"
+			var b := Button.new()
+			b.text = text
+			b.focus_mode = Control.FOCUS_NONE
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.clip_text = true
+			b.custom_minimum_size = Vector2(0, 34)
+			b.add_theme_font_size_override("font_size", 13)
+			b.add_theme_font_override("font", UI.bold_font())
+			b.add_theme_stylebox_override("normal", _ht_row_style(UI.SURFACE2, UI.OUTLINE))
+			b.add_theme_stylebox_override("hover", _ht_row_style(UI.SURFACE3, _accent))
+			b.add_theme_stylebox_override("pressed", _ht_row_style(Color("151920"), UI.OUTLINE))
+			b.add_theme_color_override("font_color", UI.MUTED if gk_block else UI.TEXT)
+			b.add_theme_color_override("font_hover_color", UI.TEXT)
+			b.pressed.connect(Callable(self, "_sheet_apply_sub").bind(str(pid)))
+			rows.add_child(b)
+	_sheet_notice_row(root)
+	var foot := UI.hbox(8)
+	root.add_child(foot)
+	foot.add_child(UI.small_button(I18N.tr2("BACK", "GERİ"), Callable(self, "_on_sheet_back")))
+	foot.add_child(UI.spacer())
+	foot.add_child(UI.small_button(I18N.t("CLOSE"), Callable(self, "_close_sheet")))
+
+
+func _on_sheet_talk() -> void:
+	if not _supports_live():
+		return
+	_sheet_mode = "talk"
+	_sheet_notice = ""
+	_refresh_sheet()
+
+
+func _on_sheet_sub() -> void:
+	if not _supports_live():
+		return
+	_sheet_mode = "sub"
+	_sheet_notice = ""
+	var p = _app.career.world.players.get(_sheet_pid)
+	if p != null and _is_player_sent_off(_sheet_pid):
+		_sheet_notice = I18N.tr2("Sent-off players cannot be substituted.", "Oyun dışı kalan oyuncu değiştirilemez.")
+	_refresh_sheet()
+
+
+func _on_sheet_back() -> void:
+	_sheet_mode = "actions"
+	_sheet_notice = ""
+	_refresh_sheet()
+
+
+func _sheet_apply_talk(talk_id: String) -> void:
+	if not TeamTalk.TALKS.has(talk_id) or not _supports_live():
+		return
+	var minute: int = int(_match._minute) if _match != null else 0
+	var ok: bool = _apply_live_change([{"kind": "talk", "minute": minute, "team_talk": talk_id}])
+	if not ok:
+		_sheet_notice = I18N.t("LIVE CHANGE FAILED")
+		_refresh_sheet()
+		return
+	_close_sheet()
+	_show_live_notice("%s · %s" % [I18N.t("LIVE CHANGE APPLIED"), TeamTalk.label_of(talk_id, I18N.lang)])
+
+
+func _validate_live_sub(out_id: String, in_id: String) -> String:
+	if out_id == "" or in_id == "":
+		return I18N.tr2("That substitution is no longer available.", "Bu değişiklik artık kullanılamaz.")
+	if _is_player_sent_off(out_id):
+		return I18N.tr2("Sent-off players cannot be substituted.", "Oyun dışı kalan oyuncu değiştirilemez.")
+	if not _current_user_lineup().has(out_id):
+		return I18N.tr2("That player is no longer on the pitch.", "Bu oyuncu artık sahada değil.")
+	if _live_subs_used() >= _ht_max_subs:
+		return I18N.tr2("All %d substitutions have been used.", "Tüm oyuncu değişiklikleri kullanıldı.") % _ht_max_subs
+	if not _bench_players().has(in_id):
+		return I18N.tr2("That substitute is no longer available.", "Bu yedek oyuncu artık kullanılamaz.")
+	var world = _app.career.world
+	var out_p = world.players.get(out_id)
+	var in_p = world.players.get(in_id)
+	if out_p == null or in_p == null:
+		return I18N.t("LIVE CHANGE FAILED")
+	if str(out_p.position) == "GK" and str(in_p.position) != "GK":
+		return I18N.tr2("A goalkeeper can only be replaced by another goalkeeper.", "Kalecinin yerine sadece kaleci girebilir.")
+	return ""
+
+
+func _sheet_apply_sub(in_id: String) -> void:
+	if not _supports_live():
+		return
+	var out_id := _sheet_pid
+	var err: String = _validate_live_sub(out_id, in_id)
+	if err != "":
+		_sheet_notice = err
+		_refresh_sheet()
+		return
+	var minute: int = int(_match._minute) if _match != null else 0
+	var ok: bool = _apply_live_change([{"kind": "sub", "minute": minute, "out": out_id, "in": in_id}])
+	if not ok:
+		_sheet_notice = I18N.t("LIVE CHANGE FAILED")
+		_refresh_sheet()
+		return
+	var world = _app.career.world
+	var out_p = world.players.get(out_id)
+	var in_p = world.players.get(in_id)
+	var on_name: String = in_p.short_name() if in_p != null else "?"
+	var off_name: String = out_p.short_name() if out_p != null else "?"
+	_close_sheet()
+	_show_live_notice("%s · %s ▶ %s" % [I18N.t("LIVE CHANGE APPLIED"), off_name, on_name])
+
+
+# ----------------------------------------------------------- tactics modal
+
+func _tac_label(tkey: String) -> String:
+	match tkey:
+		"mentality":
+			return I18N.t("MENTALITY")
+		"pressing":
+			return I18N.t("PRESSING")
+		"tempo":
+			return I18N.t("TEMPO")
+		"width":
+			return I18N.t("WIDTH")
+		"passing_risk":
+			return I18N.t("PASSING RISK")
+	return tkey
+
+
+func _tac_level_name(tkey: String, val: int) -> String:
+	var table: Dictionary = TACTIC_LEVELS_TR if I18N.lang == "tr" else TACTIC_LEVELS_EN
+	var arr: Array = table.get(tkey, ["1", "2", "3", "4", "5"])
+	return str(arr[clampi(val, 1, 5) - 1])
+
+
+func _ensure_tactics_modal() -> void:
+	if _tactics_modal != null:
+		return
+	_tactics_modal = Control.new()
+	_tactics_modal.name = "TacticsModal"
+	_tactics_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tactics_modal.visible = false
+	add_child(_tactics_modal)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.02, 0.03, 0.04, 0.66)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tactics_modal.add_child(backdrop)
+	_tactics_holder = MarginContainer.new()
+	_tactics_holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tactics_holder.add_theme_constant_override("margin_left", 290)
+	_tactics_holder.add_theme_constant_override("margin_right", 290)
+	_tactics_holder.add_theme_constant_override("margin_top", 96)
+	_tactics_holder.add_theme_constant_override("margin_bottom", 96)
+	_tactics_modal.add_child(_tactics_holder)
+
+
+func _open_tactics_modal() -> void:
+	if not _supports_live():
+		return
+	if _ht_panel != null and _ht_panel.visible:
+		return
+	_close_sheet()
+	_ensure_tactics_modal()
+	if _live_formation == "":
+		_live_formation = str(_user_club.formation)
+		if not ClubData.FORMATION_SLOTS.has(_live_formation):
+			_live_formation = "4-3-3"
+	_tac_formation = _live_formation
+	_tac_tactics = _live_tactics.duplicate()
+	for k in LIVE_TACTIC_KEYS:
+		_tac_tactics[k] = clampi(int(_tac_tactics.get(k, 3)), 1, 5)
+	_tac_notice = ""
+	_freeze_for_overlay("tactics")
+	_refresh_tactics_modal()
+	_tactics_modal.visible = true
+
+
+func _close_tactics_modal() -> void:
+	if _tactics_modal != null:
+		_tactics_modal.visible = false
+	_tac_notice = ""
+	_unfreeze_overlay("tactics")
+
+
+func _refresh_tactics_modal() -> void:
+	if _tactics_holder == null:
+		return
+	for c in _tactics_holder.get_children():
+		_tactics_holder.remove_child(c)
+		c.queue_free()
+	var card := _styled_panel(Color(0.06, 0.08, 0.10, 0.98), 12, 20, 16, UI.OUTLINE)
+	_tactics_holder.add_child(card)
+	var root := UI.vbox(9)
+	card.add_child(root)
+	var head := UI.hbox(10)
+	root.add_child(head)
+	head.add_child(UI.label(I18N.t("CHANGE TACTICS"), 22, UI.GOLD, true))
+	head.add_child(UI.spacer())
+	head.add_child(UI.small_button(I18N.t("CLOSE"), Callable(self, "_close_tactics_modal")))
+	root.add_child(UI.wrapped_label(I18N.tr2("Changes take effect from the current minute and re-simulate the rest of this half. Your club defaults stay untouched.", "Değişiklikler bu dakikadan itibaren geçerli olur ve bu yarının kalanını yeniden simüle eder. Kulüp varsayılanlarınız değişmez."), 12, UI.MUTED))
+	root.add_child(UI.divider())
+	var frow := UI.hbox(8)
+	root.add_child(frow)
+	var flbl := UI.label(I18N.t("FORMATION"), 14, UI.TEXT, true)
+	flbl.custom_minimum_size = Vector2(120, 0)
+	frow.add_child(flbl)
+	frow.add_child(_ht_small_btn("‹", Callable(self, "_on_tac_formation").bind(-1), 36))
+	var form_val := UI.label(_tac_formation, 17, UI.GOLD, true)
+	form_val.custom_minimum_size = Vector2(86, 0)
+	form_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	frow.add_child(form_val)
+	frow.add_child(_ht_small_btn("›", Callable(self, "_on_tac_formation").bind(1), 36))
+	root.add_child(UI.divider())
+	for tkey in LIVE_TACTIC_KEYS:
+		var tval: int = clampi(int(_tac_tactics.get(tkey, 3)), 1, 5)
+		var trow := UI.hbox(8)
+		root.add_child(trow)
+		var name_lbl := UI.label(_tac_label(tkey), 13, UI.TEXT, true)
+		name_lbl.custom_minimum_size = Vector2(120, 0)
+		trow.add_child(name_lbl)
+		trow.add_child(_ht_small_btn("−", Callable(self, "_on_tac_tactic").bind(tkey, -1), 34))
+		var val_lbl := UI.label("%d · %s" % [tval, _tac_level_name(tkey, tval)], 13, UI.GOLD, true)
+		val_lbl.custom_minimum_size = Vector2(172, 0)
+		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		trow.add_child(val_lbl)
+		trow.add_child(_ht_small_btn("+", Callable(self, "_on_tac_tactic").bind(tkey, 1), 34))
+	if _tac_notice != "":
+		root.add_child(UI.wrapped_label(_tac_notice, 12, UI.RED))
+	root.add_child(UI.spacer())
+	var foot := UI.hbox(10)
+	root.add_child(foot)
+	foot.add_child(UI.label(I18N.tr2("Applies to this match only.", "Sadece bu maç için geçerlidir."), 12, UI.MUTED))
+	foot.add_child(UI.spacer())
+	foot.add_child(_sheet_btn(I18N.t("CANCEL"), Callable(self, "_close_tactics_modal"), false, 40))
+	var apply_btn := _sheet_btn(I18N.t("APPLY"), Callable(self, "_on_tac_apply"), true, 40)
+	apply_btn.custom_minimum_size = Vector2(132, 40)
+	apply_btn.disabled = _live_busy
+	foot.add_child(apply_btn)
+
+
+func _on_tac_formation(step: int) -> void:
+	if _live_busy:
+		return
+	var forms: Array = ClubData.FORMATION_SLOTS.keys()
+	var idx: int = forms.find(_tac_formation)
+	if idx < 0:
+		idx = 0
+	idx = posmod(idx + step, forms.size())
+	_tac_formation = str(forms[idx])
+	_tac_notice = ""
+	_refresh_tactics_modal()
+
+
+func _on_tac_tactic(tkey: String, step: int) -> void:
+	if _live_busy:
+		return
+	_tac_tactics[tkey] = clampi(int(_tac_tactics.get(tkey, 3)) + step, 1, 5)
+	_tac_notice = ""
+	_refresh_tactics_modal()
+
+
+func _on_tac_apply() -> void:
+	if _live_busy or not _supports_live():
+		return
+	var minute: int = int(_match._minute) if _match != null else 0
+	var changes: Array = []
+	if _tac_formation != _live_formation:
+		changes.append({"kind": "formation", "minute": minute, "formation": _tac_formation})
+	var same_tac: bool = true
+	for k in LIVE_TACTIC_KEYS:
+		if int(_tac_tactics.get(k, 3)) != int(_live_tactics.get(k, 3)):
+			same_tac = false
+			break
+	if not same_tac:
+		changes.append({"kind": "tactics", "minute": minute, "tactics": _tac_tactics.duplicate()})
+	if changes.is_empty():
+		_close_tactics_modal()
+		return
+	var pending_form := _tac_formation
+	var pending_tac := _tac_tactics.duplicate()
+	var ok: bool = _apply_live_change(changes)
+	if not ok:
+		_tac_notice = I18N.t("LIVE CHANGE FAILED")
+		_refresh_tactics_modal()
+		return
+	if not same_tac:
+		_live_formation = pending_form
+		_live_tactics = pending_tac
+	else:
+		_live_formation = pending_form
+	_close_tactics_modal()
+	_show_live_notice("%s · %s" % [I18N.t("LIVE CHANGE APPLIED"), I18N.t("CHANGE TACTICS")])
 # ---------------------------------------------------------------- half time
 
 func _on_match_halted() -> void:
 	## The view stopped at 45': show the half-time decisions panel.
 	if _second_half_started or _ht_busy:
 		return
+	_close_sheet()
+	_close_tactics_modal()
+	_xi_ht_stamina = (_result.get("stamina", {}) as Dictionary).duplicate()
+	if _xi_ht_stamina.is_empty() and _result.has("halftime"):
+		_xi_ht_stamina = (_result["halftime"].get("stamina", {}) as Dictionary).duplicate()
 	if _ht_panel == null:
 		_build_halftime_panel()
 	_ht_panel.visible = true
+	_update_live_controls()
 	if _live_lbl != null:
 		_live_lbl.text = "HT"
 		_live_lbl.add_theme_color_override("font_color", UI.GOLD)
@@ -487,10 +1528,10 @@ func _build_halftime_panel() -> void:
 	_ht_sent_off = ht.get("sent_off", []).duplicate()
 	_ht_injured = ht.get("injured", []).duplicate()
 	var user_club = _app.career.current_club()
-	_ht_formation = str(user_club.formation)
+	_ht_formation = _live_formation if _live_formation != "" else str(user_club.formation)
 	if not ClubData.FORMATION_SLOTS.has(_ht_formation):
 		_ht_formation = "4-3-3"
-	_ht_tactics = user_club.tactics.duplicate()
+	_ht_tactics = _live_tactics.duplicate() if not _live_tactics.is_empty() else user_club.tactics.duplicate()
 	_ht_panel = Control.new()
 	_ht_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ht_panel.visible = false
@@ -525,12 +1566,12 @@ func _refresh_halftime() -> void:
 	var as_: Dictionary = st.get("away", {})
 	var head := UI.hbox(14)
 	root.add_child(head)
-	head.add_child(UI.label("HALF TIME", 26, UI.GOLD, true))
+	head.add_child(UI.label(I18N.t("HALF TIME"), 26, UI.GOLD, true))
 	head.add_child(UI.label("%s  %d - %d  %s" % [str(_result.get("home_name", "Home")), hg, ag, str(_result.get("away_name", "Away"))], 21, UI.TEXT, true))
 	head.add_child(UI.spacer())
-	head.add_child(UI.label("Assistant auto-subs: %s" % ("ON" if bool(_result.get("auto_subs", true)) else "OFF"), 13, UI.MUTED, true))
+	head.add_child(UI.label(I18N.tr2("Assistant auto-subs: %s", "Yardımcı otomatik değişiklik: %s") % (I18N.tr2("ON", "AÇIK") if bool(_result.get("auto_subs", true)) else I18N.tr2("OFF", "KAPALI")), 13, UI.MUTED, true))
 	if not st.is_empty():
-		root.add_child(UI.wrapped_label("First half: possession %d%% - %d%%  ·  shots %d - %d  ·  on target %d - %d  ·  xG %.2f - %.2f. Pick a team talk and up to %d substitutions, then start the second half." % [
+		root.add_child(UI.wrapped_label(I18N.tr2("First half: possession %d%% - %d%%  ·  shots %d - %d  ·  on target %d - %d  ·  xG %.2f - %.2f. Pick a team talk and up to %d substitutions, then start the second half.", "İlk yarı: topa sahiplik %%%d - %%%d  ·  şut %d - %d  ·  isabetli %d - %d  ·  xG %.2f - %.2f. Bir takım konuşması ve en fazla %d değişiklik seçip ikinci yarıyı başlatın.") % [
 			int(hs.get("possession", 50)), int(as_.get("possession", 50)), int(hs.get("shots", 0)), int(as_.get("shots", 0)),
 			int(hs.get("on_target", 0)), int(as_.get("on_target", 0)), float(hs.get("xg", 0.0)), float(as_.get("xg", 0.0)), _ht_max_subs - _ht_subs_used], 13, UI.MUTED))
 	if not _ht_sent_off.is_empty():
@@ -538,13 +1579,13 @@ func _refresh_halftime() -> void:
 		for pid in _ht_sent_off:
 			var rp = world.players.get(str(pid))
 			names.append(rp.short_name() if rp != null else str(pid))
-		root.add_child(UI.wrapped_label("RED CARD — %s sent off. They cannot play or be substituted in the second half; your team plays with %d men." % [", ".join(names), maxi(0, 11 - _ht_sent_off.size())], 13, UI.RED))
+		root.add_child(UI.wrapped_label(I18N.tr2("RED CARD — %s sent off. They cannot play or be substituted in the second half; your team plays with %d men.", "KIRMIZI KART — %s oyundan atıldı. İkinci yarıda oynayamaz veya değiştirilemez; takımınız %d kişi oynar.") % [", ".join(names), maxi(0, 11 - _ht_sent_off.size())], 13, UI.RED))
 	if not _ht_injured.is_empty():
 		var inames: Array = []
 		for pid in _ht_injured:
 			var ip = world.players.get(str(pid))
 			inames.append(ip.short_name() if ip != null else str(pid))
-		root.add_child(UI.wrapped_label("INJURY — %s cannot continue. Substitute them or they will not play the second half." % ", ".join(inames), 13, UI.GOLD))
+		root.add_child(UI.wrapped_label(I18N.tr2("INJURY — %s cannot continue. Substitute them or they will not play the second half.", "SAKATLIK — %s devam edemiyor. Değiştirin ya da ikinci yarıda oynamayacak.") % ", ".join(inames), 13, UI.GOLD))
 
 	var body := UI.hbox(22)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -554,8 +1595,8 @@ func _refresh_halftime() -> void:
 	var left := UI.vbox(6)
 	left.custom_minimum_size = Vector2(410, 0)
 	body.add_child(left)
-	left.add_child(UI.label("TEAM TALK", 12, UI.MUTED, true))
-	for opt in TeamTalk.options():
+	left.add_child(UI.label(I18N.t("TEAM TALK"), 12, UI.MUTED, true))
+	for opt in TeamTalk.options(I18N.lang):
 		var oid: String = str(opt["id"])
 		var selected: bool = oid == _ht_talk_id
 		var btn := UI.button(("● " if selected else "○ ") + str(opt["label"]), Callable(self, "_on_ht_talk").bind(oid), selected, 38)
@@ -569,14 +1610,16 @@ func _refresh_halftime() -> void:
 	left.add_child(eff_panel)
 	var ev := UI.vbox(3)
 	eff_panel.add_child(ev)
-	ev.add_child(UI.wrapped_label(str(eff["note"]), 13, UI.TEXT))
-	ev.add_child(UI.wrapped_label(str(eff["summary"]), 12, UI.GOLD))
+	var eff_note: String = str(eff.get("note_tr", eff["note"])) if I18N.lang == "tr" else str(eff["note"])
+	var eff_sum: String = str(eff.get("summary_tr", eff["summary"])) if I18N.lang == "tr" else str(eff["summary"])
+	ev.add_child(UI.wrapped_label(eff_note, 13, UI.TEXT))
+	ev.add_child(UI.wrapped_label(eff_sum, 12, UI.GOLD))
 
 	# ---- left: formation and the three instructions the engine reads
-	left.add_child(UI.label("SHAPE & TACTICS FOR THE SECOND HALF", 12, UI.MUTED, true))
+	left.add_child(UI.label(I18N.tr2("SHAPE & TACTICS FOR THE SECOND HALF", "İKİNCİ YARI DİZİLİŞ & TAKTİK"), 12, UI.MUTED, true))
 	var form_row := UI.hbox(6)
 	left.add_child(form_row)
-	var form_lbl := UI.label("Formation", 13, UI.TEXT, true)
+	var form_lbl := UI.label(I18N.tr2("Formation", "Diziliş"), 13, UI.TEXT, true)
 	form_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	form_row.add_child(form_lbl)
 	var prev_f := _ht_small_btn("‹", Callable(self, "_on_ht_formation").bind(-1), 34)
@@ -588,9 +1631,9 @@ func _refresh_halftime() -> void:
 	var next_f := _ht_small_btn("›", Callable(self, "_on_ht_formation").bind(1), 34)
 	form_row.add_child(next_f)
 	var tactic_defs := [
-		["mentality", "Mentality", ["Very defensive", "Defensive", "Balanced", "Attacking", "Very attacking"]],
-		["pressing", "Pressing", ["Very low", "Low", "Standard", "High", "Very high"]],
-		["passing_risk", "Passing risk", ["Very safe", "Safe", "Standard", "Risky", "Very risky"]],
+		["mentality", I18N.t("MENTALITY"), ["Very defensive", "Defensive", "Balanced", "Attacking", "Very attacking"] if I18N.lang != "tr" else ["Çok defansif", "Defansif", "Dengeli", "Hücumcu", "Çok hücumcu"]],
+		["pressing", I18N.t("PRESSING"), ["Very low", "Low", "Standard", "High", "Very high"] if I18N.lang != "tr" else ["Çok düşük", "Düşük", "Standart", "Yüksek", "Çok yüksek"]],
+		["passing_risk", I18N.t("PASSING RISK"), ["Very safe", "Safe", "Standard", "Risky", "Very risky"] if I18N.lang != "tr" else ["Çok güvenli", "Güvenli", "Standart", "Riskli", "Çok riskli"]],
 	]
 	for d in tactic_defs:
 		var tkey: String = str(d[0])
@@ -616,9 +1659,9 @@ func _refresh_halftime() -> void:
 	var used_total: int = _ht_subs_used + _ht_subs.size()
 	var sub_head := UI.hbox(10)
 	right.add_child(sub_head)
-	sub_head.add_child(UI.label("SUBMISSIONS  %d / %d" % [used_total, _ht_max_subs], 12, UI.MUTED, true))
+	sub_head.add_child(UI.label(I18N.tr2("SUBSTITUTIONS  %d / %d", "DEĞİŞİKLİKLER  %d / %d") % [used_total, _ht_max_subs], 12, UI.MUTED, true))
 	sub_head.add_child(UI.spacer())
-	sub_head.add_child(UI.label("Tap a player to take off, then a substitute to bring on", 11, UI.MUTED))
+	sub_head.add_child(UI.label(I18N.tr2("Tap a player to take off, then a substitute to bring on", "Çıkacak oyuncuya, sonra girecek oyuncuya dokunun"), 11, UI.MUTED))
 	var lists := UI.hbox(14)
 	lists.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(lists)
@@ -627,7 +1670,7 @@ func _refresh_halftime() -> void:
 	col_on.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col_on.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lists.add_child(col_on)
-	col_on.add_child(UI.label("ON PITCH — player to take off", 11, UI.MUTED, true))
+	col_on.add_child(UI.label(I18N.tr2("ON PITCH — player to take off", "SAHADA — çıkacak oyuncu"), 11, UI.MUTED, true))
 	var on_scroll := _ht_scroll()
 	col_on.add_child(on_scroll)
 	var on_rows := UI.vbox(2)
@@ -639,14 +1682,14 @@ func _refresh_halftime() -> void:
 	col_bench.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col_bench.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lists.add_child(col_bench)
-	col_bench.add_child(UI.label("BENCH — substitute to bring on", 11, UI.MUTED, true))
+	col_bench.add_child(UI.label(I18N.tr2("BENCH — substitute to bring on", "YEDEK — girecek oyuncu"), 11, UI.MUTED, true))
 	var bench_scroll := _ht_scroll()
 	col_bench.add_child(bench_scroll)
 	var bench_rows := UI.vbox(2)
 	bench_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bench_scroll.add_child(bench_rows)
 	if _ht_bench.is_empty():
-		bench_rows.add_child(UI.label("No available substitutes.", 13, UI.MUTED))
+		bench_rows.add_child(UI.label(I18N.tr2("No available substitutes.", "Uygun yedek oyuncu yok."), 13, UI.MUTED))
 	for pid in _ht_bench:
 		bench_rows.add_child(_ht_player_row(str(pid), false))
 	if not _ht_subs.is_empty():
@@ -655,28 +1698,28 @@ func _refresh_halftime() -> void:
 			var op = world.players.get(str(sb["out"]))
 			var ip = world.players.get(str(sb["in"]))
 			lines.append("%s for %s" % [ip.short_name() if ip != null else "?", op.short_name() if op != null else "?"])
-		right.add_child(UI.wrapped_label("Ready at the restart: " + "  ·  ".join(lines), 12, UI.GOLD))
+		right.add_child(UI.wrapped_label(I18N.tr2("Ready at the restart: ", "İkinci yarı başlarken hazır: ") + "  ·  ".join(lines), 12, UI.GOLD))
 	var ctl := UI.hbox(10)
 	right.add_child(ctl)
 	var notice_text: String = _ht_notice
 	if notice_text == "":
-		notice_text = "Select a player to take off and a substitute to bring on." if _ht_bench.size() > 0 else "No substitutes are available."
+		notice_text = I18N.tr2("Select a player to take off and a substitute to bring on.", "Çıkacak oyuncuyu ve yerine girecek oyuncuyu seçin.") if _ht_bench.size() > 0 else I18N.tr2("No substitutes are available.", "Uygun yedek oyuncu yok.")
 	_ht_status_lbl = UI.wrapped_label(notice_text, 13, UI.GOLD if _ht_notice != "" else UI.MUTED)
 	_ht_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ctl.add_child(_ht_status_lbl)
-	var undo_btn := UI.small_button("UNDO SUB", Callable(self, "_on_ht_undo_sub"))
+	var undo_btn := UI.small_button(I18N.tr2("UNDO SUB", "DEĞİŞİKLİĞİ GERİ AL"), Callable(self, "_on_ht_undo_sub"))
 	undo_btn.disabled = _ht_subs.is_empty() or _ht_busy
 	ctl.add_child(undo_btn)
 	var can_sub: bool = _ht_sel_out != "" and _ht_sel_in != "" and used_total < _ht_max_subs
-	var make_btn := UI.button("MAKE SUB", Callable(self, "_on_ht_make_sub"), false, 38)
+	var make_btn := UI.button(I18N.tr2("MAKE SUB", "DEĞİŞİKLİK YAP"), Callable(self, "_on_ht_make_sub"), false, 38)
 	make_btn.disabled = not can_sub or _ht_busy
 	ctl.add_child(make_btn)
 
 	var foot := UI.hbox(12)
 	root.add_child(foot)
-	foot.add_child(UI.label("The second half kicks off from 45' with your talk and substitutions applied.", 13, UI.MUTED))
+	foot.add_child(UI.label(I18N.tr2("The second half kicks off from 45' with your talk and substitutions applied.", "İkinci yarı 45'ten konuşmanız ve değişiklikleriniz uygulanmış olarak başlar."), 13, UI.MUTED))
 	foot.add_child(UI.spacer())
-	var start_btn := UI.button("SECOND HALF" if _ht_busy else "START SECOND HALF", Callable(self, "_on_start_second_half"), true, 46)
+	var start_btn := UI.button(I18N.t("SECOND HALF") if _ht_busy else I18N.t("START SECOND HALF"), Callable(self, "_on_start_second_half"), true, 46)
 	start_btn.custom_minimum_size = Vector2(240, 46)
 	start_btn.disabled = _ht_busy
 	foot.add_child(start_btn)
@@ -721,15 +1764,15 @@ func _ht_player_row(pid: String, on_pitch: bool) -> Button:
 	var injured: bool = on_pitch and _ht_injured.has(pid)
 	if on_pitch:
 		if sent_off:
-			info = "SENT OFF  ·  OVR %d" % ovr
+			info = I18N.tr2("SENT OFF  ·  OVR %d", "ATILDI  ·  GÜÇ %d") % ovr
 		elif injured:
-			info = "INJURED  ·  OVR %d" % ovr
+			info = I18N.tr2("INJURED  ·  OVR %d", "SAKAT  ·  GÜÇ %d") % ovr
 		elif _ht_ratings.has(pid):
 			info = "%.1f  ·  OVR %d" % [float(_ht_ratings[pid]), ovr]
 		else:
-			info = "on at HT  ·  OVR %d" % ovr
+			info = I18N.tr2("on at HT  ·  OVR %d", "devre arası girdi  ·  GÜÇ %d") % ovr
 	else:
-		info = "OVR %d  ·  fit %d%%" % [ovr, int(p.fitness)]
+		info = I18N.tr2("OVR %d  ·  fit %d%%", "GÜÇ %d  ·  kondisyon %%%d") % [ovr, int(p.fitness)]
 	var text := "%s#%d  %s  %s   %s" % ["▶ " if selected else "", int(p.squad_number), p.short_name(), pos, info]
 	var cb := (Callable(self, "_on_ht_select_out") if on_pitch else Callable(self, "_on_ht_select_in")).bind(pid)
 	var b := Button.new()
@@ -816,7 +1859,7 @@ func _on_ht_talk(talk_id: String) -> void:
 
 func _on_ht_select_out(pid: String) -> void:
 	if _ht_busy or _ht_sent_off.has(pid):
-		_ht_notice = "Sent-off players cannot be substituted."
+		_ht_notice = I18N.tr2("Sent-off players cannot be substituted.", "Atılan oyuncular değiştirilemez.")
 		_refresh_halftime()
 		return
 	_ht_sel_out = "" if _ht_sel_out == pid else pid
@@ -838,7 +1881,7 @@ func _on_ht_make_sub() -> void:
 	var world = _app.career.world
 	var used_total: int = _ht_subs_used + _ht_subs.size()
 	if used_total >= _ht_max_subs:
-		_ht_notice = "All %d substitutions have been used." % _ht_max_subs
+		_ht_notice = I18N.tr2("All %d substitutions have been used.", "Tüm %d oyuncu değişikliği kullanıldı.") % _ht_max_subs
 		_refresh_halftime()
 		return
 	var idx: int = _ht_lineup.find(_ht_sel_out)
@@ -850,7 +1893,7 @@ func _on_ht_make_sub() -> void:
 		_refresh_halftime()
 		return
 	if idx < 0 or bench_idx < 0:
-		_ht_notice = "That substitution is no longer available."
+		_ht_notice = I18N.tr2("That substitution is no longer available.", "Bu değişiklik artık geçerli değil.")
 		_ht_sel_out = ""
 		_ht_sel_in = ""
 		_refresh_halftime()
@@ -860,7 +1903,7 @@ func _on_ht_make_sub() -> void:
 	if out_p == null or in_p == null:
 		return
 	if str(out_p.position) == "GK" and str(in_p.position) != "GK":
-		_ht_notice = "A goalkeeper can only be replaced by another goalkeeper."
+		_ht_notice = I18N.tr2("A goalkeeper can only be replaced by another goalkeeper.", "Kalecinin yerine sadece kaleci girebilir.")
 		_refresh_halftime()
 		return
 	var out_id: String = _ht_sel_out
@@ -870,7 +1913,7 @@ func _on_ht_make_sub() -> void:
 	_ht_bench.remove_at(bench_idx)
 	_ht_sel_out = ""
 	_ht_sel_in = ""
-	_ht_notice = "%s will come on for %s at the restart." % [in_p.short_name(), out_p.short_name()]
+	_ht_notice = I18N.tr2("%s will come on for %s at the restart.", "%s ikinci yarıda %s yerine girecek.") % [in_p.short_name(), out_p.short_name()]
 	_refresh_halftime()
 
 
@@ -886,7 +1929,7 @@ func _on_ht_undo_sub() -> void:
 	_ht_bench.append(in_id)
 	_ht_sel_out = ""
 	_ht_sel_in = ""
-	_ht_notice = "Last substitution removed."
+	_ht_notice = I18N.tr2("Last substitution removed.", "Son değişiklik geri alındı.")
 	_refresh_halftime()
 
 
@@ -897,52 +1940,71 @@ func _on_start_second_half() -> void:
 	if _ht_start_btn != null:
 		_ht_start_btn.disabled = true
 	if _ht_status_lbl != null:
-		_ht_status_lbl.text = "SECOND HALF..."
+		_ht_status_lbl.text = I18N.tr2("SECOND HALF...", "İKİNCİ YARI...")
 	await get_tree().process_frame
 	var subs: Array = []
 	for sb in _ht_subs:
 		subs.append({"out": str(sb["out"]), "in": str(sb["in"])})
-	var full: Dictionary = _app.finish_first_half({
+	var full: Dictionary = _app.start_second_half({
 		"team_talk": _ht_talk_id, "ht_subs": subs,
 		"formation2": _ht_formation, "tactics2": _ht_tactics.duplicate(),
 	})
 	if full.is_empty():
 		_ht_busy = false
-		_ht_notice = "Could not start the second half."
+		_ht_notice = I18N.tr2("Could not start the second half.", "İkinci yarı başlatılamadı.")
 		_refresh_halftime()
 		return
+	# Snapshot first-half stamina before replacing the payload.
+	_xi_ht_stamina = (_result.get("stamina", {}) as Dictionary).duplicate()
+	if _xi_ht_stamina.is_empty() and _result.has("halftime"):
+		_xi_ht_stamina = (_result["halftime"].get("stamina", {}) as Dictionary).duplicate()
 	_second_half_started = true
+	_finalized = false
 	_ht_busy = false
 	_result = full
+	_live_formation = _ht_formation
+	_live_tactics = _ht_tactics.duplicate()
 	if _ht_panel != null:
 		_ht_panel.visible = false
 	if _match != null and _match.has_method("resume_with"):
 		_match.resume_with(full)
 	if _live_lbl != null:
-		_live_lbl.text = "LIVE"
+		_live_lbl.text = I18N.t("LIVE")
 		_live_lbl.add_theme_color_override("font_color", _accent)
 	if _skip_btn != null:
 		_skip_btn.visible = true
-
+	_refresh_xi_strip()
+	_update_live_controls()
 
 func _exit_tree() -> void:
 	_stop_audio()
 
 
 func _on_finished() -> void:
+	if _match_finished:
+		return
+	_match_finished = true
+	_close_sheet()
+	_close_tactics_modal()
 	if _ambience != null:
 		_ambience.stop()
 	if _chant != null:
 		_chant.stop()
 	if _rain != null:
 		_rain.stop()
+	if _second_half_started and not _finalized and _app != null:
+		_finalized = true
+		_app.finalize_match()
 	_skip_btn.visible = false
 	_continue_btn.visible = true
 	_goal_banner_time = 0.0
 	_goal_banner.modulate.a = 0.0
+	if _xi_panel != null:
+		_xi_panel.visible = false
 	if _live_lbl != null:
 		_live_lbl.text = "FT"
 		_live_lbl.add_theme_color_override("font_color", UI.MUTED)
+	_update_live_controls()
 	var has_ratings: bool = not _result.get("player_ratings", []).is_empty()
 	_ratings_btn.visible = has_ratings
 	var st: Dictionary = _result.get("stats", {})
@@ -950,10 +2012,17 @@ func _on_finished() -> void:
 		_stats_lbl.visible = true
 		var hs: Dictionary = st["home"]
 		var as_: Dictionary = st["away"]
-		var stats_text := "Possession %d%% - %d%%   ·   Shots %d - %d   ·   On target %d - %d   ·   xG %.2f - %.2f   ·   Corners %d - %d   ·   Fouls %d - %d" % [
-			int(hs["possession"]), int(as_["possession"]), int(hs["shots"]), int(as_["shots"]),
-			int(hs["on_target"]), int(as_["on_target"]), float(hs["xg"]), float(as_["xg"]),
-			int(hs["corners"]), int(as_["corners"]), int(hs.get("fouls", 0)), int(as_.get("fouls", 0))]
+		var stats_text := ""
+		if I18N.lang == "tr":
+			stats_text = "Topla oynama %d%% - %d%%   ·   Şut %d - %d   ·   İsabetli şut %d - %d   ·   xG %.2f - %.2f   ·   Korner %d - %d   ·   Faul %d - %d" % [
+				int(hs["possession"]), int(as_["possession"]), int(hs["shots"]), int(as_["shots"]),
+				int(hs["on_target"]), int(as_["on_target"]), float(hs["xg"]), float(as_["xg"]),
+				int(hs["corners"]), int(as_["corners"]), int(hs.get("fouls", 0)), int(as_.get("fouls", 0))]
+		else:
+			stats_text = "Possession %d%% - %d%%   ·   Shots %d - %d   ·   On target %d - %d   ·   xG %.2f - %.2f   ·   Corners %d - %d   ·   Fouls %d - %d" % [
+				int(hs.get("possession", 50)), int(as_["possession"]), int(hs["shots"]), int(as_["shots"]),
+				int(hs["on_target"]), int(as_["on_target"]), float(hs["xg"]), float(as_["xg"]),
+				int(hs["corners"]), int(as_["corners"]), int(hs.get("fouls", 0)), int(as_.get("fouls", 0))]
 		if has_ratings:
 			var motm_id := str(_result.get("motm", ""))
 			var motm_name := ""
@@ -964,8 +2033,300 @@ func _on_finished() -> void:
 					motm_rating = float(pr["rating"])
 					break
 			if motm_name != "":
-				stats_text += "   ·   MOTM: %s (%.1f)" % [motm_name, motm_rating]
+				if I18N.lang == "tr":
+					stats_text += "   ·   Maçın adamı: %s (%.1f)" % [motm_name, motm_rating]
+				else:
+					stats_text += "   ·   MOTM: %s (%.1f)" % [motm_name, motm_rating]
 		_stats_lbl.text = stats_text
+	_build_ft_panel()
+
+
+func _team_name_for(team: String) -> String:
+	return str(_result.get("home_name" if team == "home" else "away_name", "Home" if team == "home" else "Away"))
+
+
+func _assessment_text() -> String:
+	var hg: int = int(_result.get("home_goals", 0))
+	var ag: int = int(_result.get("away_goals", 0))
+	var is_home: bool = _user_side == "home"
+	var ours: int = hg if is_home else ag
+	var theirs: int = ag if is_home else hg
+	var st: Dictionary = _result.get("stats", {})
+	var us: Dictionary = st.get(_user_side, {})
+	var them: Dictionary = st.get("away" if is_home else "home", {})
+	var xg_us: float = float(us.get("xg", 0.0))
+	var xg_them: float = float(them.get("xg", 0.0))
+	var lines: Array = []
+	if ours > theirs:
+		if theirs == 0:
+			lines.append(I18N.tr2("A controlled win with a clean sheet: the shape held and the chances were taken.", "Kale kapalı bir galibiyet: düzen korundu ve fırsatlar değerlendirildi."))
+		else:
+			lines.append(I18N.tr2("A winning performance: the team edged the key moments and managed the game well.", "Kazanan bir performans: takım kritik anlarda öne geçti ve oyunu iyi yönetti."))
+	elif ours == theirs:
+		if xg_us > xg_them + 0.6:
+			lines.append(I18N.tr2("A draw that felt like two dropped points: more chances created than the opponent.", "İki puan kaybı gibi hissettiren beraberlik: rakibinden daha fazla fırsat üretildi."))
+		elif xg_them > xg_us + 0.6:
+			lines.append(I18N.tr2("A point earned under pressure: the opponent created the better chances.", "Baskı altında kazanılan bir puan: daha iyi fırsatlar rakibindeydi."))
+		else:
+			lines.append(I18N.tr2("An even draw: both sides had spells but neither found the decisive finish.", "Dengeli bir beraberlik: iki taraf da üstünlük kurdu ama belirleyici vuruş gelmedi."))
+	else:
+		if xg_us >= xg_them - 0.2:
+			lines.append(I18N.tr2("A narrow defeat on the balance of play: the chances were there but the finishing was not.", "Oyun dengesinde dar bir yenilgi: fırsatlar vardı ama bitiricilik yoktu."))
+		else:
+			lines.append(I18N.tr2("A difficult afternoon: the opponent controlled the better chances and punished the gaps.", "Zor bir gün: rakip daha iyi fırsatları kontrol etti ve boşlukları cezalandırdı."))
+	lines.append(I18N.tr2("xG %.2f - %.2f · possession %d%% · shots %d - %d · on target %d - %d.", "xG %.2f - %.2f · topla oynama %d%% · şut %d - %d · isabetli %d - %d.") % [
+		xg_us, xg_them, int(us.get("possession", 50)), int(us.get("shots", 0)), int(them.get("shots", 0)),
+		int(us.get("on_target", 0)), int(them.get("on_target", 0))])
+	var talk = _result.get("team_talk", {})
+	if typeof(talk) == TYPE_DICTIONARY and not talk.is_empty():
+		var tnote: String = str(talk.get("note_tr", talk.get("note", ""))) if I18N.lang == "tr" else str(talk.get("note", ""))
+		lines.append(I18N.tr2("Team talk: ", "Takım konuşması: ") + tnote)
+	var motm_id := str(_result.get("motm", ""))
+	if motm_id != "":
+		for pr in _result.get("player_ratings", []):
+			if str(pr.get("id", "")) == motm_id:
+				lines.append(I18N.tr2("Man of the match: %s (%.1f).", "Maçın adamı: %s (%.1f).") % [str(pr.get("short_name", pr.get("name", "?"))), float(pr.get("rating", 0.0))])
+				break
+	var joined := "\n".join(PackedStringArray(lines))
+	return joined
+
+
+func _next_match_text() -> String:
+	if _app == null or _app.career == null:
+		return ""
+	var nm: Dictionary = _app.career.next_match()
+	if nm.is_empty():
+		return I18N.t("NEXT MATCH NONE")
+	var home_obj = nm.get("home", null)
+	var away_obj = nm.get("away", null)
+	var hn: String = str(home_obj.name) if typeof(home_obj) == TYPE_OBJECT else str(home_obj)
+	var an: String = str(away_obj.name) if typeof(away_obj) == TYPE_OBJECT else str(away_obj)
+	var kind := str(nm.get("kind", "league"))
+	var comp_txt := I18N.tr2("League", "Lig")
+	if kind == "cup":
+		comp_txt = I18N.tr2("Cup", "Kupa")
+	elif kind == "continental":
+		comp_txt = I18N.tr2("Continental", "Avrupa")
+	var home_id := str(home_obj.id) if typeof(home_obj) == TYPE_OBJECT else str(home_obj)
+	var venue := I18N.tr2("Home", "Ev sahibi") if str(_user_club.id if _user_club != null else "") == home_id else I18N.tr2("Away", "Deplasman")
+	var rnd_lbl := I18N.tr2("Round %d", "Hafta %d") % (int(nm.get("round", 0)) + 1)
+	return "%s  ·  %s  ·  %s - %s (%s)" % [comp_txt, rnd_lbl, hn, an, venue]
+
+
+func _ft_stat_row(parent: VBoxContainer, label_text: String, hv: String, av: String) -> void:
+	var row := UI.hbox(6)
+	parent.add_child(row)
+	var hl := UI.label(hv, 12, UI.TEXT, true)
+	hl.custom_minimum_size = Vector2(56, 0)
+	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	row.add_child(hl)
+	var ll := UI.label(label_text, 11, UI.MUTED)
+	ll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(ll)
+	var al := UI.label(av, 12, UI.TEXT, true)
+	al.custom_minimum_size = Vector2(56, 0)
+	al.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(al)
+
+
+func _rating_chip(rating: float) -> PanelContainer:
+	var chip := PanelContainer.new()
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = _rating_color(rating)
+	csb.set_corner_radius_all(4)
+	csb.content_margin_left = 6
+	csb.content_margin_right = 6
+	csb.content_margin_top = 1
+	csb.content_margin_bottom = 1
+	chip.add_theme_stylebox_override("panel", csb)
+	chip.custom_minimum_size = Vector2(42, 0)
+	var rl := UI.label("%.1f" % rating, 12, Color.WHITE, true)
+	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chip.add_child(rl)
+	return chip
+
+
+func _populate_ft_key_events() -> void:
+	if _ft_key_box == null:
+		return
+	var goals_txt := I18N.tr2("GOAL", "GOL")
+	var pen_txt := I18N.tr2("PENALTY", "PENALTI")
+	var yellow_txt := I18N.tr2("YELLOW CARD", "SARI KART")
+	var red_txt := I18N.tr2("RED CARD", "KIRMIZI KART")
+	var injury_txt := I18N.tr2("INJURY", "SAKATLIK")
+	var talk_txt := I18N.tr2("TEAM TALK", "TAKIM KONUŞMASI")
+	var half_txt := I18N.t("HALF TIME")
+	var count := 0
+	var world = _app.career.world
+	for ev in _result.get("events", []):
+		var etype := str(ev.get("type", ""))
+		var minute: int = int(ev.get("minute", 0))
+		var team := str(ev.get("team", "home"))
+		var text := ""
+		var col := UI.TEXT
+		if etype == "goal":
+			var p = world.players.get(str(ev.get("player", "")))
+			var pname: String = p.short_name() if p != null else str(ev.get("player", ""))
+			text = "%d'  %s  %s  (%s)" % [minute, goals_txt, pname, _team_name_for(team)]
+			col = UI.GOLD
+		elif etype == "penalty":
+			var p2 = world.players.get(str(ev.get("player", "")))
+			text = "%d'  %s  %s  (%s)" % [minute, pen_txt, p2.short_name() if p2 != null else "?", _team_name_for(team)]
+			col = _accent
+		elif etype == "yellow":
+			var p3 = world.players.get(str(ev.get("player", "")))
+			text = "%d'  %s  %s  (%s)" % [minute, yellow_txt, p3.short_name() if p3 != null else "?", _team_name_for(team)]
+			col = UI.GOLD
+		elif etype == "red":
+			var p4 = world.players.get(str(ev.get("player", "")))
+			text = "%d'  %s  %s  (%s)" % [minute, red_txt, p4.short_name() if p4 != null else "?", _team_name_for(team)]
+			col = UI.RED
+		elif etype == "injury":
+			var p5 = world.players.get(str(ev.get("player", "")))
+			text = "%d'  %s  %s  (%s)" % [minute, injury_txt, p5.short_name() if p5 != null else "?", _team_name_for(team)]
+			col = UI.GOLD
+		elif etype == "talk" and team == _user_side:
+			text = "%d'  %s  %s" % [minute, talk_txt, str(ev.get("text", "")).replace("Team talk: ", "")]
+			col = _accent
+		elif etype == "half":
+			text = "%d'  %s  %d - %d" % [minute, half_txt, int(_result.get("home_goals", 0)) if minute == 45 else 0, 0]
+			# Use the actual first-half score from the event text when available.
+			text = "%d'  %s" % [minute, half_txt]
+			col = UI.MUTED
+		else:
+			continue
+		_ft_key_box.add_child(UI.label(text, 12, col))
+		count += 1
+	if count == 0:
+		_ft_key_box.add_child(UI.label(I18N.tr2("No key events recorded.", "Kayda değer olay yok."), 12, UI.MUTED))
+
+
+func _build_ft_panel() -> void:
+	if _ft_panel != null:
+		remove_child(_ft_panel)
+		_ft_panel.queue_free()
+		_ft_panel = null
+	_ft_panel = Control.new()
+	_ft_panel.name = "FullTimePanel"
+	_ft_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ft_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_ft_panel)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_top", 92)
+	margin.add_theme_constant_override("margin_bottom", 148)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ft_panel.add_child(margin)
+	var card := _styled_panel(Color(0.05, 0.07, 0.09, 0.97), 12, 18, 12, UI.OUTLINE)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	margin.add_child(card)
+	var root := UI.vbox(7)
+	card.add_child(root)
+
+	# Header: full time, competition, score and result badge.
+	var head := UI.hbox(12)
+	root.add_child(head)
+	head.add_child(UI.label(I18N.t("FULL TIME"), 22, UI.GOLD, true))
+	head.add_child(UI.label(_comp_name.to_upper(), 11, UI.MUTED, true))
+	head.add_child(UI.spacer())
+	var hg: int = int(_result.get("home_goals", 0))
+	var ag: int = int(_result.get("away_goals", 0))
+	var home_name := str(_result.get("home_name", "Home"))
+	var away_name := str(_result.get("away_name", "Away"))
+	var score_txt := UI.label("%s  %d - %d  %s" % [home_name, hg, ag, away_name], 20, Color.WHITE, true)
+	score_txt.clip_text = true
+	head.add_child(score_txt)
+	var ours: int = hg if _user_side == "home" else ag
+	var theirs: int = ag if _user_side == "home" else hg
+	var badge_txt := I18N.t("WIN") if ours > theirs else (I18N.t("DRAW") if ours == theirs else I18N.t("LOSS"))
+	var badge_col := UI.GREEN_LIGHT if ours > theirs else (UI.GOLD if ours == theirs else UI.RED)
+	var badge := _styled_panel(Color(badge_col.r, badge_col.g, badge_col.b, 0.18), 5, 10, 3, badge_col)
+	head.add_child(badge)
+	badge.add_child(UI.label(badge_txt, 12, badge_col, true))
+	root.add_child(UI.divider())
+
+	# Body: assessment / key events / stats.
+	var body := UI.hbox(18)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(body)
+
+	var left := UI.vbox(5)
+	left.custom_minimum_size = Vector2(320, 0)
+	body.add_child(left)
+	left.add_child(UI.label(I18N.t("MANAGER ASSESSMENT"), 11, UI.MUTED, true))
+	_ft_assessment_lbl = UI.wrapped_label(_assessment_text(), 13, UI.TEXT)
+	left.add_child(_ft_assessment_lbl)
+	left.add_child(UI.divider())
+	left.add_child(UI.label(I18N.t("NEXT MATCH"), 11, UI.MUTED, true))
+	_ft_next_lbl = UI.wrapped_label(_next_match_text(), 13, UI.GOLD)
+	left.add_child(_ft_next_lbl)
+
+	var middle := UI.vbox(5)
+	middle.custom_minimum_size = Vector2(298, 0)
+	body.add_child(middle)
+	middle.add_child(UI.label(I18N.t("KEY EVENTS"), 11, UI.MUTED, true))
+	var kscroll := _ht_scroll()
+	kscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	middle.add_child(kscroll)
+	_ft_key_box = UI.vbox(3)
+	_ft_key_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	kscroll.add_child(_ft_key_box)
+	_populate_ft_key_events()
+
+	var right := UI.vbox(4)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(right)
+	right.add_child(UI.label(I18N.t("MATCH STATS"), 11, UI.MUTED, true))
+	_ft_stats_box = UI.vbox(2)
+	right.add_child(_ft_stats_box)
+	var st: Dictionary = _result.get("stats", {})
+	var hs: Dictionary = st.get("home", {})
+	var as_: Dictionary = st.get("away", {})
+	if not hs.is_empty() and not as_.is_empty():
+		_ft_stat_row(_ft_stats_box, I18N.tr2("Possession %", "Topla oynama %"), "%d%%" % int(hs.get("possession", 50)), "%d%%" % int(as_.get("possession", 50)))
+		_ft_stat_row(_ft_stats_box, I18N.tr2("Shots", "Şut"), str(int(hs.get("shots", 0))), str(int(as_.get("shots", 0))))
+		_ft_stat_row(_ft_stats_box, I18N.tr2("On target", "İsabetli şut"), str(int(hs.get("on_target", 0))), str(int(as_.get("on_target", 0))))
+		_ft_stat_row(_ft_stats_box, "xG", "%.2f" % float(hs.get("xg", 0.0)), "%.2f" % float(as_.get("xg", 0.0)))
+		_ft_stat_row(_ft_stats_box, I18N.tr2("Corners", "Korner"), str(int(hs.get("corners", 0))), str(int(as_.get("corners", 0))))
+		_ft_stat_row(_ft_stats_box, I18N.tr2("Fouls", "Faul"), str(int(hs.get("fouls", 0))), str(int(as_.get("fouls", 0))))
+		_ft_stat_row(_ft_stats_box, I18N.tr2("Passes", "Pas"), str(int(hs.get("passes", 0))), str(int(as_.get("passes", 0))))
+		_ft_stat_row(_ft_stats_box, I18N.tr2("Pass accuracy", "Pas isabeti"), "%d%%" % int(hs.get("pass_accuracy", 0)), "%d%%" % int(as_.get("pass_accuracy", 0)))
+		_ft_stat_row(_ft_stats_box, I18N.tr2("Saves", "Kurtarış"), str(int(hs.get("saves", 0))), str(int(as_.get("saves", 0))))
+	right.add_child(UI.divider())
+	right.add_child(UI.label(I18N.t("TOP PERFORMERS"), 11, UI.MUTED, true))
+	var prs: Array = _result.get("player_ratings", [])
+	var shown := 0
+	for pr in prs:
+		if shown >= 4:
+			break
+		var prow := UI.hbox(6)
+		right.add_child(prow)
+		var ttag := "EV" if str(pr.get("team", "home")) == "home" else "DEP"
+		if I18N.lang == "tr":
+			ttag = "EV" if str(pr.get("team", "home")) == "home" else "DEP"
+		var tag_lbl := UI.label(ttag, 9, UI.MUTED, true)
+		tag_lbl.custom_minimum_size = Vector2(22, 0)
+		prow.add_child(tag_lbl)
+		var pn := UI.label(str(pr.get("short_name", pr.get("name", "?"))), 12, UI.TEXT, true)
+		pn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pn.clip_text = true
+		prow.add_child(pn)
+		if str(pr.get("id", "")) == str(_result.get("motm", "")):
+			prow.add_child(UI.label("MOTM", 9, UI.GOLD, true))
+		prow.add_child(_rating_chip(float(pr.get("rating", 0.0))))
+		shown += 1
+	if shown == 0:
+		right.add_child(UI.label("—", 12, UI.MUTED))
+
+	var foot := UI.hbox(8)
+	root.add_child(foot)
+	foot.add_child(UI.label(I18N.tr2("Full player ratings: RATINGS · Return to the hub: CONTINUE", "Tüm oyuncu puanları: PUANLAR · Kariyere dönüş: DEVAM ET"), 11, UI.MUTED))
+	foot.add_child(UI.spacer())
+	if _ratings_btn != null and _ratings_btn.visible:
+		foot.add_child(UI.small_button(I18N.t("RATINGS"), Callable(self, "_on_toggle_ratings")))
 
 
 func _on_toggle_ratings() -> void:
@@ -1007,9 +2368,9 @@ func _build_ratings_panel() -> void:
 
 	var head := UI.hbox(14)
 	root.add_child(head)
-	head.add_child(UI.label("PLAYER RATINGS", 26, UI.GOLD, true))
+	head.add_child(UI.label(I18N.t("PLAYER RATINGS"), 26, UI.GOLD, true))
 	head.add_child(UI.spacer())
-	head.add_child(UI.small_button("CLOSE", Callable(self, "_on_toggle_ratings")))
+	head.add_child(UI.small_button(I18N.t("CLOSE"), Callable(self, "_on_toggle_ratings")))
 	root.add_child(UI.wrapped_label("Ratings come from the simulated match: goals, assists, passes, tackles, saves, cards, minutes played and the result.", 13, UI.MUTED))
 
 	var cols := UI.hbox(28)
@@ -1093,4 +2454,7 @@ func _build_ratings_panel() -> void:
 
 
 func _on_continue() -> void:
+	if _second_half_started and not _finalized and _app != null:
+		_finalized = true
+		_app.finalize_match()
 	_app.finish_match()

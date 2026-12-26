@@ -157,6 +157,7 @@ static func start_match(world, home, away, rng, plans_in: Dictionary = {}) -> Di
 			"lineup": pre[key]["lineup"], "subs": subs1,
 			"instructions": plans_in.get(key, {}).get("instructions", {}),
 			"ai_plan": bool(plans_in.get(key, {}).get("ai_plan", false)),
+			"live_changes": plans_in.get(key, {}).get("live_changes", []).duplicate(true),
 		}
 	hp1["weather"] = plans_in.get("weather", {})
 	var first = S.new()
@@ -259,12 +260,17 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}) -> Dic
 		var instr_second: Dictionary = plans_in.get(key, {}).get("instructions", {})
 		if bool(given.get("ai_plan", false)) and ht.has("instructions") and not ht["instructions"].is_empty():
 			instr_second = ht["instructions"]
+		var second_changes: Array = []
+		for ch in given.get("live_changes", []):
+			if typeof(ch) == TYPE_DICTIONARY and int(ch.get("minute", 0)) > 45:
+				second_changes.append(ch.duplicate(true))
 		hp2[half_key] = {
 			"lineup": ht["lineup"], "formation": ht["formation"],
 			"tactics": ht["tactics"], "stamina": ht["stamina"], "subs": ht["subs"],
 			"unavailable": unavailable, "injured": injured,
 			"instructions": instr_second,
 			"ai_plan": bool(given.get("ai_plan", false)),
+			"live_changes": second_changes,
 		}
 		ht_plans[key] = {"ht_subs": ht["ht_subs"]}
 	hp2["weather"] = plans_in.get("weather", {})
@@ -291,14 +297,16 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}) -> Dic
 				continue
 			clean_events.append(ev)
 		res["events"] = clean_events
-	S.apply_match_stats(world, res, rng)
+	var defer_world: bool = bool(user_plan.get("defer_world", false))
+	if not defer_world:
+		apply_match_stats(world, res, rng)
 	if not talk_applied.is_empty():
 		var tkey: String = str(talk_applied["side"])
 		var tg: int = int(res["home_goals"]) if tkey == "home" else int(res["away_goals"])
 		var og: int = int(res["away_goals"]) if tkey == "home" else int(res["home_goals"])
 		var dm: int = TeamTalk.post_match_morale(str(talk_applied["id"]), bool(talk_applied["leading"]), tg, og)
 		talk_applied["morale"] = dm
-		if dm != 0:
+		if dm != 0 and not defer_world:
 			for pid in res["player_stats"].keys():
 				if not world.players.has(pid):
 					continue
@@ -335,11 +343,27 @@ func run_half(world, home, away, rng, minute_offset: int, half_plan: Dictionary 
 			pending.append({"minute": int(s.get("minute", 60)), "side": 0 if key == "home" else 1, "out": str(s.get("out", "")), "in": str(s.get("in", ""))})
 	pending.sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
 	var sub_i := 0
+	# Live tactical interventions: formation/tactics/team-talk applied at a
+	# minute during the half (human manager changes from the touchline panel).
+	var pending_changes: Array = []
+	for key in ["home", "away"]:
+		var cside: int = 0 if key == "home" else 1
+		for ch in half_plan.get(key, {}).get("live_changes", []):
+			if typeof(ch) != TYPE_DICTIONARY:
+				continue
+			var c: Dictionary = ch.duplicate(true)
+			c["side"] = cside
+			pending_changes.append(c)
+	pending_changes.sort_custom(func(a, b): return int(a.get("minute", 0)) < int(b.get("minute", 0)))
+	var chg_i := 0
 	for tick in range(HALF_TICKS):
 		_minute = minute_offset + int(float(tick) * DT / 60.0)
 		while sub_i < pending.size() and int(pending[sub_i]["minute"]) <= _minute:
 			_execute_sub(pending[sub_i])
 			sub_i += 1
+		while chg_i < pending_changes.size() and int(pending_changes[chg_i].get("minute", 0)) <= _minute:
+			_apply_live_change(pending_changes[chg_i])
+			chg_i += 1
 		_tick(tick)
 		_ball_frames.append(float(_ball["pos"].x))
 		_ball_frames.append(float(_ball["pos"].y))
@@ -501,11 +525,16 @@ static func merge_halves(r1: Dictionary, r2: Dictionary, home, away, ht_plans: D
 		if int(a["minute"]) != int(b["minute"]):
 			return int(a["minute"]) < int(b["minute"])
 		return str(a["team"]) < str(b["team"]))
+	var stamina_all := {}
+	for pid in r1.get("stamina", {}).keys():
+		stamina_all[pid] = float(r1["stamina"][pid])
+	for pid in r2.get("stamina", {}).keys():
+		stamina_all[pid] = float(r2["stamina"][pid])
 	return {
 		"home_id": home.id, "away_id": away.id,
 		"home_name": home.name, "away_name": away.name,
 		"home_goals": hg, "away_goals": ag,
-		"events": events, "stats": stats,
+		"events": events, "stats": stats, "stamina": stamina_all,
 		"lineups": {"home": r1["lineups"]["home"], "away": r1["lineups"]["away"]},
 		"ratings": {"home": snappedf(tot[0] / maxf(1.0, float(cnt[0])), 0.1), "away": snappedf(tot[1] / maxf(1.0, float(cnt[1])), 0.1)},
 		"player_ratings": player_ratings, "motm": motm, "player_stats": combined,
@@ -801,6 +830,140 @@ func _execute_sub(s: Dictionary) -> void:
 	ev["out"] = out_id
 	ev["player"] = in_id
 	_sub_log.append({"minute": _minute, "team": "home" if side == 0 else "away", "in": in_id, "out": out_id})
+
+
+static func _pos_group(pos: String) -> String:
+	match pos:
+		"GK":
+			return "GK"
+		"DC", "DL", "DR":
+			return "DEF"
+		"DM", "MC", "ML", "MR":
+			return "MID"
+		"AMC", "AML", "AMR", "ST":
+			return "ATT"
+	return "MID"
+
+
+func _apply_live_change(ch: Dictionary) -> void:
+	## Applies a touchline intervention at the minute it happens: a new
+	## formation, tactical sliders or a team talk. Used by live re-simulation.
+	var side: int = int(ch.get("side", 0))
+	if side < 0 or side > 1:
+		return
+	if ch.has("tactics") and typeof(ch["tactics"]) == TYPE_DICTIONARY:
+		var base: Dictionary = _home_tac if side == 0 else _away_tac
+		var nt: Dictionary = base.duplicate()
+		for k in ch["tactics"].keys():
+			nt[k] = clampi(int(ch["tactics"][k]), 1, 5)
+		if side == 0:
+			_home_tac = nt
+		else:
+			_away_tac = nt
+		_tac_cache.erase(side)
+	if ch.has("formation") and str(ch["formation"]) != "":
+		_change_formation(side, str(ch["formation"]))
+	if ch.has("team_talk") and str(ch["team_talk"]) != "" and str(ch["team_talk"]) != "none":
+		_apply_live_talk(side, str(ch["team_talk"]))
+
+
+func _change_formation(side: int, formation: String) -> void:
+	## Re-assigns the on-pitch players to a new formation's slots and anchors
+	## them to the new base positions without teleporting them across the pitch.
+	if not ClubData.FORMATION_SLOTS.has(formation):
+		return
+	var slots: Array = ClubData.FORMATION_SLOTS[formation]
+	var active: Array = []
+	for i in range(22):
+		var pl = _players[i]
+		if int(pl["side"]) != side:
+			continue
+		if bool(pl.get("finalized", false)) or bool(pl.get("subbed_off", false)) or _off(pl):
+			continue
+		active.append(i)
+	if active.size() < 2:
+		return
+	var assigned := {}
+	var used := {}
+	var gk_slot_i: int = slots.find("GK")
+	var gk_idx := -1
+	for i in active:
+		if str(_players[i]["slot"]) == "GK" or str(_players[i]["p"].position) == "GK":
+			gk_idx = i
+			break
+	if gk_slot_i >= 0 and gk_idx >= 0:
+		assigned[gk_slot_i] = gk_idx
+		used[gk_idx] = true
+	for si in range(slots.size()):
+		if assigned.has(si):
+			continue
+		var slot: String = str(slots[si])
+		var role: String = str(ROLE_OF.get(slot, "MID"))
+		var best_i := -1
+		var best_score := -999.0
+		for i in active:
+			if used.has(i):
+				continue
+			var pl = _players[i]
+			var old_slot: String = str(pl["slot"])
+			var old_role: String = str(pl.get("role", ROLE_OF.get(old_slot, "MID")))
+			var nat_pos: String = str(pl["p"].position)
+			var score := 0.0
+			if old_slot == slot:
+				score += 6.0
+			if old_role == role:
+				score += 3.0
+			if nat_pos == slot:
+				score += 4.0
+			elif _pos_group(nat_pos) == role:
+				score += 2.0
+			elif (role == "DEF" and _pos_group(nat_pos) == "MID") or (role == "ATT" and _pos_group(nat_pos) == "MID"):
+				score += 0.8
+			score += float(pl["p"].overall) * 0.01
+			if score > best_score:
+				best_score = score
+				best_i = i
+		if best_i >= 0:
+			assigned[si] = best_i
+			used[best_i] = true
+	var counts := {}
+	for si in assigned.keys():
+		var slot2: String = str(slots[si])
+		var cnt: int = int(counts.get(slot2, 0)) + 1
+		counts[slot2] = cnt
+		var pl2 = _players[int(assigned[si])]
+		pl2["slot"] = slot2
+		pl2["role"] = "GK" if slot2 == "GK" else str(ROLE_OF.get(slot2, "MID"))
+		var b: Vector2 = _base_for(slot2, cnt)
+		if side == 1:
+			b = Vector2(-b.x, -b.y)
+		pl2["base"] = b
+
+
+func _apply_live_talk(side: int, talk_id: String) -> void:
+	var TeamTalk = load("res://scripts/core/team_talk.gd")
+	var gf: int = _side_score(side)
+	var ga: int = _side_score(1 - side)
+	var eff: Dictionary = TeamTalk.effect(talk_id, gf > ga, gf - ga)
+	var tdelta: Dictionary = eff.get("tactics", {})
+	if not tdelta.is_empty():
+		var base: Dictionary = _home_tac if side == 0 else _away_tac
+		var nt: Dictionary = base.duplicate()
+		for tk in tdelta.keys():
+			nt[tk] = clampi(int(nt.get(tk, 3)) + int(tdelta[tk]), 1, 5)
+		if side == 0:
+			_home_tac = nt
+		else:
+			_away_tac = nt
+		_tac_cache.erase(side)
+	var sd: float = float(eff.get("stamina", 0.0))
+	var morale: int = int(eff.get("morale", 0))
+	for i in range(22):
+		var pl = _players[i]
+		if int(pl["side"]) == side and not _off(pl):
+			pl["stamina"] = clampf(float(pl["stamina"]) + sd, 0.5, 1.0)
+			pl["confidence"] = clampf(float(pl.get("confidence", 0.5)) + 0.035 * float(morale), 0.0, 1.0)
+	_add_event("talk", side, -1, "Team talk: %s" % str(eff["label"]), 0.0, 0.0)
 
 
 func _empty_stats() -> Dictionary:
@@ -3012,6 +3175,7 @@ func _build_half_result(home, away) -> Dictionary:
 		"events": _events, "stats": _stats,
 		"lineups": {"home": _home_xi, "away": _away_xi},
 		"ratings": {"home": _team_rating(0), "away": _team_rating(1)},
+		"stamina": _stamina_map(),
 		"player_stats": _player_stats.duplicate(true), "subs": _sub_log.duplicate(true),
 		"end_lineups": {"home": _side_ids(0), "away": _side_ids(1)},
 		"plan_history": _review_history.duplicate(true),
@@ -3021,6 +3185,15 @@ func _build_half_result(home, away) -> Dictionary:
 			"players": _frames, "ball": _ball_frames,
 		},
 	}
+
+
+func _stamina_map() -> Dictionary:
+	## Remaining energy (0.35-1.0) for every player currently in a rig slot.
+	var out := {}
+	for i in range(22):
+		var pl = _players[i]
+		out[str(pl["id"])] = snappedf(clampf(float(pl.get("stamina", 1.0)), 0.0, 1.0), 0.01)
+	return out
 
 
 func _side_ids(side: int) -> Array:
@@ -3114,3 +3287,24 @@ static func apply_match_stats(world, res: Dictionary, rng) -> void:
 		mp.morale = mini(100, int(mp.morale) + 3)
 	# Player realism: confidence from ratings/result, dressing-room bonds.
 	PlayerRealism.post_match_update(world, res)
+
+
+static func apply_world_result(world, res: Dictionary, rng) -> void:
+	## Applies the world side effects of a finished match exactly once. Used by
+	## the interactive flow, where the second half may be re-simulated with
+	## live touchline changes before the final result is committed.
+	apply_match_stats(world, res, rng)
+	var talk: Dictionary = res.get("team_talk", {})
+	if talk.is_empty():
+		return
+	var dm: int = int(talk.get("morale", 0))
+	var tkey: String = str(talk.get("side", ""))
+	if dm == 0 or (tkey != "home" and tkey != "away"):
+		return
+	for pid in res.get("player_stats", {}).keys():
+		if not world.players.has(pid):
+			continue
+		var pst: Dictionary = res["player_stats"][pid]
+		if int(pst.get("minutes", 0)) > 0 and str(pst.get("team", "")) == tkey:
+			var wp = world.players[pid]
+			wp.morale = clampi(int(wp.morale) + dm, 0, 100)

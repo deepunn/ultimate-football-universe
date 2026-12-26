@@ -12,40 +12,64 @@ const ORDER := ["calm", "demand", "praise", "warn", "none"]
 const TALKS := {
 	"calm": {
 		"label": "Stay calm, keep our shape",
+		"label_tr": "Sakin olun, şeklimizi koruyun",
 		"hint": "A composed, cautious second half: safer passing and a deeper line, with fresh enough legs.",
+		"hint_tr": "Sakin ve temkinli bir ikinci yarı: daha güvenli paslar, daha derin bir savunma hattı ve taze bacaklar.",
 	},
 	"demand": {
 		"label": "Demand more in the second half",
+		"label_tr": "İkinci yarıda daha fazlasını isteyin",
 		"hint": "Push higher and take more risks on the ball, but tired legs. Morale rises with a result and drops after a defeat.",
+		"hint_tr": "Daha yükseğe çıkın ve top kaybı riskini göze alın; ancak bacaklar yorulur. Sonuçla moral yükselir, yenilgide düşer.",
 	},
 	"praise": {
 		"label": "Praise the first-half effort",
+		"label_tr": "İlk yarıdaki çabayı övün",
 		"hint": "Confidence and fresh legs, no tactical change. Always lifts morale.",
+		"hint_tr": "Özgüven ve taze bacaklar, taktik değişikliği yok. Morali her zaman yükseltir.",
 	},
 	"warn": {
 		"label": "Warn them about complacency",
+		"label_tr": "Rehavete karşı uyarın",
 		"hint": "When leading: protect the lead and save legs. When not leading: fires them forward, but the mood sours if it fails.",
+		"hint_tr": "Öndeyken: skoru koruyun ve enerji tasarrufu yapın. Gerideyken: takımı ileri sürükler, ancak işe yaramazsa moral bozulur.",
 	},
 	"none": {
 		"label": "Say nothing",
+		"label_tr": "Hiçbir şey söylemeyin",
 		"hint": "No changes to the second half and no morale effect.",
+		"hint_tr": "İkinci yarıya etkisi ve moral değişimi yok.",
 	},
+}
+
+const NOTES_TR := {
+	"calm": "Takım sakin görünüyor ve şeklini koruyor.",
+	"demand": "Sahaya ateşli çıkıyorlar ve daha yükseğe basıyorlar.",
+	"praise": "Övgü soyunma odasının moralini yükseltti.",
+	"warn_lead": "Liderliği korumaya odaklanmış durumdalar.",
+	"warn_chase": "Uyarı onları ileri itiyor ama atmosfer gergin.",
+	"none": "Takım konuşması yapılmadı.",
 }
 
 const TACTIC_LABELS := {"mentality": "mentality", "pressing": "pressing", "passing_risk": "passing risk"}
 
 
-static func options() -> Array:
+static func options(lang: String = "en") -> Array:
 	var out: Array = []
 	for id in ORDER:
-		out.append({"id": id, "label": str(TALKS[id]["label"]), "hint": str(TALKS[id]["hint"])})
+		var tr: bool = lang == "tr"
+		out.append({
+			"id": id,
+			"label": str(TALKS[id]["label_tr" if tr else "label"]),
+			"hint": str(TALKS[id]["hint_tr" if tr else "hint"]),
+		})
 	return out
 
 
-static func label_of(talk_id: String) -> String:
+static func label_of(talk_id: String, lang: String = "en") -> String:
 	if not TALKS.has(talk_id):
-		return str(TALKS["none"]["label"])
-	return str(TALKS[talk_id]["label"])
+		talk_id = "none"
+	return str(TALKS[talk_id]["label_tr" if lang == "tr" else "label"])
 
 
 static func effect(talk_id: String, leading: bool = false, diff: int = 0) -> Dictionary:
@@ -86,28 +110,35 @@ static func effect(talk_id: String, leading: bool = false, diff: int = 0) -> Dic
 		_:
 			id = "none"
 			note = "No team talk."
+	var note_tr: String = str(NOTES_TR.get("warn_lead" if id == "warn" and leading else ("warn_chase" if id == "warn" else id), note))
 	return {
-		"id": id, "label": label_of(id), "tactics": tactics, "stamina": stamina,
-		"morale": morale, "result_morale": result_morale, "note": note,
+		"id": id, "label": label_of(id), "label_tr": label_of(id, "tr"), "tactics": tactics, "stamina": stamina,
+		"morale": morale, "result_morale": result_morale, "note": note, "note_tr": note_tr,
 		"summary": summary(tactics, stamina, morale, result_morale),
+		"summary_tr": summary(tactics, stamina, morale, result_morale, "tr"),
 	}
 
 
-static func summary(tactics: Dictionary, stamina: float, morale: int, result_morale: Dictionary = {}) -> String:
+static func summary(tactics: Dictionary, stamina: float, morale: int, result_morale: Dictionary = {}, lang: String = "en") -> String:
 	var parts: Array = []
+	var tr: bool = lang == "tr"
+	var lab := {"mentality": "zihniyet", "pressing": "pres", "passing_risk": "pas riski"} if tr else TACTIC_LABELS
 	for k in tactics.keys():
 		var v: int = int(tactics[k])
 		if v != 0:
-			parts.append("%s %+d" % [str(TACTIC_LABELS.get(k, k)), v])
+			parts.append("%s %+d" % [str(lab.get(k, k)), v])
 	if is_equal_approx(stamina, 0.0):
-		parts.append("stamina unchanged")
+		parts.append("enerji değişmez" if tr else "stamina unchanged")
 	else:
-		parts.append("stamina %+d%%" % int(round(stamina * 100.0)))
+		parts.append(("enerji %+d%%" if tr else "stamina %+d%%") % int(round(stamina * 100.0)))
 	if morale != 0:
-		parts.append("morale %+d" % morale)
+		parts.append(("moral %+d" if tr else "morale %+d") % morale)
 	if not result_morale.is_empty():
-		parts.append("result morale %+d win / %+d draw / %+d loss" % [int(result_morale.get("win", 0)), int(result_morale.get("draw", 0)), int(result_morale.get("loss", 0))])
-	return "Second half: " + ", ".join(parts) + "."
+		if tr:
+			parts.append("sonuç morali %+d galibiyet / %+d beraberlik / %+d yenilgi" % [int(result_morale.get("win", 0)), int(result_morale.get("draw", 0)), int(result_morale.get("loss", 0))])
+		else:
+			parts.append("result morale %+d win / %+d draw / %+d loss" % [int(result_morale.get("win", 0)), int(result_morale.get("draw", 0)), int(result_morale.get("loss", 0))])
+	return ("İkinci yarı: " if tr else "Second half: ") + ", ".join(parts) + "."
 
 
 static func post_match_morale(talk_id: String, leading: bool, goals_for: int, goals_against: int) -> int:

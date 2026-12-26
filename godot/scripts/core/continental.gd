@@ -30,15 +30,34 @@ const COMP_DEFS := {
 ## Country code -> confederation (covers the shipped database and the
 ## fictional generator; unknown countries fall back to UEFA).
 const COUNTRY_CONF := {
-	"TR": "UEFA", "EN": "UEFA", "ES": "UEFA", "DE": "UEFA", "IT": "UEFA", "FR": "UEFA",
-	"NL": "UEFA", "PT": "UEFA", "BE": "UEFA", "SC": "UEFA", "AT": "UEFA", "CH": "UEFA",
-	"GR": "UEFA", "RU": "UEFA", "UA": "UEFA", "PL": "UEFA", "CZ": "UEFA", "DK": "UEFA",
-	"SE": "UEFA", "NO": "UEFA", "HR": "UEFA", "RS": "UEFA", "RO": "UEFA", "HU": "UEFA",
-	"BG": "UEFA", "IL": "UEFA",
-	"BR": "CONMEBOL", "AR": "CONMEBOL",
-	"US": "CONCACAF", "MX": "CONCACAF",
-	"SA": "AFC", "JP": "AFC", "KR": "AFC", "QA": "AFC", "AE": "AFC", "AU": "AFC",
-	"MA": "CAF", "EG": "CAF", "ZA": "CAF",
+	# UEFA
+	"TR": "UEFA", "EN": "UEFA", "SC": "UEFA", "WL": "UEFA", "NI": "UEFA", "IE": "UEFA",
+	"ES": "UEFA", "DE": "UEFA", "IT": "UEFA", "FR": "UEFA", "NL": "UEFA", "PT": "UEFA",
+	"BE": "UEFA", "AT": "UEFA", "CH": "UEFA", "GR": "UEFA", "RU": "UEFA", "UA": "UEFA",
+	"PL": "UEFA", "CZ": "UEFA", "DK": "UEFA", "SE": "UEFA", "NO": "UEFA", "FI": "UEFA",
+	"IS": "UEFA", "HR": "UEFA", "RS": "UEFA", "RO": "UEFA", "HU": "UEFA", "BG": "UEFA",
+	"IL": "UEFA", "AL": "UEFA", "AD": "UEFA", "AM": "UEFA", "AZ": "UEFA", "BY": "UEFA",
+	"BA": "UEFA", "CY": "UEFA", "EE": "UEFA", "FO": "UEFA", "GE": "UEFA", "GI": "UEFA",
+	"KZ": "UEFA", "XK": "UEFA", "LV": "UEFA", "LT": "UEFA", "LU": "UEFA", "MT": "UEFA",
+	"MD": "UEFA", "ME": "UEFA", "MK": "UEFA", "SK": "UEFA", "SI": "UEFA",
+	# CONMEBOL
+	"BR": "CONMEBOL", "AR": "CONMEBOL", "BO": "CONMEBOL", "CL": "CONMEBOL", "CO": "CONMEBOL",
+	"EC": "CONMEBOL", "PY": "CONMEBOL", "PE": "CONMEBOL", "UY": "CONMEBOL", "VE": "CONMEBOL",
+	# CONCACAF
+	"US": "CONCACAF", "MX": "CONCACAF", "CA": "CONCACAF", "CR": "CONCACAF", "CU": "CONCACAF",
+	"DO": "CONCACAF", "SV": "CONCACAF", "JM": "CONCACAF", "NCA": "CONCACAF", "PR": "CONCACAF",
+	# AFC
+	"SA": "AFC", "JP": "AFC", "KR": "AFC", "QA": "AFC", "AE": "AFC", "AU": "AFC", "BH": "AFC",
+	"CN": "AFC", "HK": "AFC", "IN": "AFC", "ID": "AFC", "IR": "AFC", "IQ": "AFC", "JO": "AFC",
+	"KG": "AFC", "LB": "AFC", "MY": "AFC", "OM": "AFC", "PH": "AFC", "SG": "AFC", "SY": "AFC",
+	"TJ": "AFC", "TH": "AFC", "TM": "AFC", "UZ": "AFC", "VN": "AFC",
+	# CAF
+	"MA": "CAF", "EG": "CAF", "ZA": "CAF", "DZ": "CAF", "AO": "CAF", "BW": "CAF", "CM": "CAF",
+	"CD": "CAF", "ET": "CAF", "GH": "CAF", "CI": "CAF", "KE": "CAF", "LY": "CAF", "MW": "CAF",
+	"ML": "CAF", "NA": "CAF", "NG": "CAF", "RW": "CAF", "SN": "CAF", "TZ": "CAF", "TN": "CAF",
+	"UG": "CAF", "ZM": "CAF", "ZW": "CAF",
+	# OFC
+	"NZ": "OFC",
 }
 const FIRST_ROUND_AT := 5
 const GROUP_ROUNDS := 6

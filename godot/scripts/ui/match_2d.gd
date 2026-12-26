@@ -6,6 +6,7 @@ extends Control
 
 signal finished
 signal halted
+signal event_applied(ev: Dictionary)
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Commentary = preload("res://scripts/core/commentary.gd")
@@ -15,11 +16,19 @@ const PITCH_L := 105.0
 const PITCH_W := 68.0
 const HALF_L := 52.5
 const HALF_W := 34.0
-const MATCH_DURATION := 150.0  # default: full match in 2.5 real minutes (watchable)
+const REAL_MATCH_SECONDS := 5400.0  # a full 90 minutes at 1x (real-time clock)
+const ACTION_PASS := 0.30
+const ACTION_SHOT := 0.55
+const ACTION_DIVE := 0.62
+const ACTION_HEADER := 0.50
+const ACTION_TACKLE := 0.48
+const ACTION_INTERCEPT := 0.40
+const ACTION_CONTROL := 0.34
+const ACTION_TURN := 0.36
 
 const SKIN_TONES := [Color("F1C7A3"), Color("E0AC7E"), Color("C68863"), Color("8D5524"), Color("5C3317"), Color("F5D0B0")]
 const HAIR_TONES := [Color("1B1410"), Color("2C1E12"), Color("4A2E17"), Color("7A5127"), Color("C9A45C"), Color("101010"), Color("5B3A1E")]
-const CAMERA_MODES := ["broadcast", "full", "tactical", "ball", "free"]
+const CAMERA_MODES := ["broadcast", "full", "tactical", "ball", "free", "important"]
 const TEX_GRASS := "res://assets/textures/pitch_grass_albedo.png"
 const TEX_CROWD := "res://assets/textures/crowd_stands.png"
 const TEX_GLOW := "res://assets/textures/glow.png"
@@ -31,7 +40,7 @@ var _events: Array = []
 var _event_index := 0
 var _minute := 0.0
 var _speed_mult := 1.0
-var _speed := 90.0 / MATCH_DURATION
+var _speed := 90.0 / REAL_MATCH_SECONDS
 var _time := 0.0
 var _finished := false
 var _pause_at := -1.0
@@ -57,6 +66,8 @@ var _tl_frames := 0
 var _tl_ball_frames := 0
 var _home_lineup: Array = []
 var _away_lineup: Array = []
+var _captain_home := -1
+var _captain_away := -1
 
 # Display state
 var _pos: Array = []
@@ -64,6 +75,9 @@ var _p_speed := PackedFloat32Array()
 var _p_phase := PackedFloat32Array()
 var _p_skin: Array = []
 var _p_hair: Array = []
+var _p_look: Array = []
+var _p_facing: Array = []
+var _p_prev_target: Array = []
 var _ball := Vector3.ZERO
 var _ball_speed := 0.0
 var _ball_trail: Array = []
@@ -85,6 +99,9 @@ var _cam_zoom := 1.0
 var _cam_zoom_target := 1.0
 var _free_pan := Vector2.ZERO
 var _dragging := false
+var _zoom_user := 1.0
+var _touch_pts := {}
+var _pinch_dist := 0.0
 
 # Colours
 var _home_color := Color("1B5E3B")
@@ -104,6 +121,24 @@ var _goal_flash := 0.0
 var _scorer_name := ""
 var _carrier_idx := -1
 
+# Presentation actions / key-event overlays
+var _action_kind := ""
+var _action_idx := -1
+var _action_time := 0.0
+var _action_total := 0.3
+var _action_dir := 1.0
+var _ctx_cool := 0.0
+var _frustration_idx := -1
+var _frustration_time := 0.0
+var _toast_text := ""
+var _toast_sub := ""
+var _toast_time := 0.0
+var _toast_total := 2.2
+var _toast_col := Color.WHITE
+var _important_time := 0.0
+var _last_mover_idx := -1
+var _last_carrier_idx := -1
+
 var _font: Font
 var _scale := 10.0
 var _origin := Vector2.ZERO
@@ -112,21 +147,14 @@ var _origin := Vector2.ZERO
 func setup(world, result: Dictionary) -> void:
 	_world = world
 	_result = result
-	_events = result.get("events", []).duplicate(true)
-	var tl: Dictionary = result.get("timeline", {})
-	if not tl.is_empty():
-		_tl_players = tl.get("players", PackedFloat32Array())
-		_tl_ball = tl.get("ball", PackedFloat32Array())
-		_tl_record = int(tl.get("record_every", 5))
-		_tl_frames = _tl_players.size() / 44
-		_tl_ball_frames = _tl_ball.size() / 3
-	var lineups: Dictionary = result.get("lineups", {})
-	var hlu: Array = lineups.get("home", [])
-	var alu: Array = lineups.get("away", [])
-	_home_lineup = hlu.duplicate()
-	_away_lineup = alu.duplicate()
-	var home = world.clubs.get(result.get("home_id", ""))
-	var away = world.clubs.get(result.get("away_id", ""))
+	_font = UI.bold_font()
+	_load_textures()
+	_home_color = Color("1B5E3B")
+	_away_color = Color("B71C1C")
+	_home_alt = Color("FFFFFF")
+	_away_alt = Color("111111")
+	var home = world.clubs.get(result.get("home_id", "")) if world != null else null
+	var away = world.clubs.get(result.get("away_id", "")) if world != null else null
 	if home != null:
 		_home_color = _hex(home.primary_color, _home_color)
 		_home_alt = _hex(home.secondary_color, Color.WHITE)
@@ -139,23 +167,211 @@ func setup(world, result: Dictionary) -> void:
 		_home_color = _home_color.darkened(0.45)
 	if _away_color.get_luminance() > 0.8:
 		_away_color = _away_color.darkened(0.45)
-	_font = UI.bold_font()
-	_load_textures()
 	_home_pattern = _kit_pattern(result.get("home_id", ""))
 	_away_pattern = _kit_pattern(result.get("away_id", ""))
 	_pos.clear()
-	for i in range(22):
-		_pos.append(Vector2.ZERO)
 	_p_speed.resize(22)
 	_p_phase.resize(22)
-	_p_skin.clear()
-	_p_hair.clear()
+	_p_facing.clear()
+	_p_prev_target.clear()
 	for i in range(22):
-		_p_skin.append(SKIN_TONES[(i * 7919 + 13) % SKIN_TONES.size()])
-		_p_hair.append(HAIR_TONES[(i * 5077 + 5) % HAIR_TONES.size()])
+		_pos.append(Vector2.ZERO)
+		_p_speed[i] = 0.0
+		_p_phase[i] = 0.0
+		_p_facing.append(Vector2(0, 1) if i < 11 else Vector2(0, -1))
+		_p_prev_target.append(Vector2.ZERO)
 	_ball = Vector3(0, 0.11, 0)
 	_ball_trail.clear()
 	_confetti.clear()
+	_load_result_data(result, 0.0, false)
+
+
+func _initial_lineups(result: Dictionary) -> void:
+	var lineups: Dictionary = result.get("lineups", {})
+	var hlu: Array = lineups.get("home", [])
+	var alu: Array = lineups.get("away", [])
+	if not hlu.is_empty():
+		_home_lineup = hlu.duplicate()
+	if not alu.is_empty():
+		_away_lineup = alu.duplicate()
+
+
+func _load_timeline(result: Dictionary) -> void:
+	var tl: Dictionary = result.get("timeline", {})
+	if tl.is_empty():
+		return
+	_tl_players = tl.get("players", PackedFloat32Array())
+	_tl_ball = tl.get("ball", PackedFloat32Array())
+	_tl_record = maxi(1, int(tl.get("record_every", 5)))
+	_tl_frames = _tl_players.size() / 44
+	_tl_ball_frames = _tl_ball.size() / 3
+
+
+func _load_result_data(result: Dictionary, cutoff: float, second_context: bool) -> void:
+	## Rebuilds events/timeline/lineups and silently replays everything up to
+	## `cutoff` (used at setup, second-half resume and live re-simulations).
+	_result = result
+	_events = result.get("events", []).duplicate(true)
+	_load_timeline(result)
+	_home_lineup = []
+	_away_lineup = []
+	_initial_lineups(result)
+	_home_goals = 0
+	_away_goals = 0
+	_event_index = 0
+	_last_goal_minute = -1.0
+	last_event_minute = 0
+	last_event_team = ""
+	var last_ev: Dictionary = {}
+	var has_half_marker: bool = false
+	for ev in _events:
+		if str(ev.get("type", "")) == "half":
+			has_half_marker = true
+			break
+	var apply_ht_subs: bool = has_half_marker and cutoff >= 45.0 and cutoff < 46.0
+	var next_index := 0
+	for i in range(_events.size()):
+		var ev: Dictionary = _events[i]
+		var em: float = float(ev.get("minute", 0))
+		if em > cutoff:
+			next_index = i
+			break
+		next_index = i + 1
+		var etype: String = str(ev.get("type", ""))
+		if etype == "half":
+			continue
+		if etype == "sub":
+			_sub_lineup_silent(ev)
+		elif etype == "goal":
+			if str(ev.get("team", "home")) == "home":
+				_home_goals += 1
+			else:
+				_away_goals += 1
+			_last_goal_minute = em
+		last_ev = ev
+	_event_index = next_index
+	if apply_ht_subs:
+		# Half-time substitutions are on the pitch from the restart, even
+		# though their event marker sits on minute 46.
+		for ev2 in _events:
+			var em2: float = float(ev2.get("minute", 0))
+			if em2 > 46.0:
+				break
+			if str(ev2.get("type", "")) == "sub" and em2 > cutoff:
+				_sub_lineup_silent(ev2)
+	if has_half_marker and cutoff <= 45.5:
+		last_ev = {}
+	if not last_ev.is_empty():
+		last_event_minute = int(last_ev.get("minute", 0))
+		last_event_team = str(last_ev.get("team", ""))
+		last_event_text = Commentary.line(last_ev, _world, str(_result.get("home_name", "Home")), str(_result.get("away_name", "Away")), _home_goals, _away_goals)
+	elif second_context or (has_half_marker and cutoff >= 45.0):
+		last_event_text = "Second half"
+	else:
+		last_event_text = "Kick-off"
+	_refresh_looks()
+
+
+func _sub_lineup_silent(ev: Dictionary) -> void:
+	var team: String = str(ev.get("team", "home"))
+	var out_id: String = str(ev.get("out", ""))
+	var in_id: String = str(ev.get("player", ""))
+	if out_id == "" or in_id == "":
+		return
+	var line: Array = _home_lineup if team == "home" else _away_lineup
+	var li: int = line.find(out_id)
+	if li >= 0:
+		line[li] = in_id
+
+
+func refresh_result(result: Dictionary, keep_minute: bool = true) -> void:
+	## Live re-simulation refresh: keeps the clock/action state, rebuilds the
+	## timeline and recomputes score, lineup and event cursor for the current
+	## minute so nothing already shown is replayed or lost.
+	_cancel_replay()
+	var cutoff: float = _minute if keep_minute else 0.0
+	_load_result_data(result, cutoff, cutoff > 45.0)
+	_replay_pending = 0.0
+	_celebrate = 0.0
+	_action_time = 0.0
+	_action_kind = ""
+	_toast_time = 0.0
+	if not keep_minute:
+		_minute = 0.0
+		_event_index = 0
+		_home_goals = 0
+		_away_goals = 0
+		_last_goal_minute = -1.0
+		last_event_text = "Kick-off"
+		_refresh_looks()
+		queue_redraw()
+
+
+func get_zoom() -> float:
+	return _zoom_user
+
+
+func _make_look(pid: String, idx: int) -> Dictionary:
+	## Deterministic Taso-card-style identity per player id: skin tone, hair
+	## style/colour, build, height, facial hair and boots stay stable across
+	## matches and differ between squad members.
+	var h1: int = absi(hash(pid + "|skin")) if pid != "" else (idx * 7919 + 13)
+	var h2: int = absi(hash(pid + "|hair")) if pid != "" else (idx * 5077 + 5)
+	var h3: int = absi(hash(pid + "|body")) if pid != "" else (idx * 3571 + 3)
+	var skin: Color = SKIN_TONES[h1 % SKIN_TONES.size()]
+	var hair_styles: Array = ["short", "buzz", "curly", "long", "afro", "ponytail", "short", "bald"]
+	var hair_style: String = str(hair_styles[(h2 / 7) % hair_styles.size()])
+	var hair_col: Color = HAIR_TONES[h2 % HAIR_TONES.size()]
+	if hair_style == "bald":
+		hair_col = skin.darkened(0.12)
+	var builds: Array = [0.88, 0.94, 1.0, 1.0, 1.06, 1.12]
+	var heights: Array = [0.94, 0.97, 1.0, 1.02, 1.05, 1.08]
+	var boot_palette: Array = [Color("101418"), Color("F2F2F2"), Color("FFD54F"), Color("E53935"), Color("1E88E5"), Color("43A047")]
+	return {
+		"skin": skin,
+		"skin_dark": skin.darkened(0.16),
+		"hair_style": hair_style,
+		"hair_col": hair_col,
+		"build": float(builds[h3 % builds.size()]),
+		"height": float(heights[(h3 / 5) % heights.size()]),
+		"beard": (h1 / 11) % 5,
+		"boots": boot_palette[(h2 / 13) % boot_palette.size()],
+		"gloves": Color("F4F6F8"),
+	}
+
+
+func _rig_player_id(k: int) -> String:
+	var is_home: bool = k < 11
+	var ci: int = k if is_home else k - 11
+	var lu: Array = _home_lineup if is_home else _away_lineup
+	if ci >= 0 and ci < lu.size():
+		return str(lu[ci])
+	return ""
+
+
+func _refresh_looks() -> void:
+	## Rebuilds all 22 appearance records and team captains from current lineups.
+	_p_look.clear()
+	_p_skin.clear()
+	_p_hair.clear()
+	_captain_home = -1
+	_captain_away = -1
+	var home_best := -1.0
+	var away_best := -1.0
+	for k in range(22):
+		var pid: String = _rig_player_id(k)
+		var look: Dictionary = _make_look(pid, k)
+		_p_look.append(look)
+		_p_skin.append(look["skin"])
+		_p_hair.append(look["hair_col"])
+		if _world != null and _world.players.has(pid):
+			var lead: float = float(_world.players[pid].leadership)
+			if k < 11 and lead > home_best:
+				home_best = lead
+				_captain_home = k
+			elif k >= 11 and lead > away_best:
+				away_best = lead
+				_captain_away = k
 
 
 func _load_tex(path: String, max_w: int = 0, mipmaps: bool = false) -> Texture2D:
@@ -253,10 +469,11 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_update_confetti(delta)
+	_update_camera(delta)
+	_update_presentation(delta)
 	if _replay_active:
 		_minute = minf(_replay_until, _minute + delta * _speed * _speed_mult)
 		_sample_timeline(delta)
-		_update_camera(delta)
 		queue_redraw()
 		if _minute >= _replay_until:
 			_replay_active = false
@@ -273,12 +490,7 @@ func _process(delta: float) -> void:
 		_replay_pending = maxf(0.0, _replay_pending - delta)
 		if _replay_pending == 0.0 and has_replay():
 			replay_last_goal()
-	if _celebrate > 0.0:
-		_celebrate = maxf(0.0, _celebrate - delta)
-	if _goal_flash > 0.0:
-		_goal_flash = maxf(0.0, _goal_flash - delta)
 	_sample_timeline(delta)
-	_update_camera(delta)
 	queue_redraw()
 	if _pause_at > 0.0 and _minute >= _pause_at:
 		_paused = true
@@ -294,8 +506,47 @@ func _process(delta: float) -> void:
 		finished.emit()
 
 
+func _start_action(kind: String, idx: int, duration: float, dir: float = 1.0) -> void:
+	if idx < 0 or idx >= 22:
+		return
+	_action_kind = kind
+	_action_idx = idx
+	_action_time = duration
+	_action_total = maxf(duration, 0.05)
+	_action_dir = dir
+
+
+func _show_toast(text: String, sub: String, col: Color, duration: float = 2.2) -> void:
+	_toast_text = text
+	_toast_sub = sub
+	_toast_col = col
+	_toast_time = duration
+	_toast_total = maxf(duration, 0.1)
+
+
+func _update_presentation(delta: float) -> void:
+	if _action_time > 0.0:
+		_action_time = maxf(0.0, _action_time - delta)
+		if _action_time == 0.0:
+			_action_kind = ""
+			_action_idx = -1
+	if _celebrate > 0.0:
+		_celebrate = maxf(0.0, _celebrate - delta)
+	if _goal_flash > 0.0:
+		_goal_flash = maxf(0.0, _goal_flash - delta)
+	if _frustration_time > 0.0:
+		_frustration_time = maxf(0.0, _frustration_time - delta)
+	if _toast_time > 0.0:
+		_toast_time = maxf(0.0, _toast_time - delta)
+	if _important_time > 0.0:
+		_important_time = maxf(0.0, _important_time - delta)
+	if _ctx_cool > 0.0:
+		_ctx_cool = maxf(0.0, _ctx_cool - delta)
+
+
 func _apply_event(ev: Dictionary) -> void:
 	var team: String = str(ev.get("team", "home"))
+	var etype: String = str(ev.get("type", ""))
 	last_event_minute = int(ev.get("minute", 0))
 	last_event_team = team
 	var pname := ""
@@ -303,7 +554,15 @@ func _apply_event(ev: Dictionary) -> void:
 		var p = _world.players.get(ev.get("player", ""))
 		if p != null:
 			pname = p.short_name()
-	match str(ev["type"]):
+	var rig: int = _rig_index_for(str(ev.get("player", "")), team)
+	var team_col: Color = _home_color if team == "home" else _away_color
+	var team_accent: Color = team_col.lightened(0.30)
+	var dir: float = 1.0
+	if rig >= 0:
+		var gk_pos: Vector2 = _pos[rig]
+		if absf(_ball.z - gk_pos.y) > 0.4:
+			dir = 1.0 if _ball.z > gk_pos.y else -1.0
+	match etype:
 		"goal":
 			if team == "home":
 				_home_goals += 1
@@ -314,8 +573,48 @@ func _apply_event(ev: Dictionary) -> void:
 			_celebrate = 2.8
 			_goal_flash = 0.0 if reduced_motion else 2.2
 			_scorer_name = pname
-			_scorer_idx = _rig_index_for(str(ev.get("player", "")), team)
+			_scorer_idx = rig
 			_spawn_confetti(team)
+			_start_action("shot", rig, ACTION_SHOT, dir)
+			_important_time = 4.0
+		"penalty":
+			_start_action("shot", rig, ACTION_SHOT, dir)
+			_important_time = 3.2
+			_show_toast("PENALTY!", pname, Color("FFD54F"), 2.2)
+		"save":
+			_start_action("dive", rig, ACTION_DIVE, dir)
+			_important_time = 2.8
+			var save_big: bool = float(ev.get("xg", 0.0)) >= 0.22
+			_show_toast("SAVE!", ("KEY CHANCE · " + pname) if save_big else pname, Color("7FD8FF"), 1.9)
+		"miss":
+			_start_action("shot", rig, ACTION_SHOT, dir)
+			if rig >= 0:
+				_frustration_idx = rig
+				_frustration_time = 2.0
+			_important_time = 1.8
+			var miss_big: bool = float(ev.get("xg", 0.0)) >= 0.22
+			_show_toast("OFF TARGET", ("KEY CHANCE · " + pname) if miss_big else pname, Color("F0B45A"), 1.5)
+		"pass":
+			_start_action("pass", rig, ACTION_PASS, dir)
+		"offside":
+			_start_action("frustration", rig, ACTION_CONTROL, dir)
+			_show_toast("OFFSIDE", pname, Color("F0B45A"), 1.4)
+		"corner":
+			_start_action("pass", rig, ACTION_PASS, dir)
+		"freekick":
+			_start_action("pass", rig, ACTION_PASS, dir)
+		"yellow":
+			_start_action("tackle", rig, ACTION_TACKLE, dir)
+			_show_toast("YELLOW CARD", pname, Color("FFD54F"), 1.6)
+		"red":
+			_start_action("tackle", rig, ACTION_TACKLE, dir)
+			_important_time = 2.4
+			_show_toast("RED CARD", pname, Color("EF5350"), 2.2)
+		"injury":
+			if rig >= 0:
+				_frustration_idx = rig
+				_frustration_time = 2.4
+			_show_toast("INJURY", pname, Color("F0B45A"), 1.8)
 		"sub":
 			var out_id := str(ev.get("out", ""))
 			var in_id := str(ev.get("player", ""))
@@ -323,7 +622,18 @@ func _apply_event(ev: Dictionary) -> void:
 			var li := line.find(out_id)
 			if li >= 0 and in_id != "":
 				line[li] = in_id
+			_refresh_looks()
+			_start_action("walk", rig, ACTION_CONTROL, dir)
+			var out_name := out_id
+			if _world != null:
+				var outp = _world.players.get(out_id)
+				if outp != null:
+					out_name = outp.short_name()
+			_show_toast("SUBSTITUTION", "%s  ▶  %s" % [pname, out_name], team_accent, 1.6)
+		"talk":
+			_show_toast("TEAM TALK", "", team_accent, 1.4)
 	last_event_text = Commentary.line(ev, _world, str(_result.get("home_name", "Home")), str(_result.get("away_name", "Away")), _home_goals, _away_goals)
+	event_applied.emit(ev)
 
 
 func _rig_index_for(player_id: String, team: String) -> int:
@@ -343,19 +653,41 @@ func _sample_timeline(delta: float) -> void:
 	var i1: int = mini(i0 + 1, _tl_frames - 1)
 	var t: float = clampf(fi - float(i0), 0.0, 1.0)
 	var smooth: float = clampf(delta * 10.0, 0.0, 1.0)
+	var ball_flat := Vector2(_ball.x, _ball.z)
 	for k in range(22):
 		var o0: int = (i0 * 22 + k) * 2
 		var o1: int = (i1 * 22 + k) * 2
 		var a := Vector2(_tl_players[o0], _tl_players[o0 + 1])
 		var b := Vector2(_tl_players[o1], _tl_players[o1 + 1])
+		var target: Vector2 = a.lerp(b, t)
 		_p_speed[k] = lerpf(_p_speed[k], clampf(a.distance_to(b) / float(_tl_record), 0.0, 10.0), smooth)
-		_pos[k] = (_pos[k] as Vector2).lerp(a.lerp(b, t), smooth)
+		_pos[k] = (_pos[k] as Vector2).lerp(target, smooth)
+		var prev: Vector2 = _p_prev_target[k]
+		var moved: Vector2 = target - prev
+		_p_prev_target[k] = target
+		var facing: Vector2 = _p_facing[k]
+		if moved.length() > 0.003:
+			var nf: Vector2 = moved.normalized()
+			var old_f: Vector2 = facing
+			if old_f.dot(nf) < -0.25 and _p_speed[k] > 1.1 and _ctx_cool <= 0.0 and _action_time <= 0.0 and k != _carrier_idx:
+				_start_action("turn", k, ACTION_TURN, 1.0 if nf.y >= 0.0 else -1.0)
+				_ctx_cool = 0.45
+			facing = facing.lerp(nf, clampf(delta * 5.0, 0.0, 1.0))
+			if facing.length() > 0.01:
+				facing = facing.normalized()
+		elif _p_speed[k] < 0.45 and target.distance_to(ball_flat) < 6.0:
+			var to_ball: Vector2 = ball_flat - target
+			if to_ball.length() > 0.35:
+				facing = facing.lerp(to_ball.normalized(), clampf(delta * 4.0, 0.0, 1.0))
+		_p_facing[k] = facing
+		_p_phase[k] += delta * (2.2 + _p_speed[k] * 2.6)
 	var bi: int = clampi(int(tick), 0, _tl_ball_frames - 1)
 	var bj: int = mini(bi + 1, _tl_ball_frames - 1)
 	var bt: float = clampf(tick - float(bi), 0.0, 1.0)
 	var bp0 := Vector3(_tl_ball[bi * 3], _tl_ball[bi * 3 + 1], _tl_ball[bi * 3 + 2])
 	var bp1 := Vector3(_tl_ball[bj * 3], _tl_ball[bj * 3 + 1], _tl_ball[bj * 3 + 2])
-	_ball = _ball.lerp(bp0.lerp(bp1, bt), smooth)
+	var target_ball: Vector3 = bp0.lerp(bp1, bt)
+	_ball = _ball.lerp(target_ball, smooth)
 	_ball_speed = lerpf(_ball_speed, bp0.distance_to(bp1), smooth)
 	if _ball_trail.is_empty() or (_ball_trail[_ball_trail.size() - 1] as Vector3).distance_to(_ball) > 0.22:
 		if _ball_speed > 0.06 or _ball.y > 0.35:
@@ -364,15 +696,59 @@ func _sample_timeline(delta: float) -> void:
 				_ball_trail.pop_front()
 	elif _ball_speed < 0.02 and _ball_trail.size() > 0:
 		_ball_trail.pop_front()
-	for k in range(22):
-		_p_phase[k] += delta * (3.0 + _p_speed[k] * 2.4)
 	_carrier_idx = -1
 	var best := 1.6
+	var ball2 := Vector2(_ball.x, _ball.z)
 	for k in range(22):
-		var d: float = (_pos[k] as Vector2).distance_to(Vector2(_ball.x, _ball.z))
+		var d: float = (_pos[k] as Vector2).distance_to(ball2)
 		if d < best:
 			best = d
 			_carrier_idx = k
+	if _carrier_idx != _last_carrier_idx:
+		if _carrier_idx >= 0 and _last_carrier_idx >= 0 and _action_time <= 0.0 and _ctx_cool <= 0.0:
+			var prev_side_home: bool = _last_carrier_idx < 11
+			var new_side_home: bool = _carrier_idx < 11
+			if prev_side_home != new_side_home:
+				_start_action("intercept", _carrier_idx, ACTION_INTERCEPT, 1.0 if (_pos[_carrier_idx] as Vector2).y >= (_pos[_last_carrier_idx] as Vector2).y else -1.0)
+			else:
+				_start_action("control", _carrier_idx, ACTION_CONTROL, 1.0)
+			_ctx_cool = 0.42
+		_last_carrier_idx = _carrier_idx
+	_update_actions(delta, ball2)
+
+
+func _update_actions(delta: float, ball2: Vector2) -> void:
+	if _action_time > 0.0 or _ctx_cool > 0.0 or _celebrate > 0.0:
+		return
+	if _ball.y > 0.85 and _ball_speed > 0.05:
+		var nearest := -1
+		var nd := 2.4
+		for k in range(22):
+			var d: float = (_pos[k] as Vector2).distance_to(ball2)
+			if d < nd:
+				nd = d
+				nearest = k
+		if nearest >= 0:
+			var p: Vector2 = _pos[nearest]
+			_start_action("header", nearest, ACTION_HEADER, 1.0 if ball2.y >= p.y else -1.0)
+			_ctx_cool = 1.1
+			return
+	if _carrier_idx >= 0 and _ball_speed < 0.9:
+		var carrier_pos: Vector2 = _pos[_carrier_idx]
+		var nearest_opp := -1
+		var od := 1.25
+		for k in range(22):
+			if (_carrier_idx < 11) == (k < 11):
+				continue
+			var d2: float = (_pos[k] as Vector2).distance_to(carrier_pos)
+			if d2 < od:
+				od = d2
+				nearest_opp = k
+		if nearest_opp >= 0 and _p_speed[_carrier_idx] > 0.8:
+			var cpos: Vector2 = _pos[_carrier_idx]
+			var opos: Vector2 = _pos[nearest_opp]
+			_start_action("tackle", nearest_opp, ACTION_TACKLE, 1.0 if cpos.y >= opos.y else -1.0)
+			_ctx_cool = 1.25
 
 
 func _view_margin() -> float:
@@ -383,23 +759,34 @@ func _view_margin() -> float:
 
 func _update_camera(delta: float) -> void:
 	var zoom_target := 1.0
+	var focus := Vector2.ZERO
 	match _camera_mode:
 		"broadcast":
-			zoom_target = 1.05
-			_cam_target = Vector2(_ball.x * 0.72, _ball.z * 0.72)
+			zoom_target = 1.12
+			focus = Vector2(_ball.x * 0.72, _ball.z * 0.72)
+			if _important_time > 0.0:
+				zoom_target = 1.58
+				focus = Vector2(_ball.x, _ball.z)
 		"full", "tactical":
 			zoom_target = 1.0 if _camera_mode == "full" else 1.05
-			_cam_target = Vector2.ZERO
+			focus = Vector2.ZERO
 		"ball":
 			zoom_target = 2.2
-			_cam_target = Vector2(_ball.x, _ball.z)
+			focus = Vector2(_ball.x, _ball.z)
 		"free":
 			zoom_target = 1.8
-			_cam_target = _free_pan
+			focus = _free_pan
+		"important":
+			zoom_target = 2.0 if _important_time > 0.0 else 1.7
+			focus = Vector2(_ball.x, _ball.z)
+		_:
+			zoom_target = 1.12
+			focus = Vector2(_ball.x * 0.72, _ball.z * 0.72)
+	zoom_target = clampf(zoom_target * _zoom_user, 0.65, 3.6)
+	_cam_target = focus
 	# Clamp so the pitch never leaves the viewport.
 	var margin := _view_margin()
 	var avail := size - Vector2(margin * 2.0, margin * 2.0)
-	# For zoomed follow modes the clamp is computed from the fitted scale.
 	var fit_margin := 24.0
 	var fit_avail := size - Vector2(fit_margin * 2.0, fit_margin * 2.0)
 	var base: float = minf(fit_avail.x / PITCH_L, fit_avail.y / PITCH_W)
@@ -407,27 +794,48 @@ func _update_camera(delta: float) -> void:
 	if zoom_target <= 1.06:
 		base = minf(avail.x / PITCH_L, avail.y / PITCH_W)
 		scale = base * zoom_target
-	var half_view := size * 0.5 / scale
+	var half_view := size * 0.5 / maxf(scale, 0.01)
 	var max_c := Vector2(maxf(0.0, HALF_W - half_view.x), maxf(0.0, HALF_L - half_view.y))
 	_cam_target.x = clampf(_cam_target.x, -max_c.x, max_c.x)
 	_cam_target.y = clampf(_cam_target.y, -max_c.y, max_c.y)
-	_cam_zoom = lerpf(_cam_zoom, zoom_target, clampf(delta * 2.2, 0.0, 1.0))
-	_cam_center = _cam_center.lerp(_cam_target, clampf(delta * 3.0, 0.0, 1.0))
+	_cam_zoom = lerpf(_cam_zoom, zoom_target, clampf(delta * 2.6, 0.0, 1.0))
+	var follow: float = 4.6 if _important_time > 0.0 or _camera_mode == "ball" or _camera_mode == "important" else 3.0
+	_cam_center = _cam_center.lerp(_cam_target, clampf(delta * follow, 0.0, 1.0))
 
 
-# ------------------------------------------------------------------ input (free camera)
+# ------------------------------------------------------------------ input (zoom + touch pan)
 
 func _gui_input(event: InputEvent) -> void:
-	if _camera_mode != "free":
-		return
 	if event is InputEventMouseButton:
-		_dragging = event.pressed
-	elif event is InputEventMouseMotion and _dragging:
-		_free_pan -= event.relative / maxf(_scale, 0.1)
-	elif event is InputEventScreenDrag:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+			_zoom_user = clampf(_zoom_user * 1.1, 0.65, 2.4)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+			_zoom_user = clampf(_zoom_user / 1.1, 0.65, 2.4)
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			_dragging = event.pressed
+			if _dragging and _camera_mode == "free":
+				_free_pan = _cam_center
+	elif event is InputEventMouseMotion and _dragging and _camera_mode == "free":
 		_free_pan -= event.relative / maxf(_scale, 0.1)
 	elif event is InputEventScreenTouch:
+		if event.pressed:
+			_touch_pts[event.index] = event.position
+		else:
+			_touch_pts.erase(event.index)
+		_pinch_dist = 0.0
 		_dragging = event.pressed
+		if event.pressed and _camera_mode == "free":
+			_free_pan = _cam_center
+	elif event is InputEventScreenDrag:
+		_touch_pts[event.index] = event.position
+		if _touch_pts.size() >= 2:
+			var pts: Array = _touch_pts.keys()
+			var d: float = (_touch_pts[pts[0]] as Vector2).distance_to(_touch_pts[pts[1]])
+			if _pinch_dist > 1.0 and d > 1.0:
+				_zoom_user = clampf(_zoom_user * (d / _pinch_dist), 0.65, 2.4)
+			_pinch_dist = d
+		elif _camera_mode == "free":
+			_free_pan -= event.relative / maxf(_scale, 0.1)
 
 
 # ------------------------------------------------------------------ drawing
@@ -824,30 +1232,25 @@ func _pitch_box(a: Vector2, b: Vector2, color: Color, width: float) -> void:
 	_line_px(_screen(Vector2(a.x, b.y)), _screen(a), color, width)
 
 
+func _ellipse(center: Vector2, rx: float, ry: float, col: Color, segments: int = 12) -> void:
+	if rx <= 0.05 or ry <= 0.05:
+		return
+	if minf(rx, ry) < 1.6:
+		draw_circle(center, (rx + ry) * 0.5, col)
+		return
+	var pts := PackedVector2Array()
+	for i in range(segments):
+		var a: float = TAU * float(i) / float(segments)
+		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+	draw_colored_polygon(pts, col)
+
+
 func _draw_players() -> void:
 	# Draw in pitch-length order so the nearer player overlaps correctly.
 	var order: Array = []
 	for k in range(22):
 		order.append([(_pos[k] as Vector2).y, k])
 	order.sort_custom(func(a, b): return a[0] > b[0])
-	# Captains: the highest-leadership player in each starting XI.
-	var home_cap := -1
-	var away_cap := -1
-	var home_best := -1.0
-	var away_best := -1.0
-	for k in range(22):
-		var is_home_k: bool = k < 11
-		var ci_k: int = k if is_home_k else k - 11
-		var lu_k: Array = _home_lineup if is_home_k else _away_lineup
-		var pid_k: String = str(lu_k[ci_k]) if ci_k < lu_k.size() else ""
-		if _world != null and _world.players.has(pid_k):
-			var lead_k: float = float(_world.players[pid_k].leadership)
-			if is_home_k and lead_k > home_best:
-				home_best = lead_k
-				home_cap = k
-			elif not is_home_k and lead_k > away_best:
-				away_best = lead_k
-				away_cap = k
 	for entry in order:
 		var k: int = int(entry[1])
 		var is_home: bool = k < 11
@@ -858,114 +1261,345 @@ func _draw_players() -> void:
 		var alt: Color = _home_alt if is_home else _away_alt
 		var pattern: int = _home_pattern if is_home else _away_pattern
 		var num := 0
-		var pid: String = str(lineup[club_idx]) if club_idx < lineup.size() else ""
+		var pid: String = str(lineup[club_idx]) if club_idx >= 0 and club_idx < lineup.size() else ""
 		if _world != null and _world.players.has(pid):
 			num = int(_world.players[pid].squad_number)
-		_draw_player(_pos[k], kit, alt, is_gk, num, _p_speed[k], _p_phase[k], k, k == home_cap or k == away_cap, pattern)
+		_draw_player(_pos[k], kit, alt, is_gk, num, _p_speed[k], _p_phase[k], k, k == _captain_home or k == _captain_away, pattern)
+
+
+func _fallback_look(idx: int) -> Dictionary:
+	return {
+		"skin": SKIN_TONES[(idx * 3 + 1) % SKIN_TONES.size()],
+		"skin_dark": SKIN_TONES[(idx * 3 + 1) % SKIN_TONES.size()].darkened(0.16),
+		"hair_style": "short",
+		"hair_col": HAIR_TONES[(idx * 2) % HAIR_TONES.size()],
+		"build": 1.0,
+		"height": 1.0,
+		"beard": 0,
+		"boots": Color("101418"),
+		"gloves": Color("F4F6F8"),
+	}
+
+
+func _draw_limb(a: Vector2, b: Vector2, col: Color, width: float) -> void:
+	draw_line(a, b, col, width)
+	draw_circle(b, width * 0.5, col)
 
 
 func _draw_player(p: Vector2, kit: Color, alt: Color, is_gk: bool, num: int, speed: float, phase: float, idx: int, is_captain: bool = false, pattern: int = 0) -> void:
+	var look: Dictionary = _p_look[idx] if idx >= 0 and idx < _p_look.size() else _fallback_look(idx)
+	var skin: Color = look.get("skin", Color("E0AC7E"))
+	var skin_dark: Color = look.get("skin_dark", skin.darkened(0.16))
+	var hair_col: Color = look.get("hair_col", HAIR_TONES[0])
+	var build: float = float(look.get("build", 1.0))
+	var height: float = float(look.get("height", 1.0))
+	var beard: int = int(look.get("beard", 0))
+	var boots: Color = look.get("boots", Color("101418"))
+	var gloves: Color = look.get("gloves", Color("F4F6F8"))
 	var s := _screen(p)
 	# 2.5D depth cue: figures nearer the bottom of the screen read slightly larger.
 	var depth: float = clampf((p.x + HALF_W) / PITCH_W, 0.0, 1.0)
-	var ds: float = lerpf(0.88, 1.12, depth)
-	var r: float = maxf(3.4, _scale * 0.64) * ds
-	var amp: float = clampf(speed / 8.0, 0.0, 1.0)
-	var swing: float = sin(phase) * amp * r * 1.05
-	var walk_phase: float = phase * 0.7
-	# Soft two-lobe ground shadow.
-	draw_circle(s + Vector2(r * 0.34, r * 0.55), r * 0.98, Color(0, 0, 0, 0.24))
-	draw_circle(s + Vector2(r * 0.58, r * 0.46), r * 0.60, Color(0, 0, 0, 0.16))
+	var ds: float = lerpf(0.86, 1.14, depth)
+	var r: float = maxf(4.0, _scale * 0.70) * ds * height
+	var facing: Vector2 = _p_facing[idx] if idx >= 0 and idx < _p_facing.size() else Vector2(0, 1)
+	var dir: float = 1.0 if facing.y >= 0.0 else -1.0
+	var action := ""
+	var ap := 0.0
+	if _action_time > 0.0 and _action_idx == idx:
+		action = _action_kind
+		ap = clampf(1.0 - _action_time / _action_total, 0.0, 1.0)
+		if action == "pass" or action == "shot" or action == "dive":
+			dir = _action_dir if absf(_action_dir) > 0.01 else dir
+		elif action == "tackle":
+			dir = _action_dir if absf(_action_dir) > 0.01 else dir
+	var pulse: float = sin(ap * PI)
+	var celebrate_me: bool = _celebrate > 0.0 and idx == _scorer_idx
+	var frustrated: bool = _frustration_time > 0.0 and idx == _frustration_idx
+	var amp: float = clampf(speed / 7.5, 0.0, 1.0)
+	var walking: bool = amp < 0.28
+	var stride_amp: float = amp if not walking else 0.22
+	# Ground shadow: soft two-lobe ellipse that shrinks when airborne.
+	var lift_px := 0.0
+	if action == "header":
+		lift_px = pulse * r * 0.95
+	elif celebrate_me:
+		lift_px = absf(sin(_time * 7.0)) * r * 0.16
+	var sh_k: float = clampf(1.0 - lift_px / maxf(r, 0.1) * 0.35, 0.55, 1.0)
+	_ellipse(s + Vector2(dir * r * 0.10, r * 0.60), r * 1.10 * sh_k, r * 0.40 * sh_k, Color(0, 0, 0, 0.26))
+	_ellipse(s + Vector2(dir * r * 0.20, r * 0.66), r * 0.72 * sh_k, r * 0.25 * sh_k, Color(0, 0, 0, 0.18))
 	# Possession pulse ring under the ball carrier.
-	if idx == _carrier_idx:
-		var pulse: float = 0.0 if reduced_motion else 0.5 + 0.5 * sin(_time * 6.0)
-		draw_arc(s, r * (1.48 + 0.08 * pulse), 0.0, TAU, 24, Color(1.0, 0.85, 0.25, 0.90), maxf(1.6, r * 0.20))
-		draw_arc(s, r * (1.82 + 0.12 * pulse), 0.0, TAU, 24, Color(1.0, 0.85, 0.25, 0.28), maxf(1.0, r * 0.10))
-	# Legs: shorts, socks and boots with a run cycle.
-	var hip_l: Vector2 = s + Vector2(-r * 0.34, r * 0.22)
-	var hip_r: Vector2 = s + Vector2(r * 0.34, r * 0.22)
-	var foot_l: Vector2 = hip_l + Vector2(swing * 0.9, r * 0.66 - absf(swing) * 0.18)
-	var foot_r: Vector2 = hip_r + Vector2(-swing * 0.9, r * 0.66 - absf(swing) * 0.18)
-	var shorts_col: Color = alt.darkened(0.15) if not is_gk else Color("20262E")
-	draw_line(hip_l, hip_l.lerp(foot_l, 0.5), shorts_col, maxf(1.8, r * 0.36))
-	draw_line(hip_r, hip_r.lerp(foot_r, 0.5), shorts_col, maxf(1.8, r * 0.36))
-	var leg_col: Color = _p_skin[idx].darkened(0.08)
-	draw_line(hip_l.lerp(foot_l, 0.5), foot_l, leg_col, maxf(1.5, r * 0.28))
-	draw_line(hip_r.lerp(foot_r, 0.5), foot_r, leg_col, maxf(1.5, r * 0.28))
-	draw_circle(foot_l, maxf(1.3, r * 0.21), Color("12161C"))
-	draw_circle(foot_r, maxf(1.3, r * 0.21), Color("12161C"))
-	# Arms swinging in opposite phase.
-	var arm_l: Vector2 = s + Vector2(-r * 0.88, r * (0.16 - 0.16 * sin(phase) * amp))
-	var arm_r: Vector2 = s + Vector2(r * 0.88, r * (0.16 + 0.16 * sin(phase) * amp))
-	draw_line(s + Vector2(-r * 0.66, -r * 0.10), arm_l, kit.darkened(0.14), maxf(1.5, r * 0.27))
-	draw_line(s + Vector2(r * 0.66, -r * 0.10), arm_r, kit.darkened(0.14), maxf(1.5, r * 0.27))
-	# Torso rim + shirt.
-	draw_circle(s + Vector2(0, r * 0.07), r * 1.04, Color(0, 0, 0, 0.30))
-	draw_circle(s, r, kit)
+	if idx == _carrier_idx and action != "dive":
+		var pulse_ring: float = 0.0 if reduced_motion else 0.5 + 0.5 * sin(_time * 6.0)
+		draw_arc(s, r * (1.48 + 0.08 * pulse_ring), 0.0, TAU, 26, Color(1.0, 0.85, 0.25, 0.90), maxf(1.6, r * 0.18))
+		draw_arc(s, r * (1.82 + 0.12 * pulse_ring), 0.0, TAU, 26, Color(1.0, 0.85, 0.25, 0.28), maxf(1.0, r * 0.09))
+	# Goalkeeper dive is a separate horizontal pose.
+	if action == "dive":
+		_draw_gk_dive(s, r, dir, pulse, kit, alt, skin, hair_col, look, phase)
+		return
+	# Body offset for action slides / jumps / leans.
+	var base: Vector2 = s
+	var lean := dir * r * 0.10 * pulse if (action == "pass" or action == "shot" or action == "turn") else 0.0
+	if action == "tackle":
+		base.x += dir * r * 0.95 * pulse
+		base.y += r * 0.10 * pulse
+	elif action == "intercept":
+		base.x += dir * r * 0.25 * pulse
+	elif action == "control":
+		base.x += dir * r * 0.08 * pulse
+	base.y -= lift_px
+	base.x += lean
+	# ---- legs ----
+	var hip_y: float = r * 0.28
+	var hip_l: Vector2 = base + Vector2(-r * 0.30 * build, hip_y)
+	var hip_r: Vector2 = base + Vector2(r * 0.30 * build, hip_y)
+	var swing: float = sin(phase) * stride_amp * r * 1.05
+	var foot_l: Vector2 = hip_l + Vector2(-swing, r * 0.66 - maxf(0.0, -cos(phase)) * stride_amp * r * 0.34)
+	var foot_r: Vector2 = hip_r + Vector2(swing, r * 0.66 - maxf(0.0, cos(phase)) * stride_amp * r * 0.34)
+	if walking:
+		foot_l = hip_l + Vector2(-r * 0.20, r * 0.66)
+		foot_r = hip_r + Vector2(r * 0.20, r * 0.66)
+	if action == "pass":
+		foot_r = hip_r + Vector2(dir * (r * 0.55 + r * 0.95 * pulse), r * 0.60 - r * 0.18 * pulse)
+		foot_l = hip_l + Vector2(-dir * r * 0.12, r * 0.68)
+	elif action == "shot":
+		foot_r = hip_r + Vector2(dir * (r * 0.45 + r * 1.35 * pulse), r * 0.58 - r * 0.42 * pulse)
+		foot_l = hip_l + Vector2(-dir * r * 0.16, r * 0.68)
+	elif action == "tackle":
+		foot_l = hip_l + Vector2(dir * r * 1.25, r * 0.60)
+		foot_r = hip_r + Vector2(dir * r * 0.95, r * 0.72)
+	elif action == "header":
+		foot_l = hip_l + Vector2(-dir * r * 0.26, r * 0.44)
+		foot_r = hip_r + Vector2(dir * r * 0.26, r * 0.50)
+	elif action == "intercept":
+		foot_r = hip_r + Vector2(dir * (r * 0.40 + r * 0.95 * pulse), r * 0.62)
+	elif action == "control":
+		foot_r = hip_r + Vector2(dir * (r * 0.20 + r * 0.55 * pulse), r * 0.68 - r * 0.20 * pulse)
+	elif action == "turn":
+		foot_l = hip_l + Vector2(-dir * r * 0.34, r * 0.66)
+		foot_r = hip_r + Vector2(dir * r * 0.30, r * 0.66 - r * 0.16 * pulse)
+	var shorts_col: Color = alt.darkened(0.18) if not is_gk else Color("20262E")
+	var sock_col: Color = alt.darkened(0.05) if not is_gk else Color("20262E")
+	if _color_distance(sock_col, kit) < 0.25:
+		sock_col = Color("F2F2F2") if kit.get_luminance() < 0.5 else Color("20262E")
+	var leg_w: float = maxf(1.7, r * 0.34)
+	for foot in [foot_l, foot_r]:
+		var hip: Vector2 = hip_l if foot == foot_l else hip_r
+		var mid: Vector2 = hip.lerp(foot, 0.52) + Vector2(0, r * 0.02)
+		_draw_limb(hip, mid, shorts_col, leg_w)
+		_draw_limb(mid, foot, sock_col, leg_w * 0.82)
+		_ellipse(foot + Vector2(dir * r * 0.10, r * 0.04), r * 0.28, r * 0.19, boots)
+		_ellipse(foot + Vector2(dir * r * 0.13, r * 0.0), r * 0.14, r * 0.09, boots.lightened(0.25))
+	# ---- arms ----
+	var shoulder_l: Vector2 = base + Vector2(-r * 0.70 * build, -r * 0.24)
+	var shoulder_r: Vector2 = base + Vector2(r * 0.70 * build, -r * 0.24)
+	var arm_swing: float = -sin(phase) * stride_amp * r * 0.72
+	var hand_l: Vector2 = shoulder_l + Vector2(-r * 0.24 + arm_swing * 0.5, r * 0.70 - absf(arm_swing) * 0.2)
+	var hand_r: Vector2 = shoulder_r + Vector2(r * 0.24 + arm_swing * 0.5, r * 0.70 - absf(arm_swing) * 0.2)
+	if walking:
+		hand_l = shoulder_l + Vector2(-r * 0.14, r * 0.68)
+		hand_r = shoulder_r + Vector2(r * 0.14, r * 0.68)
+	if is_gk and action == "" and not celebrate_me and _carrier_idx != idx:
+		hand_l = shoulder_l + Vector2(-r * 0.55, r * 0.36)
+		hand_r = shoulder_r + Vector2(r * 0.55, r * 0.36)
+	if action == "pass" or action == "shot":
+		hand_l = shoulder_l + Vector2(-r * 0.52, r * 0.28)
+		hand_r = shoulder_r + Vector2(r * 0.30, r * 0.44)
+	elif action == "header":
+		hand_l = shoulder_l + Vector2(-r * 0.78, r * 0.18)
+		hand_r = shoulder_r + Vector2(r * 0.78, r * 0.18)
+	elif action == "tackle":
+		hand_l = shoulder_l + Vector2(-r * 0.36, r * 0.38)
+		hand_r = shoulder_r + Vector2(r * 0.60, r * 0.24)
+	elif action == "intercept" or action == "control" or action == "turn":
+		hand_l = shoulder_l + Vector2(-r * 0.60, r * 0.18)
+		hand_r = shoulder_r + Vector2(r * 0.60, r * 0.18)
+	if celebrate_me or action == "celebrate":
+		var cj: float = absf(sin(_time * 8.0)) * r * 0.14
+		hand_l = shoulder_l + Vector2(-r * 0.58, -r * 0.86 - cj)
+		hand_r = shoulder_r + Vector2(r * 0.58, -r * 0.86 - cj)
+	if frustrated:
+		hand_l = shoulder_l + Vector2(-r * 0.18, -r * 0.62)
+		hand_r = shoulder_r + Vector2(r * 0.18, -r * 0.62)
+	var arm_w: float = maxf(1.5, r * 0.26)
+	var sleeve_w: float = arm_w * 1.25
+	for side_i in [0, 1]:
+		var sh: Vector2 = shoulder_l if side_i == 0 else shoulder_r
+		var hd: Vector2 = hand_l if side_i == 0 else hand_r
+		var elbow: Vector2 = sh.lerp(hd, 0.52)
+		elbow += Vector2((-1.0 if side_i == 0 else 1.0) * r * 0.10, r * 0.06)
+		_draw_limb(sh, elbow, kit.darkened(0.10), sleeve_w)
+		_draw_limb(elbow, hd, skin_dark, arm_w)
+		draw_circle(hd, r * (0.19 if is_gk else 0.16), gloves if is_gk else skin)
+	# ---- torso / shirt ----
+	# Rim shadow behind the shirt.
+	_ellipse(base + Vector2(0, r * 0.05), r * 0.92 * build, r * 0.84, kit.darkened(0.28))
+	# Shorts waist.
+	_ellipse(base + Vector2(0, r * 0.38), r * 0.66 * build, r * 0.28, shorts_col.darkened(0.12))
+	# Shoulders + torso.
+	_ellipse(base + Vector2(0, -r * 0.26), r * 0.86 * build, r * 0.44, kit.darkened(0.06))
+	_ellipse(base + Vector2(0, r * 0.02), r * 0.82 * build, r * 0.76, kit)
+	# Collar detail.
+	draw_arc(base + Vector2(0, -r * 0.40), r * 0.42, PI * 0.14, PI * 0.86, 12, alt if not is_gk else Color(1, 1, 1, 0.75), maxf(1.0, r * 0.14))
 	# Kit pattern.
 	if not is_gk:
-		var alt_a := Color(alt.r, alt.g, alt.b, 0.88)
+		var alt_a := Color(alt.r, alt.g, alt.b, 0.86)
 		if pattern == 1:
-			for sx in [-0.40, 0.0, 0.40]:
-				draw_line(s + Vector2(sx * r, -r * 0.66), s + Vector2(sx * r, r * 0.66), alt_a, maxf(1.2, r * 0.24))
+			for sx in [-0.42, -0.14, 0.14, 0.42]:
+				draw_line(base + Vector2(sx * r * build, -r * 0.56), base + Vector2(sx * r * build, r * 0.60), alt_a, maxf(1.2, r * 0.17))
 		elif pattern == 2:
-			draw_line(s + Vector2(-r * 0.58, -r * 0.5), s + Vector2(r * 0.58, r * 0.5), alt_a, maxf(1.5, r * 0.36))
+			draw_line(base + Vector2(-r * 0.62 * build, -r * 0.44), base + Vector2(r * 0.58 * build, r * 0.48), alt_a, maxf(1.6, r * 0.34))
 		else:
-			draw_arc(s, r * 0.66, PI * 0.10, PI * 0.90, 12, alt_a, maxf(1.0, r * 0.20))
+			_ellipse(base + Vector2(0, -r * 0.20), r * 0.62 * build, r * 0.36, Color(alt.r, alt.g, alt.b, 0.42))
 	else:
-		draw_arc(s, r * 0.62, PI * 0.10, PI * 0.90, 10, Color(1, 1, 1, 0.35), maxf(1.0, r * 0.18))
+		_ellipse(base + Vector2(0, -r * 0.16), r * 0.54, r * 0.42, Color(1, 1, 1, 0.10))
 	# Glossy shoulder highlight.
-	draw_circle(s + Vector2(-r * 0.28, -r * 0.34), r * 0.36, Color(1, 1, 1, 0.10))
-	# Hands / gloves.
-	if is_gk:
-		draw_circle(arm_l, maxf(1.2, r * 0.21), Color("F4F6F8"))
-		draw_circle(arm_r, maxf(1.2, r * 0.21), Color("F4F6F8"))
-	else:
-		draw_circle(arm_l, maxf(1.0, r * 0.16), _p_skin[idx])
-		draw_circle(arm_r, maxf(1.0, r * 0.16), _p_skin[idx])
+	_ellipse(base + Vector2(-r * 0.30 * build, -r * 0.34), r * 0.34, r * 0.22, Color(1, 1, 1, 0.13))
 	# Captain's armband on the left sleeve.
 	if is_captain:
-		var bc: Vector2 = s + Vector2(-r * 0.86, -r * 0.02)
-		draw_line(bc + Vector2(-r * 0.08, -r * 0.13), bc + Vector2(-r * 0.22, r * 0.16), Color("FFD54F"), maxf(2.2, r * 0.28))
-	# Arms raised while celebrating.
-	if _celebrate > 0.0 and idx == _scorer_idx:
-		draw_line(arm_l, arm_l + Vector2(-r * 0.22, -r * 0.88), kit, maxf(1.6, r * 0.28))
-		draw_line(arm_r, arm_r + Vector2(r * 0.22, -r * 0.88), kit, maxf(1.6, r * 0.28))
-		draw_circle(arm_l + Vector2(-r * 0.22, -r * 0.88), maxf(1.1, r * 0.17), _p_skin[idx])
-		draw_circle(arm_r + Vector2(r * 0.22, -r * 0.88), maxf(1.1, r * 0.17), _p_skin[idx])
-	# Head with hair and a drop shadow.
-	var head_c: Vector2 = s + Vector2(0, -r * 1.02)
-	draw_circle(head_c + Vector2(r * 0.10, r * 0.14), r * 0.56, Color(0, 0, 0, 0.24))
-	draw_circle(head_c, r * 0.52, _p_skin[idx])
-	_draw_hair(head_c, r * 0.52, idx, walk_phase)
+		var bc: Vector2 = shoulder_l.lerp(hand_l, 0.34)
+		draw_line(bc + Vector2(-r * 0.16, -r * 0.04), bc + Vector2(r * 0.16, r * 0.04), Color("FFD54F"), maxf(2.4, r * 0.28))
 	# Shirt number with a dark outline for legibility.
 	if num > 0 and _font != null and r >= 4.6:
-		var fs: int = clampi(int(r * 0.95), 6, 16)
-		var nx: float = s.x - r
-		var ny: float = s.y + fs * 0.34
+		var fs: int = clampi(int(r * 0.92), 6, 18)
+		var nx: float = base.x - r
+		var ny: float = base.y + fs * 0.32 + r * 0.05
 		draw_string(_font, Vector2(nx + 1.0, ny + 1.2), str(num), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(0, 0, 0, 0.55))
 		draw_string(_font, Vector2(nx, ny), str(num), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(1, 1, 1, 0.96))
-
-
-func _draw_hair(head_c: Vector2, hr: float, idx: int, phase: float) -> void:
-	var hair_col: Color = _p_hair[idx]
-	var style: int = idx % 4
-	if style == 0:
-		# Short crop cap on the upper half.
-		draw_arc(head_c + Vector2(0, hr * 0.05), hr * 0.86, PI * 1.04, PI * 1.96, 10, hair_col, hr * 0.62)
-	elif style == 1:
-		# Buzz cut: thin crescent.
-		draw_arc(head_c, hr * 0.90, PI * 1.08, PI * 1.92, 10, hair_col, hr * 0.36)
-	elif style == 2:
-		# Curly / afro: a slightly larger rounded cap.
-		draw_circle(head_c + Vector2(0, -hr * 0.30), hr * 0.86, hair_col)
-		draw_circle(head_c + Vector2(0, hr * 0.04), hr * 0.70, _p_skin[idx])
-		draw_circle(head_c + Vector2(-hr * 0.30, -hr * 0.34), hr * 0.34, hair_col.lightened(0.06))
+	# ---- head ----
+	var hr: float = r * 0.55
+	var head_c: Vector2 = base + Vector2(dir * r * 0.05, -r * 1.02)
+	# Neck shadow.
+	_ellipse(head_c + Vector2(0, hr * 0.92), hr * 0.48, hr * 0.30, skin_dark)
+	# Hair behind the face for long / afro / ponytail styles.
+	_draw_hair_back(head_c, hr, hair_col, str(look.get("hair_style", "short")), dir, phase)
+	# Head shape: soft rounded face with an ear on the far side.
+	_ellipse(head_c + Vector2(dir * hr * 0.08, hr * 0.10), hr * 0.98, hr * 1.02, Color(0, 0, 0, 0.18))
+	_ellipse(head_c, hr, hr * 1.02, skin)
+	_ellipse(head_c + Vector2(-dir * hr * 0.85, hr * 0.10), hr * 0.22, hr * 0.30, skin_dark)
+	# Cheek warmth.
+	_ellipse(head_c + Vector2(dir * hr * 0.34, hr * 0.28), hr * 0.24, hr * 0.16, Color(skin.r + 0.05, skin.g - 0.05, skin.b - 0.05, 0.28))
+	# Eyes.
+	var eye_x: float = dir * hr * 0.12
+	var eye_y: float = -hr * 0.06
+	var eye_r: float = maxf(0.9, hr * 0.095)
+	_ellipse(head_c + Vector2(eye_x - hr * 0.24, eye_y), eye_r, eye_r * 1.15, Color("15181D"))
+	_ellipse(head_c + Vector2(eye_x + hr * 0.26, eye_y), eye_r, eye_r * 1.15, Color("15181D"))
+	draw_circle(head_c + Vector2(eye_x - hr * 0.24 + hr * 0.03, eye_y - hr * 0.04), eye_r * 0.36, Color(1, 1, 1, 0.85))
+	draw_circle(head_c + Vector2(eye_x + hr * 0.26 + hr * 0.03, eye_y - hr * 0.04), eye_r * 0.36, Color(1, 1, 1, 0.85))
+	# Brows express mood.
+	var brow_y: float = eye_y - hr * 0.20
+	var brow_tilt: float = hr * 0.07 if frustrated or action == "tackle" else 0.0
+	draw_line(head_c + Vector2(eye_x - hr * 0.36, brow_y + brow_tilt), head_c + Vector2(eye_x - hr * 0.10, brow_y), hair_col, maxf(1.0, hr * 0.075))
+	draw_line(head_c + Vector2(eye_x + hr * 0.12, brow_y), head_c + Vector2(eye_x + hr * 0.38, brow_y + brow_tilt), hair_col, maxf(1.0, hr * 0.075))
+	# Nose + mouth.
+	draw_line(head_c + Vector2(dir * hr * 0.30, hr * 0.06), head_c + Vector2(dir * hr * 0.36, hr * 0.26), skin_dark, maxf(0.9, hr * 0.07))
+	if celebrate_me or action == "celebrate":
+		draw_arc(head_c + Vector2(dir * hr * 0.06, hr * 0.34), hr * 0.22, PI * 0.12, PI * 0.88, 8, Color("5A2A22"), maxf(1.0, hr * 0.09))
+	elif frustrated:
+		draw_arc(head_c + Vector2(dir * hr * 0.06, hr * 0.58), hr * 0.18, PI * 1.14, PI * 1.86, 8, Color("5A2A22"), maxf(1.0, hr * 0.09))
 	else:
-		# Side-part / longer hair: asymmetric sweep.
-		draw_arc(head_c + Vector2(-hr * 0.08, 0), hr * 0.86, PI * 1.02, PI * 1.92, 10, hair_col, hr * 0.58)
-		var swing: float = sin(phase) * hr * 0.12
-		draw_line(head_c + Vector2(hr * 0.58, -hr * 0.30), head_c + Vector2(hr * 0.66 + swing, hr * 0.22), hair_col, hr * 0.30)
+		draw_line(head_c + Vector2(dir * hr * 0.06 - hr * 0.13, hr * 0.42), head_c + Vector2(dir * hr * 0.06 + hr * 0.13, hr * 0.42), Color("5A2A22"), maxf(1.0, hr * 0.085))
+	# Facial hair.
+	if beard == 1:
+		_ellipse(head_c + Vector2(0, hr * 0.50), hr * 0.62, hr * 0.34, Color(hair_col.r, hair_col.g, hair_col.b, 0.22))
+	elif beard == 2:
+		draw_arc(head_c + Vector2(0, hr * 0.06), hr * 0.80, PI * 0.16, PI * 0.84, 14, hair_col, hr * 0.30)
+		draw_line(head_c + Vector2(-hr * 0.26, hr * 0.38), head_c + Vector2(hr * 0.26, hr * 0.38), hair_col, maxf(1.0, hr * 0.12))
+	elif beard == 3:
+		draw_line(head_c + Vector2(-hr * 0.24, hr * 0.33), head_c + Vector2(hr * 0.24, hr * 0.33), hair_col, maxf(1.2, hr * 0.11))
+	elif beard == 4:
+		_ellipse(head_c + Vector2(0, hr * 0.64), hr * 0.24, hr * 0.22, hair_col)
+	# Hair on top.
+	_draw_hair(head_c, hr, idx, phase, look, dir)
+	# Elbow / sleeve overlay for GK gloves cuff.
+	if is_gk:
+		draw_arc(shoulder_l, r * 0.44, PI * 0.55, PI * 1.0, 6, alt, maxf(1.2, r * 0.13))
+		draw_arc(shoulder_r, r * 0.44, 0.0, PI * 0.45, 6, alt, maxf(1.2, r * 0.13))
+
+
+func _draw_gk_dive(s: Vector2, r: float, dir: float, pulse: float, kit: Color, alt: Color, skin: Color, hair_col: Color, look: Dictionary, phase: float) -> void:
+	var ext: float = lerpf(r * 0.18, r * 1.25, pulse)
+	var body: Vector2 = s + Vector2(dir * ext, -r * (0.20 + 0.55 * pulse))
+	# Trailing legs.
+	_draw_limb(body + Vector2(-dir * r * 0.30, r * 0.06), body + Vector2(-dir * r * 1.10, r * 0.22), Color("20262E"), r * 0.40)
+	_draw_limb(body + Vector2(-dir * r * 1.10, r * 0.22), body + Vector2(-dir * r * 1.62, r * 0.34), Color("20262E"), r * 0.32)
+	_ellipse(body + Vector2(-dir * r * 1.66, r * 0.36), r * 0.28, r * 0.18, look.get("boots", Color("101418")))
+	_draw_limb(body + Vector2(-dir * r * 0.25, r * 0.20), body + Vector2(-dir * r * 0.98, r * 0.46), alt.darkened(0.15), r * 0.36)
+	_ellipse(body + Vector2(-dir * r * 1.04, r * 0.48), r * 0.26, r * 0.17, look.get("boots", Color("101418")))
+	# Torso and extended arms.
+	_ellipse(body + Vector2(0, r * 0.08), r * 0.78, r * 0.54, kit.darkened(0.25))
+	_ellipse(body, r * 0.72, r * 0.50, kit)
+	_ellipse(body + Vector2(0, -r * 0.06), r * 0.44, r * 0.24, Color(1, 1, 1, 0.12))
+	var arm_a: Vector2 = body + Vector2(dir * r * 0.36, -r * 0.20)
+	var hand_a: Vector2 = body + Vector2(dir * r * 1.38, -r * 0.52)
+	_draw_limb(arm_a, hand_a, kit.darkened(0.10), r * 0.30)
+	draw_circle(hand_a, r * 0.26, look.get("gloves", Color("F4F6F8")))
+	var hand_b: Vector2 = body + Vector2(dir * r * 1.12, r * 0.12)
+	_draw_limb(body + Vector2(dir * r * 0.28, r * 0.06), hand_b, kit.darkened(0.15), r * 0.26)
+	draw_circle(hand_b, r * 0.22, look.get("gloves", Color("F4F6F8")))
+	# Head.
+	var hr: float = r * 0.50
+	var head_c: Vector2 = body + Vector2(dir * r * 0.60, -r * 0.36)
+	_ellipse(head_c + Vector2(0, 0), hr, hr, Color(0, 0, 0, 0.16))
+	_ellipse(head_c, hr, hr * 1.02, skin)
+	var hc: Color = look.get("hair_col", hair_col)
+	_draw_hair_back(head_c, hr, hc, str(look.get("hair_style", "short")), dir, phase)
+	_ellipse(head_c + Vector2(dir * hr * 0.24, -hr * 0.04), maxf(0.8, hr * 0.085), maxf(1.0, hr * 0.10), Color("15181D"))
+	draw_line(head_c + Vector2(dir * hr * 0.28, hr * 0.04), head_c + Vector2(dir * hr * 0.42, hr * 0.22), skin.darkened(0.16), maxf(0.9, hr * 0.07))
+	_draw_hair(head_c, hr, 0, phase, look, dir)
+
+
+func _draw_hair_back(head_c: Vector2, hr: float, hair_col: Color, style: String, dir: float, phase: float) -> void:
+	match style:
+		"long":
+			_ellipse(head_c + Vector2(0, hr * 0.36), hr * 1.08, hr * 1.16, hair_col)
+		"afro":
+			_ellipse(head_c + Vector2(0, -hr * 0.28), hr * 1.28, hr * 1.16, hair_col)
+			_ellipse(head_c + Vector2(-hr * 0.86, -hr * 0.02), hr * 0.48, hr * 0.50, hair_col)
+			_ellipse(head_c + Vector2(hr * 0.86, -hr * 0.02), hr * 0.48, hr * 0.50, hair_col)
+		"ponytail":
+			var swing: float = sin(phase) * hr * 0.18
+			_ellipse(head_c + Vector2(-dir * (hr * 1.02 + swing), hr * 0.46), hr * 0.34, hr * 0.62, hair_col)
+			_ellipse(head_c + Vector2(-dir * (hr * 1.16 + swing), hr * 1.04), hr * 0.24, hr * 0.30, hair_col)
+			_ellipse(head_c + Vector2(-dir * hr * 0.92, hr * 0.10), hr * 0.18, hr * 0.18, Color("E8C56B"))
+
+
+func _draw_hair(head_c: Vector2, hr: float, idx: int, phase: float, look: Dictionary = {}, dir: float = 1.0) -> void:
+	var hair_col: Color = look.get("hair_col", _p_hair[idx] if idx >= 0 and idx < _p_hair.size() else HAIR_TONES[0])
+	var style: String = str(look.get("hair_style", ["short", "buzz", "curly", "long"][idx % 4]))
+	var sway: float = sin(phase) * hr * 0.06
+	match style:
+		"buzz":
+			draw_arc(head_c + Vector2(0, hr * 0.02), hr * 0.88, PI * 1.06, PI * 1.94, 12, hair_col, hr * 0.30)
+		"curly":
+			for i in range(6):
+				var ang: float = PI * (1.05 + float(i) * 0.16)
+				var c: Vector2 = head_c + Vector2(cos(ang) * hr * 0.76, sin(ang) * hr * 0.78 - hr * 0.06)
+				draw_circle(c, hr * 0.34, hair_col)
+			draw_circle(head_c + Vector2(-hr * 0.30, -hr * 0.62), hr * 0.32, hair_col.lightened(0.08))
+			draw_circle(head_c + Vector2(hr * 0.34, -hr * 0.56), hr * 0.30, hair_col.lightened(0.04))
+			draw_arc(head_c + Vector2(0, hr * 0.06), hr * 0.84, PI * 1.12, PI * 1.88, 10, hair_col, hr * 0.26)
+		"long":
+			# Crown + side curtains framing the face.
+			draw_arc(head_c + Vector2(0, hr * 0.02), hr * 0.94, PI * 1.04, PI * 1.96, 12, hair_col, hr * 0.56)
+			draw_line(head_c + Vector2(-hr * 0.84, -hr * 0.30), head_c + Vector2(-hr * 0.92 + sway, hr * 0.72), hair_col, hr * 0.32)
+			draw_line(head_c + Vector2(hr * 0.84, -hr * 0.30), head_c + Vector2(hr * 0.92 + sway, hr * 0.72), hair_col, hr * 0.32)
+			draw_circle(head_c + Vector2(hr * 0.30 * dir, -hr * 0.78), hr * 0.30, hair_col.lightened(0.07))
+		"afro":
+			draw_arc(head_c + Vector2(0, hr * 0.02), hr * 0.92, PI * 1.10, PI * 1.90, 12, hair_col, hr * 0.34)
+			draw_circle(head_c + Vector2(-hr * 0.24, -hr * 0.66), hr * 0.48, hair_col)
+			draw_circle(head_c + Vector2(hr * 0.28, -hr * 0.70), hr * 0.52, hair_col)
+			draw_circle(head_c + Vector2(0, -hr * 0.92), hr * 0.50, hair_col.lightened(0.06))
+		"ponytail":
+			draw_arc(head_c + Vector2(0, hr * 0.02), hr * 0.90, PI * 1.04, PI * 1.96, 12, hair_col, hr * 0.46)
+			draw_line(head_c + Vector2(dir * hr * 0.10, -hr * 0.86), head_c + Vector2(dir * hr * 0.56, -hr * 0.62), hair_col, hr * 0.26)
+		"bald":
+			draw_arc(head_c + Vector2(-hr * 0.18, -hr * 0.52), hr * 0.30, PI * 0.95, PI * 1.55, 8, Color(1, 1, 1, 0.28), hr * 0.12)
+		_:
+			# Short crop with a slight quiff toward the facing direction.
+			draw_arc(head_c + Vector2(0, hr * 0.04), hr * 0.90, PI * 1.02, PI * 1.98, 12, hair_col, hr * 0.54)
+			draw_circle(head_c + Vector2(dir * hr * 0.28, -hr * 0.76), hr * 0.34, hair_col.lightened(0.06))
+			draw_circle(head_c + Vector2(-dir * hr * 0.10, -hr * 0.82), hr * 0.28, hair_col)
 
 
 func _draw_ball() -> void:
@@ -1037,7 +1671,7 @@ func _draw_overlay() -> void:
 		var gold := Color(1.0, 0.85, 0.2, a)
 		var tw: float = _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x if _font != null else 120.0
 		var tx: float = (size.x - tw) * 0.5
-		var ty: float = size.y * 0.29
+		var ty: float = size.y * 0.30
 		draw_string(_font, Vector2(tx + 4.0, ty + 5.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.55 * a))
 		draw_string(_font, Vector2(tx, ty), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, gold)
 		draw_string(_font, Vector2(tx + 2.0, ty - 2.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.20 * a))
@@ -1049,6 +1683,26 @@ func _draw_overlay() -> void:
 			draw_rect(pill, Color(0.04, 0.06, 0.09, 0.72 * a))
 			draw_rect(Rect2(pill.position.x, pill.position.y, 5.0, pill.size.y), Color(accent.r, accent.g, accent.b, a))
 			draw_string(_font, Vector2((size.x - sw) * 0.5, ty + fs * 0.34 + sfs + 5.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs, Color(1, 1, 1, a))
+	# Key-event / key-chance pill below the top safe area (goal has its own flash).
+	if _toast_time > 0.0 and _font != null and _toast_text != "":
+		var elapsed: float = _toast_total - _toast_time
+		var ta: float = clampf(minf(elapsed / 0.14, _toast_time / 0.40), 0.0, 1.0)
+		if ta > 0.01:
+			var mfs: int = clampi(int(size.x * 0.019), 14, 24)
+			var sfs2: int = maxi(10, int(mfs * 0.68))
+			var mw: float = _font.get_string_size(_toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, mfs).x
+			var sw2: float = _font.get_string_size(_toast_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs2).x if _toast_sub != "" else 0.0
+			var pill_w: float = maxf(mw, sw2) + 52.0
+			var pill_h: float = float(mfs + sfs2) + (18.0 if _toast_sub != "" else 8.0)
+			var px: float = (size.x - pill_w) * 0.5
+			var py: float = size.y * 0.115
+			draw_rect(Rect2(px + 2.0, py + 3.0, pill_w, pill_h), Color(0, 0, 0, 0.34 * ta))
+			draw_rect(Rect2(px, py, pill_w, pill_h), Color(0.04, 0.06, 0.09, 0.88 * ta))
+			draw_rect(Rect2(px, py, 4.0, pill_h), Color(_toast_col.r, _toast_col.g, _toast_col.b, ta))
+			draw_rect(Rect2(px, py, pill_w, 1.0), Color(1, 1, 1, 0.12 * ta))
+			draw_string(_font, Vector2(px + 18.0, py + mfs + 4.0), _toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, mfs, Color(_toast_col.r, _toast_col.g, _toast_col.b, ta))
+			if _toast_sub != "":
+				draw_string(_font, Vector2(px + 18.0, py + mfs + sfs2 + 10.0), _toast_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs2, Color(1, 1, 1, 0.88 * ta))
 
 
 # ------------------------------------------------------------------ control
@@ -1088,32 +1742,33 @@ func replay_last_goal() -> bool:
 
 
 func resume_with(result: Dictionary) -> void:
+	## Continues into the second half with the merged 90-minute result. The
+	## clock stays at 45', events up to and including half time are considered
+	## seen, half-time substitutions are already on the pitch and the second
+	## half plays from minute 46 onward.
 	_cancel_replay()
-	## Continues the replay into the second half with the merged match result.
-	## Events already shown (first-half minutes 0-44) are skipped; the clock is
-	## expected to be at the pause minute (45).
 	_result = result
 	_replay_active = false
-	_events = result.get("events", []).duplicate(true)
-	_event_index = 0
-	# First-half goals were fast-forwarded, so remember the last one for replay.
-	for ev in _events:
-		if int(ev.get("minute", 0)) <= 44 and str(ev.get("type", "")) == "goal":
-			_last_goal_minute = float(ev["minute"])
-	while _event_index < _events.size() and int(_events[_event_index].get("minute", 0)) <= 44:
-		_event_index += 1
-	var tl: Dictionary = result.get("timeline", {})
-	if not tl.is_empty():
-		_tl_players = tl.get("players", PackedFloat32Array())
-		_tl_ball = tl.get("ball", PackedFloat32Array())
-		_tl_record = int(tl.get("record_every", 5))
-		_tl_frames = _tl_players.size() / 44
-		_tl_ball_frames = _tl_ball.size() / 3
+	_replay_pending = 0.0
 	_pause_at = -1.0
 	_paused = false
 	_halted_sent = false
 	_finished = false
+	_minute = maxf(_minute, 45.0)
+	_load_result_data(result, 45.0, true)
+	_celebrate = 0.0
+	_goal_flash = 0.0
+	_frustration_time = 0.0
+	_action_time = 0.0
+	_action_kind = ""
+	_action_idx = -1
+	_toast_time = 0.0
+	_important_time = 0.0
+	_ball_trail.clear()
+	_confetti.clear()
 	last_event_text = "Second half"
+	last_event_minute = 45
+	queue_redraw()
 
 
 func _halt_at_pause() -> void:

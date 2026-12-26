@@ -1,0 +1,1242 @@
+[
+ {
+  "country": "Türkiye",
+  "tier": 1,
+  "name": "Süper Lig",
+  "wiki_title": "Süper Lig",
+  "qid": "Q485568"
+ },
+ {
+  "country": "Türkiye",
+  "tier": 2,
+  "name": "TFF First League",
+  "wiki_title": "TFF 1. Lig",
+  "qid": "Q1141692"
+ },
+ {
+  "country": "England",
+  "tier": 1,
+  "name": "Premier League",
+  "wiki_title": "Premier League",
+  "qid": "Q9448"
+ },
+ {
+  "country": "England",
+  "tier": 2,
+  "name": "EFL Championship",
+  "wiki_title": "EFL Championship",
+  "qid": "Q19510"
+ },
+ {
+  "country": "England",
+  "tier": 3,
+  "name": "EFL League One",
+  "wiki_title": "EFL League One",
+  "qid": "Q19565"
+ },
+ {
+  "country": "England",
+  "tier": 4,
+  "name": "EFL League Two",
+  "wiki_title": "EFL League Two",
+  "qid": "Q48837"
+ },
+ {
+  "country": "Spain",
+  "tier": 1,
+  "name": "La Liga",
+  "wiki_title": "La Liga",
+  "qid": "Q324867"
+ },
+ {
+  "country": "Spain",
+  "tier": 2,
+  "name": "Segunda División",
+  "wiki_title": "Segunda División",
+  "qid": "Q35615"
+ },
+ {
+  "country": "Germany",
+  "tier": 1,
+  "name": "Bundesliga",
+  "wiki_title": "Bundesliga",
+  "qid": "Q82595"
+ },
+ {
+  "country": "Germany",
+  "tier": 2,
+  "name": "2. Bundesliga",
+  "wiki_title": "2. Bundesliga",
+  "qid": "Q152665"
+ },
+ {
+  "country": "Germany",
+  "tier": 3,
+  "name": "3. Liga",
+  "wiki_title": "3. Liga",
+  "qid": "Q154069"
+ },
+ {
+  "country": "Italy",
+  "tier": 1,
+  "name": "Serie A",
+  "wiki_title": "Serie A",
+  "qid": "Q15804"
+ },
+ {
+  "country": "Italy",
+  "tier": 2,
+  "name": "Serie B",
+  "wiki_title": "Serie B",
+  "qid": "Q194052"
+ },
+ {
+  "country": "France",
+  "tier": 1,
+  "name": "Ligue 1",
+  "wiki_title": "Ligue 1",
+  "qid": "Q13394"
+ },
+ {
+  "country": "France",
+  "tier": 2,
+  "name": "Ligue 2",
+  "wiki_title": "Ligue 2",
+  "qid": "Q217374"
+ },
+ {
+  "country": "Netherlands",
+  "tier": 1,
+  "name": "Eredivisie",
+  "wiki_title": "Eredivisie",
+  "qid": "Q167541"
+ },
+ {
+  "country": "Netherlands",
+  "tier": 2,
+  "name": "Eerste Divisie",
+  "wiki_title": "Eerste Divisie",
+  "qid": "Q610823"
+ },
+ {
+  "country": "Portugal",
+  "tier": 1,
+  "name": "Primeira Liga",
+  "wiki_title": "Primeira Liga",
+  "qid": "Q182994"
+ },
+ {
+  "country": "Portugal",
+  "tier": 2,
+  "name": "Liga Portugal 2",
+  "wiki_title": "Liga Portugal 2",
+  "qid": "Q754488"
+ },
+ {
+  "country": "Belgium",
+  "tier": 1,
+  "name": "Belgian Pro League",
+  "wiki_title": "Belgian Pro League",
+  "qid": "Q216022"
+ },
+ {
+  "country": "Belgium",
+  "tier": 2,
+  "name": "Challenger Pro League",
+  "wiki_title": "Challenger Pro League",
+  "qid": "Q23925620"
+ },
+ {
+  "country": "Scotland",
+  "tier": 1,
+  "name": "Scottish Premiership",
+  "wiki_title": "Scottish Premiership",
+  "qid": "Q14377162"
+ },
+ {
+  "country": "Scotland",
+  "tier": 2,
+  "name": "Scottish Championship",
+  "wiki_title": "Scottish Championship",
+  "qid": "Q14468438"
+ },
+ {
+  "country": "Austria",
+  "tier": 1,
+  "name": "Austrian Football Bundesliga",
+  "wiki_title": "Austrian Football Bundesliga",
+  "qid": "Q219592"
+ },
+ {
+  "country": "Switzerland",
+  "tier": 1,
+  "name": "Swiss Super League",
+  "wiki_title": "Swiss Super League",
+  "qid": "Q202699"
+ },
+ {
+  "country": "Greece",
+  "tier": 1,
+  "name": "Super League Greece",
+  "wiki_title": "Super League Greece",
+  "qid": "Q235114"
+ },
+ {
+  "country": "Russia",
+  "tier": 1,
+  "name": "Russian Premier League",
+  "wiki_title": "Russian Premier League",
+  "qid": "Q182165"
+ },
+ {
+  "country": "Ukraine",
+  "tier": 1,
+  "name": "Ukrainian Premier League",
+  "wiki_title": "Ukrainian Premier League",
+  "qid": "Q206073"
+ },
+ {
+  "country": "Poland",
+  "tier": 1,
+  "name": "Ekstraklasa",
+  "wiki_title": "Ekstraklasa",
+  "qid": "Q44763"
+ },
+ {
+  "country": "Czech Republic",
+  "tier": 1,
+  "name": "Czech First League",
+  "wiki_title": "Czech First League",
+  "qid": "Q217016"
+ },
+ {
+  "country": "Denmark",
+  "tier": 1,
+  "name": "Danish Superliga",
+  "wiki_title": "Danish Superliga",
+  "qid": "Q204752"
+ },
+ {
+  "country": "Sweden",
+  "tier": 1,
+  "name": "Allsvenskan",
+  "wiki_title": "Allsvenskan",
+  "qid": "Q202243"
+ },
+ {
+  "country": "Norway",
+  "tier": 1,
+  "name": "Eliteserien",
+  "wiki_title": "Eliteserien",
+  "qid": "Q201671"
+ },
+ {
+  "country": "Croatia",
+  "tier": 1,
+  "name": "Croatian Football League",
+  "wiki_title": "Croatian Football League",
+  "qid": "Q162604"
+ },
+ {
+  "country": "Serbia",
+  "tier": 1,
+  "name": "Serbian SuperLiga",
+  "wiki_title": "Serbian SuperLiga",
+  "qid": "Q235307"
+ },
+ {
+  "country": "Romania",
+  "tier": 1,
+  "name": "Liga I",
+  "wiki_title": "Liga I",
+  "qid": "Q237753"
+ },
+ {
+  "country": "Hungary",
+  "tier": 1,
+  "name": "Nemzeti Bajnokság I",
+  "wiki_title": "Nemzeti Bajnokság I",
+  "qid": "Q276085"
+ },
+ {
+  "country": "Bulgaria",
+  "tier": 1,
+  "name": "First Professional Football League (Bulgaria)",
+  "wiki_title": "First Professional Football League (Bulgaria)",
+  "qid": "Q12837728"
+ },
+ {
+  "country": "Brazil",
+  "tier": 1,
+  "name": "Campeonato Brasileiro Série A",
+  "wiki_title": "Campeonato Brasileiro Série A",
+  "qid": "Q206813"
+ },
+ {
+  "country": "Brazil",
+  "tier": 2,
+  "name": "Campeonato Brasileiro Série B",
+  "wiki_title": "Campeonato Brasileiro Série B",
+  "qid": "Q610175"
+ },
+ {
+  "country": "Argentina",
+  "tier": 1,
+  "name": "Argentine Primera División",
+  "wiki_title": "AFA Liga Profesional de Fútbol",
+  "qid": "Q223170"
+ },
+ {
+  "country": "USA",
+  "tier": 1,
+  "name": "Major League Soccer",
+  "wiki_title": "Major League Soccer",
+  "qid": "Q18543"
+ },
+ {
+  "country": "Mexico",
+  "tier": 1,
+  "name": "Liga MX",
+  "wiki_title": "Liga MX",
+  "qid": "Q764690"
+ },
+ {
+  "country": "Saudi Arabia",
+  "tier": 1,
+  "name": "Saudi Pro League",
+  "wiki_title": "Saudi Pro League",
+  "qid": "Q255633"
+ },
+ {
+  "country": "Japan",
+  "tier": 1,
+  "name": "J1 League",
+  "wiki_title": "J1 League",
+  "qid": "Q276445"
+ },
+ {
+  "country": "South Korea",
+  "tier": 1,
+  "name": "K League 1",
+  "wiki_title": "K League 1",
+  "qid": "Q2386334"
+ },
+ {
+  "country": "Australia",
+  "tier": 1,
+  "name": "A-League Men",
+  "wiki_title": "A-League Men",
+  "qid": "Q219586"
+ },
+ {
+  "country": "Morocco",
+  "tier": 1,
+  "name": "Botola",
+  "wiki_title": "Botola Pro",
+  "qid": "Q570246"
+ },
+ {
+  "country": "Egypt",
+  "tier": 1,
+  "name": "Egyptian Premier League",
+  "wiki_title": "Egyptian Premier League",
+  "qid": "Q680619"
+ },
+ {
+  "country": "South Africa",
+  "tier": 1,
+  "name": "South African Premiership",
+  "wiki_title": "South African Premiership",
+  "qid": "Q16056559"
+ },
+ {
+  "country": "Qatar",
+  "tier": 1,
+  "name": "Qatar Stars League",
+  "wiki_title": "Qatar Stars League",
+  "qid": "Q60681"
+ },
+ {
+  "country": "United Arab Emirates",
+  "tier": 1,
+  "name": "UAE Pro League",
+  "wiki_title": "UAE Pro League",
+  "qid": "Q5334350"
+ },
+ {
+  "country": "Israel",
+  "tier": 1,
+  "name": "Israeli Premier League",
+  "wiki_title": "Israeli Premier League",
+  "qid": "Q477309"
+ },
+ {
+  "country": "Colombia",
+  "tier": 1,
+  "name": "Categoría Primera A",
+  "wiki_title": "Categoría Primera A"
+ },
+ {
+  "country": "Chile",
+  "tier": 1,
+  "name": "Chilean Primera División",
+  "wiki_title": "Chilean Primera División"
+ },
+ {
+  "country": "Uruguay",
+  "tier": 1,
+  "name": "Uruguayan Primera División",
+  "wiki_title": "Uruguayan Primera División"
+ },
+ {
+  "country": "Paraguay",
+  "tier": 1,
+  "name": "Paraguayan Primera División",
+  "wiki_title": "Paraguayan Primera División"
+ },
+ {
+  "country": "Peru",
+  "tier": 1,
+  "name": "Liga 1 (Peru)",
+  "wiki_title": "Liga 1 (Peru)"
+ },
+ {
+  "country": "Ecuador",
+  "tier": 1,
+  "name": "Ecuadorian Serie A",
+  "wiki_title": "Ecuadorian Serie A"
+ },
+ {
+  "country": "Venezuela",
+  "tier": 1,
+  "name": "Venezuelan Primera División",
+  "wiki_title": "Venezuelan Primera División"
+ },
+ {
+  "country": "Bolivia",
+  "tier": 1,
+  "name": "Bolivian Primera División",
+  "wiki_title": "Bolivian Primera División"
+ },
+ {
+  "country": "China",
+  "tier": 1,
+  "name": "Chinese Super League",
+  "wiki_title": "Chinese Super League"
+ },
+ {
+  "country": "India",
+  "tier": 1,
+  "name": "Indian Super League",
+  "wiki_title": "Indian Super League"
+ },
+ {
+  "country": "Indonesia",
+  "tier": 1,
+  "name": "Liga 1 (Indonesia)",
+  "wiki_title": "Liga 1 (Indonesia)"
+ },
+ {
+  "country": "Nigeria",
+  "tier": 1,
+  "name": "Nigeria Premier Football League",
+  "wiki_title": "Nigeria Premier Football League"
+ },
+ {
+  "country": "Ghana",
+  "tier": 1,
+  "name": "Ghana Premier League",
+  "wiki_title": "Ghana Premier League"
+ },
+ {
+  "country": "Ivory Coast",
+  "tier": 1,
+  "name": "Ligue 1 (Ivory Coast)",
+  "wiki_title": "Ligue 1 (Ivory Coast)"
+ },
+ {
+  "country": "Senegal",
+  "tier": 1,
+  "name": "Ligue 1 (Senegal)",
+  "wiki_title": "Ligue 1 (Senegal)"
+ },
+ {
+  "country": "Tunisia",
+  "tier": 1,
+  "name": "Tunisian Ligue Professionnelle 1",
+  "wiki_title": "Tunisian Ligue Professionnelle 1"
+ },
+ {
+  "country": "Algeria",
+  "tier": 1,
+  "name": "Algerian Ligue Professionnelle 1",
+  "wiki_title": "Algerian Ligue Professionnelle 1"
+ },
+ {
+  "country": "Cameroon",
+  "tier": 1,
+  "name": "Elite One",
+  "wiki_title": "Elite One"
+ },
+ {
+  "country": "Canada",
+  "tier": 1,
+  "name": "Canadian Premier League",
+  "wiki_title": "Canadian Premier League"
+ },
+ {
+  "country": "Costa Rica",
+  "tier": 1,
+  "name": "Liga FPD",
+  "wiki_title": "Liga FPD"
+ },
+ {
+  "country": "Wales",
+  "tier": 1,
+  "name": "Cymru Premier",
+  "wiki_title": "Cymru Premier",
+  "_code": "WL"
+ },
+ {
+  "country": "Northern Ireland",
+  "tier": 1,
+  "name": "NIFL Premiership",
+  "wiki_title": "NIFL Premiership",
+  "_code": "NI"
+ },
+ {
+  "country": "Republic of Ireland",
+  "tier": 1,
+  "name": "League of Ireland Premier Division",
+  "wiki_title": "League of Ireland Premier Division",
+  "_code": "IE"
+ },
+ {
+  "country": "Finland",
+  "tier": 1,
+  "name": "Veikkausliiga",
+  "wiki_title": "Veikkausliiga",
+  "_code": "FI"
+ },
+ {
+  "country": "Iceland",
+  "tier": 1,
+  "name": "Besta deild karla",
+  "wiki_title": "Besta deild karla",
+  "_code": "IS"
+ },
+ {
+  "country": "Slovakia",
+  "tier": 1,
+  "name": "Slovak First Football League",
+  "wiki_title": "Slovak First Football League",
+  "_code": "SK"
+ },
+ {
+  "country": "Slovenia",
+  "tier": 1,
+  "name": "Slovenian PrvaLiga",
+  "wiki_title": "Slovenian PrvaLiga",
+  "_code": "SI"
+ },
+ {
+  "country": "Bosnia and Herzegovina",
+  "tier": 1,
+  "name": "Premier League of Bosnia and Herzegovina",
+  "wiki_title": "Premier League of Bosnia and Herzegovina",
+  "_code": "BA"
+ },
+ {
+  "country": "Georgia",
+  "tier": 1,
+  "name": "Erovnuli Liga",
+  "wiki_title": "Erovnuli Liga",
+  "_code": "GE"
+ },
+ {
+  "country": "Armenia",
+  "tier": 1,
+  "name": "Armenian Premier League",
+  "wiki_title": "Armenian Premier League",
+  "_code": "AM"
+ },
+ {
+  "country": "Azerbaijan",
+  "tier": 1,
+  "name": "Azerbaijan Premier League",
+  "wiki_title": "Azerbaijan Premier League",
+  "_code": "AZ"
+ },
+ {
+  "country": "Kazakhstan",
+  "tier": 1,
+  "name": "Kazakhstan Premier League",
+  "wiki_title": "Kazakhstan Premier League",
+  "_code": "KZ"
+ },
+ {
+  "country": "Belarus",
+  "tier": 1,
+  "name": "Belarusian Premier League",
+  "wiki_title": "Belarusian Premier League",
+  "_code": "BY"
+ },
+ {
+  "country": "Cyprus",
+  "tier": 1,
+  "name": "Cypriot First Division",
+  "wiki_title": "Cypriot First Division",
+  "_code": "CY"
+ },
+ {
+  "country": "Malta",
+  "tier": 1,
+  "name": "Maltese Premier League",
+  "wiki_title": "Maltese Premier League",
+  "_code": "MT"
+ },
+ {
+  "country": "Luxembourg",
+  "tier": 1,
+  "name": "Luxembourg National Division",
+  "wiki_title": "Luxembourg National Division",
+  "_code": "LU"
+ },
+ {
+  "country": "Estonia",
+  "tier": 1,
+  "name": "Meistriliiga",
+  "wiki_title": "Meistriliiga",
+  "_code": "EE"
+ },
+ {
+  "country": "Latvia",
+  "tier": 1,
+  "name": "Latvian Higher League",
+  "wiki_title": "Latvian Higher League",
+  "_code": "LV"
+ },
+ {
+  "country": "Lithuania",
+  "tier": 1,
+  "name": "A Lyga",
+  "wiki_title": "A Lyga",
+  "_code": "LT"
+ },
+ {
+  "country": "Moldova",
+  "tier": 1,
+  "name": "Moldovan Super Liga",
+  "wiki_title": "Moldovan Super Liga",
+  "_code": "MD"
+ },
+ {
+  "country": "Albania",
+  "tier": 1,
+  "name": "Kategoria Superiore",
+  "wiki_title": "Kategoria Superiore",
+  "_code": "AL"
+ },
+ {
+  "country": "North Macedonia",
+  "tier": 1,
+  "name": "Macedonian First Football League",
+  "wiki_title": "Macedonian First Football League",
+  "_code": "MK"
+ },
+ {
+  "country": "Montenegro",
+  "tier": 1,
+  "name": "Montenegrin First League",
+  "wiki_title": "Montenegrin First League",
+  "_code": "ME"
+ },
+ {
+  "country": "Kosovo",
+  "tier": 1,
+  "name": "Football Superleague of Kosovo",
+  "wiki_title": "Football Superleague of Kosovo",
+  "_code": "XK"
+ },
+ {
+  "country": "Faroe Islands",
+  "tier": 1,
+  "name": "Faroe Islands Premier League",
+  "wiki_title": "Faroe Islands Premier League",
+  "_code": "FO"
+ },
+ {
+  "country": "Andorra",
+  "tier": 1,
+  "name": "Primera Divisió",
+  "wiki_title": "Primera Divisió",
+  "_code": "AD"
+ },
+ {
+  "country": "Gibraltar",
+  "tier": 1,
+  "name": "Gibraltar Football League",
+  "wiki_title": "Gibraltar Football League",
+  "_code": "GI"
+ },
+ {
+  "country": "Austria",
+  "tier": 2,
+  "name": "2. Liga (Austria)",
+  "wiki_title": "2. Liga (Austria)",
+  "_code": "AT"
+ },
+ {
+  "country": "Switzerland",
+  "tier": 2,
+  "name": "Swiss Challenge League",
+  "wiki_title": "Swiss Challenge League",
+  "_code": "CH"
+ },
+ {
+  "country": "Greece",
+  "tier": 2,
+  "name": "Super League Greece 2",
+  "wiki_title": "Super League Greece 2",
+  "_code": "GR"
+ },
+ {
+  "country": "Russia",
+  "tier": 2,
+  "name": "Russian First League",
+  "wiki_title": "Russian First League",
+  "_code": "RU"
+ },
+ {
+  "country": "Ukraine",
+  "tier": 2,
+  "name": "Ukrainian First League",
+  "wiki_title": "Ukrainian First League",
+  "_code": "UA"
+ },
+ {
+  "country": "Poland",
+  "tier": 2,
+  "name": "I liga",
+  "wiki_title": "I liga",
+  "_code": "PL"
+ },
+ {
+  "country": "Czech Republic",
+  "tier": 2,
+  "name": "Czech National Football League",
+  "wiki_title": "Czech National Football League",
+  "_code": "CZ"
+ },
+ {
+  "country": "Denmark",
+  "tier": 2,
+  "name": "Danish 1st Division",
+  "wiki_title": "Danish 1st Division",
+  "_code": "DK"
+ },
+ {
+  "country": "Sweden",
+  "tier": 2,
+  "name": "Superettan",
+  "wiki_title": "Superettan",
+  "_code": "SE"
+ },
+ {
+  "country": "Norway",
+  "tier": 2,
+  "name": "1. divisjon",
+  "wiki_title": "1. divisjon",
+  "_code": "NO"
+ },
+ {
+  "country": "Croatia",
+  "tier": 2,
+  "name": "First Football League (Croatia)",
+  "wiki_title": "First Football League (Croatia)",
+  "_code": "HR"
+ },
+ {
+  "country": "Serbia",
+  "tier": 2,
+  "name": "Serbian First League",
+  "wiki_title": "Serbian First League",
+  "_code": "RS"
+ },
+ {
+  "country": "Romania",
+  "tier": 2,
+  "name": "Liga II",
+  "wiki_title": "Liga II",
+  "_code": "RO"
+ },
+ {
+  "country": "Hungary",
+  "tier": 2,
+  "name": "Nemzeti Bajnokság II",
+  "wiki_title": "Nemzeti Bajnokság II",
+  "_code": "HU"
+ },
+ {
+  "country": "Bulgaria",
+  "tier": 2,
+  "name": "Second Professional Football League (Bulgaria)",
+  "wiki_title": "Second Professional Football League (Bulgaria)",
+  "_code": "BG"
+ },
+ {
+  "country": "Israel",
+  "tier": 2,
+  "name": "Liga Leumit",
+  "wiki_title": "Liga Leumit",
+  "_code": "IL"
+ },
+ {
+  "country": "France",
+  "tier": 3,
+  "name": "Championnat National",
+  "wiki_title": "Championnat National",
+  "_code": "FR"
+ },
+ {
+  "country": "Portugal",
+  "tier": 3,
+  "name": "Liga 3 (Portugal)",
+  "wiki_title": "Liga 3 (Portugal)",
+  "_code": "PT"
+ },
+ {
+  "country": "Netherlands",
+  "tier": 3,
+  "name": "Tweede Divisie",
+  "wiki_title": "Tweede Divisie",
+  "_code": "NL"
+ },
+ {
+  "country": "Scotland",
+  "tier": 3,
+  "name": "Scottish League One",
+  "wiki_title": "Scottish League One",
+  "_code": "SC"
+ },
+ {
+  "country": "Scotland",
+  "tier": 4,
+  "name": "Scottish League Two",
+  "wiki_title": "Scottish League Two",
+  "_code": "SC"
+ },
+ {
+  "country": "England",
+  "tier": 5,
+  "name": "National League (English football)",
+  "wiki_title": "National League (English football)",
+  "_code": "EN"
+ },
+ {
+  "country": "Saudi Arabia",
+  "tier": 2,
+  "name": "Saudi First Division League",
+  "wiki_title": "Saudi First Division League",
+  "_code": "SA"
+ },
+ {
+  "country": "Japan",
+  "tier": 2,
+  "name": "J2 League",
+  "wiki_title": "J2 League",
+  "_code": "JP"
+ },
+ {
+  "country": "South Korea",
+  "tier": 2,
+  "name": "K League 2",
+  "wiki_title": "K League 2",
+  "_code": "KR"
+ },
+ {
+  "country": "USA",
+  "tier": 2,
+  "name": "USL Championship",
+  "wiki_title": "USL Championship",
+  "_code": "US"
+ },
+ {
+  "country": "Mexico",
+  "tier": 2,
+  "name": "Liga de Expansión MX",
+  "wiki_title": "Liga de Expansión MX",
+  "_code": "MX"
+ },
+ {
+  "country": "China",
+  "tier": 2,
+  "name": "China League One",
+  "wiki_title": "China League One",
+  "_code": "CN"
+ },
+ {
+  "country": "Argentina",
+  "tier": 2,
+  "name": "Primera Nacional",
+  "wiki_title": "Primera Nacional",
+  "_code": "AR"
+ },
+ {
+  "country": "Brazil",
+  "tier": 3,
+  "name": "Campeonato Brasileiro Série C",
+  "wiki_title": "Campeonato Brasileiro Série C",
+  "_code": "BR"
+ },
+ {
+  "country": "Iran",
+  "tier": 1,
+  "name": "Persian Gulf Pro League",
+  "wiki_title": "Persian Gulf Pro League",
+  "_code": "IR"
+ },
+ {
+  "country": "Iraq",
+  "tier": 1,
+  "name": "Iraq Stars League",
+  "wiki_title": "Iraq Stars League",
+  "_code": "IQ"
+ },
+ {
+  "country": "Jordan",
+  "tier": 1,
+  "name": "Jordanian Pro League",
+  "wiki_title": "Jordanian Pro League",
+  "_code": "JO"
+ },
+ {
+  "country": "Kuwait",
+  "tier": 1,
+  "name": "Kuwait Premier League",
+  "wiki_title": "Kuwait Premier League",
+  "_code": "KW"
+ },
+ {
+  "country": "Bahrain",
+  "tier": 1,
+  "name": "Bahraini Premier League",
+  "wiki_title": "Bahraini Premier League",
+  "_code": "BH"
+ },
+ {
+  "country": "Oman",
+  "tier": 1,
+  "name": "Oman Professional League",
+  "wiki_title": "Oman Professional League",
+  "_code": "OM"
+ },
+ {
+  "country": "Lebanon",
+  "tier": 1,
+  "name": "Lebanese Premier League",
+  "wiki_title": "Lebanese Premier League",
+  "_code": "LB"
+ },
+ {
+  "country": "Syria",
+  "tier": 1,
+  "name": "Syrian Premier League",
+  "wiki_title": "Syrian Premier League",
+  "_code": "SY"
+ },
+ {
+  "country": "Uzbekistan",
+  "tier": 1,
+  "name": "Uzbekistan Super League",
+  "wiki_title": "Uzbekistan Super League",
+  "_code": "UZ"
+ },
+ {
+  "country": "Tajikistan",
+  "tier": 1,
+  "name": "Tajikistan Higher League",
+  "wiki_title": "Tajikistan Higher League",
+  "_code": "TJ"
+ },
+ {
+  "country": "Turkmenistan",
+  "tier": 1,
+  "name": "Ýokary Liga",
+  "wiki_title": "Ýokary Liga",
+  "_code": "TM"
+ },
+ {
+  "country": "Kyrgyzstan",
+  "tier": 1,
+  "name": "Kyrgyz Premier League",
+  "wiki_title": "Kyrgyz Premier League",
+  "_code": "KG"
+ },
+ {
+  "country": "Thailand",
+  "tier": 1,
+  "name": "Thai League 1",
+  "wiki_title": "Thai League 1",
+  "_code": "TH"
+ },
+ {
+  "country": "Vietnam",
+  "tier": 1,
+  "name": "V.League 1",
+  "wiki_title": "V.League 1",
+  "_code": "VN"
+ },
+ {
+  "country": "Malaysia",
+  "tier": 1,
+  "name": "Malaysia Super League",
+  "wiki_title": "Malaysia Super League",
+  "_code": "MY"
+ },
+ {
+  "country": "Singapore",
+  "tier": 1,
+  "name": "Singapore Premier League",
+  "wiki_title": "Singapore Premier League",
+  "_code": "SG"
+ },
+ {
+  "country": "Philippines",
+  "tier": 1,
+  "name": "Philippines Football League",
+  "wiki_title": "Philippines Football League",
+  "_code": "PH"
+ },
+ {
+  "country": "Hong Kong",
+  "tier": 1,
+  "name": "Hong Kong Premier League",
+  "wiki_title": "Hong Kong Premier League",
+  "_code": "HK"
+ },
+ {
+  "country": "New Zealand",
+  "tier": 1,
+  "name": "New Zealand National League",
+  "wiki_title": "New Zealand National League",
+  "_code": "NZ"
+ },
+ {
+  "country": "Zambia",
+  "tier": 1,
+  "name": "Zambia Super League",
+  "wiki_title": "Zambia Super League",
+  "_code": "ZM"
+ },
+ {
+  "country": "Zimbabwe",
+  "tier": 1,
+  "name": "Zimbabwe Premier Soccer League",
+  "wiki_title": "Zimbabwe Premier Soccer League",
+  "_code": "ZW"
+ },
+ {
+  "country": "Kenya",
+  "tier": 1,
+  "name": "Kenyan Premier League",
+  "wiki_title": "Kenyan Premier League",
+  "_code": "KE"
+ },
+ {
+  "country": "Tanzania",
+  "tier": 1,
+  "name": "Tanzanian Premier League",
+  "wiki_title": "Tanzanian Premier League",
+  "_code": "TZ"
+ },
+ {
+  "country": "Uganda",
+  "tier": 1,
+  "name": "Uganda Premier League",
+  "wiki_title": "Uganda Premier League",
+  "_code": "UG"
+ },
+ {
+  "country": "Angola",
+  "tier": 1,
+  "name": "Girabola",
+  "wiki_title": "Girabola",
+  "_code": "AO"
+ },
+ {
+  "country": "Mozambique",
+  "tier": 1,
+  "name": "Moçambola",
+  "wiki_title": "Moçambola",
+  "_code": "MZ"
+ },
+ {
+  "country": "DR Congo",
+  "tier": 1,
+  "name": "Linafoot",
+  "wiki_title": "Linafoot",
+  "_code": "CD"
+ },
+ {
+  "country": "Gabon",
+  "tier": 1,
+  "name": "Gabon Championnat National D1",
+  "wiki_title": "Gabon Championnat National D1",
+  "_code": "GA"
+ },
+ {
+  "country": "Mali",
+  "tier": 1,
+  "name": "Malian Première Division",
+  "wiki_title": "Malian Première Division",
+  "_code": "ML"
+ },
+ {
+  "country": "Burkina Faso",
+  "tier": 1,
+  "name": "Burkinabé Premier League",
+  "wiki_title": "Burkinabé Premier League",
+  "_code": "BF"
+ },
+ {
+  "country": "Guinea",
+  "tier": 1,
+  "name": "Guinée Championnat National",
+  "wiki_title": "Guinée Championnat National",
+  "_code": "GN"
+ },
+ {
+  "country": "Libya",
+  "tier": 1,
+  "name": "Libyan Premier League",
+  "wiki_title": "Libyan Premier League",
+  "_code": "LY"
+ },
+ {
+  "country": "Sudan",
+  "tier": 1,
+  "name": "Sudan Premier League",
+  "wiki_title": "Sudan Premier League",
+  "_code": "SD"
+ },
+ {
+  "country": "Ethiopia",
+  "tier": 1,
+  "name": "Ethiopian Premier League",
+  "wiki_title": "Ethiopian Premier League",
+  "_code": "ET"
+ },
+ {
+  "country": "Rwanda",
+  "tier": 1,
+  "name": "Rwanda Premier League",
+  "wiki_title": "Rwanda Premier League",
+  "_code": "RW"
+ },
+ {
+  "country": "Botswana",
+  "tier": 1,
+  "name": "Botswana Premier League",
+  "wiki_title": "Botswana Premier League",
+  "_code": "BW"
+ },
+ {
+  "country": "Namibia",
+  "tier": 1,
+  "name": "Namibia Premiership",
+  "wiki_title": "Namibia Premiership",
+  "_code": "NA"
+ },
+ {
+  "country": "Malawi",
+  "tier": 1,
+  "name": "Super League of Malawi",
+  "wiki_title": "Super League of Malawi",
+  "_code": "MW"
+ },
+ {
+  "country": "Honduras",
+  "tier": 1,
+  "name": "Liga Nacional de Fútbol Profesional de Honduras",
+  "wiki_title": "Liga Nacional de Fútbol Profesional de Honduras",
+  "_code": "HN"
+ },
+ {
+  "country": "Guatemala",
+  "tier": 1,
+  "name": "Liga Nacional de Fútbol de Guatemala",
+  "wiki_title": "Liga Nacional de Fútbol de Guatemala",
+  "_code": "GT"
+ },
+ {
+  "country": "El Salvador",
+  "tier": 1,
+  "name": "Primera División de El Salvador",
+  "wiki_title": "Primera División de El Salvador",
+  "_code": "SV"
+ },
+ {
+  "country": "Panama",
+  "tier": 1,
+  "name": "Liga Panameña de Fútbol",
+  "wiki_title": "Liga Panameña de Fútbol",
+  "_code": "PA"
+ },
+ {
+  "country": "Nicaragua",
+  "tier": 1,
+  "name": "Liga Primera de Nicaragua",
+  "wiki_title": "Liga Primera de Nicaragua",
+  "_code": "NI"
+ },
+ {
+  "country": "Jamaica",
+  "tier": 1,
+  "name": "Jamaica Premier League",
+  "wiki_title": "Jamaica Premier League",
+  "_code": "JM"
+ },
+ {
+  "country": "Trinidad and Tobago",
+  "tier": 1,
+  "name": "TT Premier Football League",
+  "wiki_title": "TT Premier Football League",
+  "_code": "TT"
+ },
+ {
+  "country": "Haiti",
+  "tier": 1,
+  "name": "Ligue Haïtienne",
+  "wiki_title": "Ligue Haïtienne",
+  "_code": "HT"
+ },
+ {
+  "country": "Dominican Republic",
+  "tier": 1,
+  "name": "Liga Dominicana de Fútbol",
+  "wiki_title": "Liga Dominicana de Fútbol",
+  "_code": "DO"
+ },
+ {
+  "country": "Suriname",
+  "tier": 1,
+  "name": "S.V.B. Eerste Divisie",
+  "wiki_title": "S.V.B. Eerste Divisie",
+  "_code": "SR"
+ },
+ {
+  "country": "Cuba",
+  "tier": 1,
+  "name": "Campeonato Nacional de Fútbol de Cuba",
+  "wiki_title": "Campeonato Nacional de Fútbol de Cuba",
+  "_code": "CU"
+ },
+ {
+  "country": "Puerto Rico",
+  "tier": 1,
+  "name": "Liga Puerto Rico",
+  "wiki_title": "Liga Puerto Rico",
+  "_code": "PR"
+ }
+]

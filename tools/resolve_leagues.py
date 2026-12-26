@@ -15,7 +15,8 @@ def candidates(l):
     for n in names:
         cands += [f"2026–27 {n}", f"2026–27 {n} season", f"2026 {n}", f"2026 {n} season",
                   f"2026-27 {n}", f"2026-27 {n} season",
-                  f"2025–26 {n}", f"2025–26 {n} season", f"2025 {n}", f"2025 {n} season"]
+                  f"2025–26 {n}", f"2025–26 {n} season", f"2025 {n}", f"2025 {n} season",
+                  f"2024–25 {n}", f"2024–25 {n} season", f"2024 {n}", f"2024 {n} season"]
     # common exceptions
     extra = {
         "Major League Soccer": ["2026 Major League Soccer season", "2025 Major League Soccer season"],
@@ -82,6 +83,14 @@ for l in resolved:
             anyt = parse_teams_from_any_table(txt)
             if len(anyt) >= 8:
                 teams = anyt
+        if len(teams) < 8:
+            loose = parse_loose_team_tables(txt)
+            if len(loose) >= 8:
+                teams = loose
+        if len(teams) < 8:
+            st_names = parse_sports_table_names(txt)
+            if len(st_names) >= 8:
+                teams = st_names
         if len(teams) < 8:
             # location map labels fallback (merge details from horizontal table if available)
             h_by_article = {x["article"]: x for x in h}

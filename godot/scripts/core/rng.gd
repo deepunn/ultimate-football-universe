@@ -14,6 +14,16 @@ func seed_value() -> int:
 	return _rng.seed
 
 
+func state() -> int:
+	## Opaque snapshot of the generator stream; pair with set_state() to
+	## replay or branch deterministically (live in-match interventions).
+	return _rng.state
+
+
+func set_state(s: int) -> void:
+	_rng.state = s
+
+
 func randi() -> int:
 	return _rng.randi()
 

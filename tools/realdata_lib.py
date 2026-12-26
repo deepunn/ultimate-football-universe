@@ -502,6 +502,65 @@ def parse_horizontal_venues(text):
     return [teams[k] for k in order]
 
 
+def parse_loose_team_tables(text):
+    """Fallback parser for stadium tables whose header cells sit on separate
+    lines (! Team / ! Location ...). Scans rows of each wikitable and keeps
+    rows whose first cell links to a club article."""
+    best = []
+    for table in _extract_tables(text):
+        rows = _parse_table_rows(table)
+        out = []
+        seen = set()
+        for cells in rows:
+            if not cells or cells[0]["header"]:
+                continue
+            raw = cells[0]["raw"]
+            if raw.startswith("{") or raw.lower() in ("team", "club"):
+                continue
+            target, display = first_wikilink(raw)
+            if not target:
+                continue
+            target = target.split("#")[0].strip()
+            if target.startswith("File:") or target.startswith("Image:") or target in seen:
+                continue
+            if len(cells) < 2:
+                continue
+            seen.add(target)
+            def _cell(i):
+                if i >= len(cells):
+                    return ""
+                v = clean_wiki(cells[i]["raw"])
+                v = re.sub(r"\s*\d+px\s*$", "", v)
+                return v.strip()
+            city = _cell(1)
+            stadium = _cell(2) if len(cells) > 2 else ""
+            if stadium.lower().startswith("capacity"):
+                stadium = ""
+            cap = _parse_capacity(cells[3]["raw"]) if len(cells) > 3 else 0
+            out.append({"article": target, "name": (display or target).strip(), "city": city.split("(")[0].strip(),
+                        "stadium": stadium, "capacity": cap})
+        if len(out) > len(best):
+            best = out
+    return best
+
+
+def parse_sports_table_names(text):
+    """Extract club links from {{#invoke:sports table|...|name_XXX=[[Club|Display]]}}."""
+    out = []
+    seen = set()
+    for m in re.finditer(r"\|\s*name_[A-Za-z0-9_]+\s*=\s*([^\n]+)", text):
+        raw = m.group(1).strip().rstrip("}")
+        target, display = first_wikilink(raw)
+        if not target:
+            continue
+        target = target.split("#")[0].strip()
+        if target.startswith("File:") or target.startswith("Image:") or target in seen:
+            continue
+        seen.add(target)
+        out.append({"article": target, "name": (display or target).strip(), "city": "", "stadium": "", "capacity": 0})
+    return out
+
+
 def parse_teams_from_any_table(text):
     """Fallback: scan every wikitable on the page for a team/stadium table."""
     best = []

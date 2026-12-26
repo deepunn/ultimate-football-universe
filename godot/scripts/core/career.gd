@@ -304,6 +304,7 @@ func begin_match() -> Dictionary:
 	var away = prep["away"]
 	var round_idx: int = int(prep["round_idx"])
 	var rng = prep["rng"]
+	var rng_state0: int = rng.state()
 	var user_side := "home" if bool(prep["is_user_home"]) else "away"
 	var opp_side := "away" if user_side == "home" else "home"
 	var plans := {}
@@ -312,8 +313,20 @@ func begin_match() -> Dictionary:
 	# the engine refreshes it at half time if he changes shape or tactics.
 	plans[opp_side] = {"ai": true, "ai_plan": true, "instructions": prep.get("ai_instructions", {})}
 	plans["weather"] = prep.get("weather", {})
+	var plans_base: Dictionary = plans.duplicate(true)
 	var session: Dictionary = PositionalMatch.start_match(world, home, away, rng, plans)
-	_pending_match = {"session": session, "round_idx": round_idx, "fx": prep["fx"], "user_side": user_side, "kind": str(prep.get("kind", "league"))}
+	_pending_match = {
+		"session": session, "round_idx": round_idx, "fx": prep["fx"], "user_side": user_side,
+		"kind": str(prep.get("kind", "league")), "home": home, "away": away, "rng": rng,
+		"rng_state0": rng_state0, "rng_state_ht": rng.state(), "plans_base": plans_base,
+		"first_changes": [], "second_changes": [], "second_started": false, "ht_plan": {},
+	}
+	return _first_half_payload(session, user_side)
+
+
+func _first_half_payload(session: Dictionary, user_side: String) -> Dictionary:
+	## Builds the match-screen payload for a simulated first half (initial or
+	## after a live re-simulation): result, timeline, halftime block and ratings.
 	var r1: Dictionary = session["r1"]
 	var first: Dictionary = r1.duplicate(true)
 	first["interactive"] = true
@@ -379,12 +392,141 @@ func begin_match() -> Dictionary:
 		var tg: int = h_goals if user_side == "home" else a_goals
 		var og: int = a_goals if user_side == "home" else h_goals
 		ratings[pid] = PositionalMatch.rating_for(st.get("acts", {}), int(st.get("minutes", 0)), tg, og, str(wp.position) == "GK", int(yellow_map.get(pid, 0)), int(red_map.get(pid, 0)), int(assist_map.get(pid, 0)))
+	var stamina_live := {}
+	for pid in lineup:
+		if r1.get("stamina", {}).has(pid):
+			stamina_live[pid] = float(r1["stamina"][pid])
 	first["halftime"] = {
 		"user_side": user_side, "lineup": lineup, "bench": bench, "subs_used": subs_used,
 		"max_subs": InMatchAI.MAX_SUBS, "ratings": ratings, "sent_off": sent_off, "injured": injured,
-		"home_goals": h_goals, "away_goals": a_goals,
+		"stamina": stamina_live, "home_goals": h_goals, "away_goals": a_goals,
 	}
 	return first
+
+
+func replay_first_half(change: Dictionary = {}) -> Dictionary:
+	## Live first-half intervention: records a substitution, tactic/formation
+	## change or team talk at its minute and deterministically re-simulates the
+	## first half, so the timeline after that minute reflects the decision.
+	## Returns the refreshed interactive match payload ({} when unavailable).
+	if _pending_match.is_empty() or bool(_pending_match.get("second_started", false)):
+		return {}
+	var pending: Dictionary = _pending_match
+	if not change.is_empty():
+		pending["first_changes"].append(change.duplicate(true))
+	var side: String = str(pending["user_side"])
+	var plans: Dictionary = pending["plans_base"].duplicate(true)
+	if not plans.has(side):
+		plans[side] = {}
+	var side_plan: Dictionary = plans[side]
+	for ch in pending["first_changes"]:
+		_append_live_plan(side_plan, ch, 0, 44)
+	var rng = pending["rng"]
+	rng.set_state(int(pending["rng_state0"]))
+	var session: Dictionary = PositionalMatch.start_match(world, pending["home"], pending["away"], rng, plans)
+	pending["session"] = session
+	pending["rng_state_ht"] = rng.state()
+	return _first_half_payload(session, side)
+
+
+func _append_live_plan(side_plan: Dictionary, ch: Dictionary, min_minute: int, max_minute: int) -> void:
+	## Translates one live intervention into the engine's plan format.
+	var minute: int = clampi(int(ch.get("minute", min_minute)), min_minute, max_minute)
+	match str(ch.get("kind", "")):
+		"sub":
+			if not side_plan.has("subs"):
+				side_plan["subs"] = []
+			side_plan["subs"].append({"minute": minute, "out": str(ch.get("out", "")), "in": str(ch.get("in", ""))})
+		"tactics":
+			if not side_plan.has("live_changes"):
+				side_plan["live_changes"] = []
+			var tac = ch.get("tactics", {})
+			side_plan["live_changes"].append({"minute": minute, "tactics": tac.duplicate(true) if typeof(tac) == TYPE_DICTIONARY else {}})
+		"formation":
+			if not side_plan.has("live_changes"):
+				side_plan["live_changes"] = []
+			side_plan["live_changes"].append({"minute": minute, "formation": str(ch.get("formation", ""))})
+		"talk":
+			if not side_plan.has("live_changes"):
+				side_plan["live_changes"] = []
+			side_plan["live_changes"].append({"minute": minute, "team_talk": str(ch.get("team_talk", ""))})
+
+
+func apply_live_changes(changes: Array) -> Dictionary:
+	## Applies one or more live touchline changes (sub / tactics / formation /
+	## talk) in the current half and re-simulates that half once. Returns the
+	## refreshed first-half payload or full match result ({} when unavailable).
+	if _pending_match.is_empty():
+		return {}
+	var second: bool = bool(_pending_match.get("second_started", false))
+	var bucket: String = "second_changes" if second else "first_changes"
+	for ch in changes:
+		if typeof(ch) == TYPE_DICTIONARY:
+			_pending_match[bucket].append(ch.duplicate(true))
+	if second:
+		return replay_second_half({})
+	return replay_first_half({})
+
+
+func start_second_half(ht_plan: Dictionary = {}) -> Dictionary:
+	## Plays the second half with the half-time decisions, WITHOUT committing
+	## the matchday yet, so live second-half interventions can still re-simulate
+	## the remainder. Call finalize_match() at full time to apply the result.
+	if _pending_match.is_empty():
+		return {}
+	_pending_match["ht_plan"] = ht_plan.duplicate(true)
+	_pending_match["second_started"] = true
+	return _run_second_half()
+
+
+func replay_second_half(change: Dictionary = {}) -> Dictionary:
+	## Live second-half intervention: records a substitution, tactic/formation
+	## change or team talk and re-simulates the second half from half time with
+	## all accumulated decisions, returning the refreshed full match result.
+	if _pending_match.is_empty() or not bool(_pending_match.get("second_started", false)):
+		return {}
+	if not change.is_empty():
+		_pending_match["second_changes"].append(change.duplicate(true))
+	return _run_second_half()
+
+
+func _run_second_half() -> Dictionary:
+	var pending: Dictionary = _pending_match
+	var side: String = str(pending["user_side"])
+	var plans: Dictionary = pending["session"]["plans_in"].duplicate(true)
+	if not plans.has(side):
+		plans[side] = {}
+	var side_plan: Dictionary = plans[side]
+	for ch in pending["second_changes"]:
+		_append_live_plan(side_plan, ch, 46, 90)
+	var rng = pending["rng"]
+	rng.set_state(int(pending["rng_state_ht"]))
+	var session_run := {
+		"r1": pending["session"]["r1"], "pre": pending["session"]["pre"], "plans_in": plans,
+		"rng": rng, "home": pending["home"], "away": pending["away"], "world": world,
+	}
+	var plan: Dictionary = {"side": side, "defer_world": true}
+	for k in pending["ht_plan"].keys():
+		plan[k] = pending["ht_plan"][k]
+	var res: Dictionary = PositionalMatch.finish_match(session_run, plan)
+	pending["second_res"] = res
+	pending["rng_state_after_second"] = rng.state()
+	return res
+
+
+func finalize_match() -> Dictionary:
+	## Commits the pending match: applies world stats once and runs the rest of
+	## the matchday (league, cups, finances, training, calendar advance).
+	if _pending_match.is_empty() or not bool(_pending_match.get("second_started", false)):
+		return {}
+	var pending: Dictionary = _pending_match
+	_pending_match = {}
+	var res: Dictionary = pending["second_res"]
+	var rng = pending["rng"]
+	rng.set_state(int(pending["rng_state_after_second"]))
+	PositionalMatch.apply_world_result(world, res, rng)
+	_complete_matchday(res, int(pending["round_idx"]), rng, str(pending.get("kind", "league")))
+	return res
 
 
 func finish_match(ht_plan: Dictionary = {}) -> Dictionary:
@@ -393,14 +535,10 @@ func finish_match(ht_plan: Dictionary = {}) -> Dictionary:
 	## ht_plan: {"team_talk": "calm"/..., "ht_subs": [{out, in}]}
 	if _pending_match.is_empty():
 		return {}
-	var pending: Dictionary = _pending_match
-	_pending_match = {}
-	var plan: Dictionary = {"side": str(pending["user_side"])}
-	for k in ht_plan.keys():
-		plan[k] = ht_plan[k]
-	var user_res: Dictionary = PositionalMatch.finish_match(pending["session"], plan)
-	_complete_matchday(user_res, int(pending["round_idx"]), pending["session"]["rng"], str(pending.get("kind", "league")))
-	return user_res
+	if bool(_pending_match.get("second_started", false)):
+		return finalize_match()
+	start_second_half(ht_plan)
+	return finalize_match()
 
 
 func _complete_matchday(user_res: Dictionary, round_idx: int, rng, kind: String = "league") -> void:

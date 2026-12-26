@@ -26,6 +26,23 @@ COUNTRY_CODES = {
     "Argentina": "AR", "USA": "US", "Mexico": "MX", "Saudi Arabia": "SA", "Japan": "JP",
     "South Korea": "KR", "Australia": "AU", "Morocco": "MA", "Egypt": "EG", "South Africa": "ZA",
     "Qatar": "QA", "United Arab Emirates": "AE", "Israel": "IL",
+    "Colombia": "CO", "Chile": "CL", "Uruguay": "UY", "Paraguay": "PY", "Peru": "PE",
+    "Ecuador": "EC", "Venezuela": "VE", "Bolivia": "BO", "China": "CN", "India": "IN",
+    "Indonesia": "ID", "Nigeria": "NG", "Ghana": "GH", "Ivory Coast": "CI", "Senegal": "SN",
+    "Tunisia": "TN", "Algeria": "DZ", "Cameroon": "CM", "Canada": "CA", "Costa Rica": "CR",
+    "Wales": "WL", "Northern Ireland": "NI", "Republic of Ireland": "IE", "Finland": "FI", "Iceland": "IS",
+    "Slovakia": "SK", "Slovenia": "SI", "Bosnia and Herzegovina": "BA", "Georgia": "GE", "Armenia": "AM",
+    "Azerbaijan": "AZ", "Kazakhstan": "KZ", "Belarus": "BY", "Cyprus": "CY", "Malta": "MT",
+    "Luxembourg": "LU", "Estonia": "EE", "Latvia": "LV", "Lithuania": "LT", "Moldova": "MD",
+    "Albania": "AL", "North Macedonia": "MK", "Montenegro": "ME", "Kosovo": "XK", "Faroe Islands": "FO",
+    "Andorra": "AD", "Gibraltar": "GI", "Iran": "IR", "Iraq": "IQ", "Jordan": "JO", "Bahrain": "BH",
+    "Oman": "OM", "Lebanon": "LB", "Syria": "SY", "Uzbekistan": "UZ", "Tajikistan": "TJ",
+    "Turkmenistan": "TM", "Kyrgyzstan": "KG", "Thailand": "TH", "Vietnam": "VN", "Malaysia": "MY",
+    "Singapore": "SG", "Philippines": "PH", "Hong Kong": "HK", "New Zealand": "NZ", "Zambia": "ZM",
+    "Zimbabwe": "ZW", "Kenya": "KE", "Tanzania": "TZ", "Uganda": "UG", "Angola": "AO",
+    "DR Congo": "CD", "Mali": "ML", "Libya": "LY", "Ethiopia": "ET", "Rwanda": "RW",
+    "Botswana": "BW", "Namibia": "NA", "Malawi": "MW", "El Salvador": "SV", "Nicaragua": "NCA",
+    "Jamaica": "JM", "Dominican Republic": "DO", "Cuba": "CU", "Puerto Rico": "PR",
 }
 
 LEAGUE_STRENGTH = {
@@ -176,8 +193,14 @@ def build():
     used_club_names = {}
 
     for l in leagues:
+        if len(l.get("teams") or []) < 8:
+            # Skip unresolved / non-playable leagues: every shipped league must
+            # be a real, playable competition with at least eight clubs.
+            continue
         country = l["country"]
-        code = COUNTRY_CODES[country]
+        code = COUNTRY_CODES.get(country) or l.get("_code")
+        if not code:
+            raise KeyError(country)
         if country not in country_by_name:
             country_by_name[country] = code
             countries.append({"code": code, "name": country})

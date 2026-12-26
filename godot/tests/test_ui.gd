@@ -71,7 +71,7 @@ func _run() -> void:
 	await _frames(3)
 	var nc = app.current_screen
 	_check(nc != null and nc.get("_club_list") != null, "new career screen is shown")
-	_check(nc._country_opt.item_count == 39, "39 countries listed")
+	_check(nc._country_opt.item_count == 124, "124 countries listed")
 	_check(nc._league_opt.item_count == 2, "2 leagues listed for the first country")
 	_check(nc._clubs.size() == 18, "18 clubs listed for the first league")
 	_check(nc._start_btn.disabled, "start button disabled until name + club chosen")
@@ -145,6 +145,94 @@ func _run() -> void:
 		await _frames(2)
 		_check(float(ms._match._minute) < replay_before, "replay rewinds to before the goal")
 	_check(bool(ms._result.get("interactive", false)), "match screen receives the interactive first-half result")
+	_check(is_equal_approx(float(ms._match._speed), 90.0 / 5400.0), "2.5D match clock runs a real 90-minute simulation at 1x")
+	_check(ms._live_tactics_btn != null and ms._live_shout_btn != null and ms._live_tactics_btn.visible and ms._live_shout_btn.visible, "top-right touchline buttons are visible during the match")
+	_check(ms._live_tactics_btn.text == "CHANGE TACTICS" and ms._live_shout_btn.text == "SHOUT AT PLAYERS", "touchline buttons use the live action labels")
+	_check(ms._xi_panel != null and ms._xi_panel.visible and ms._xi_row.get_child_count() == 11, "bottom own-XI strip shows all 11 players")
+	ms._on_toggle_pause()
+	_check(ms._match.get_speed() <= 0.01 and ms._pause_btn.text == "PLAY", "pause freezes the match clock")
+	ms._on_toggle_pause()
+	_check(ms._match.get_speed() > 0.01 and ms._pause_btn.text == "PAUSE", "resume restores the match clock")
+	ms._on_cycle_speed()
+	_check(is_equal_approx(float(ms._match.get_speed()), 2.0), "speed button cycles 1x -> 2x")
+	ms._on_cycle_speed()
+	_check(is_equal_approx(float(ms._match.get_speed()), 4.0), "speed button cycles 2x -> 4x")
+	ms._on_cycle_speed()
+	_check(is_equal_approx(float(ms._match.get_speed()), 0.5), "speed button cycles 4x -> 0.5x")
+	ms._on_cycle_speed()
+	_check(is_equal_approx(float(ms._match.get_speed()), 1.0), "speed button cycles 0.5x -> 1x")
+	var zoom_before: float = float(ms._match.get_zoom())
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	ms._match._gui_input(wheel)
+	_check(float(ms._match.get_zoom()) > zoom_before, "mouse wheel / pinch zoom changes the camera zoom")
+	# Player action sheet: call out (live team talk) from the own-XI strip.
+	var user_side := str(ms._result.get("user_side", "home"))
+	var lu_now: Array = ms._current_user_lineup()
+	_check(lu_now.size() == 11, "current user lineup resolves 11 players at minute 0")
+	var sheet_pid := str(lu_now[10]) if lu_now.size() > 10 else str(lu_now[0])
+	var clock_speed_before: float = float(ms._match.get_speed())
+	ms._on_xi_player(sheet_pid)
+	await _frames(1)
+	_check(ms._sheet != null and ms._sheet.visible and ms._sheet_pid == sheet_pid and ms._sheet_mode == "actions", "tapping an own-XI player opens the action sheet")
+	_check(ms._match.get_speed() <= 0.01, "action sheet freezes the clock while open")
+	ms._on_sheet_talk()
+	await _frames(1)
+	_check(ms._sheet_mode == "talk", "call out opens the team talk options")
+	ms._sheet_apply_talk("demand")
+	await _frames(2)
+	_check(not ms._sheet.visible and is_equal_approx(float(ms._match.get_speed()), clock_speed_before), "applying a live talk closes the sheet and resumes the clock")
+	var live_talk_found := false
+	for ev in ms._result.get("events", []):
+		if str(ev.get("type", "")) == "talk" and str(ev.get("team", "")) == user_side:
+			live_talk_found = true
+	_check(live_talk_found, "live call-out is recorded as a real team talk event")
+	# Live tactics modal: formation + slider changes.
+	var tac_formation_before: String = ms._live_formation
+	ms._open_tactics_modal()
+	await _frames(1)
+	_check(ms._tactics_modal != null and ms._tactics_modal.visible and ms._match.get_speed() <= 0.01, "tactics modal opens and freezes the clock")
+	ms._on_tac_formation(1)
+	var tac_form_picked: String = ms._tac_formation
+	var press_before: int = int(ms._tac_tactics.get("pressing", 3))
+	var press_new: int = press_before + 1 if press_before < 5 else press_before - 1
+	ms._on_tac_tactic("pressing", 1 if press_before < 5 else -1)
+	ms._on_tac_apply()
+	await _frames(2)
+	_check(not ms._tactics_modal.visible and ms._match.get_speed() > 0.01, "applying tactics closes the modal and resumes the clock")
+	_check(ms._live_formation == tac_form_picked and ms._live_formation != tac_formation_before, "live formation change applies to the current match")
+	_check(int(ms._live_tactics.get("pressing", 0)) == press_new, "live pressing change applies to the current match")
+	# Live first-half substitution through the own-XI action sheet.
+	var field_out_live := ""
+	for pid in ms._current_user_lineup():
+		var pl = app.career.world.players.get(str(pid))
+		if pl != null and str(pl.position) != "GK" and not ms._is_player_sent_off(str(pid)):
+			field_out_live = str(pid)
+			break
+	var field_in_live := ""
+	for pid in ms._bench_players():
+		var pl2 = app.career.world.players.get(str(pid))
+		if pl2 != null and str(pl2.position) != "GK":
+			field_in_live = str(pid)
+			break
+	_check(field_out_live != "" and field_in_live != "", "live bench offers an outfield substitute")
+	ms._on_xi_player(field_out_live)
+	await _frames(1)
+	ms._on_sheet_sub()
+	await _frames(1)
+	_check(ms._sheet_mode == "sub", "substitute action opens the bench list")
+	ms._sheet_apply_sub(field_in_live)
+	await _frames(2)
+	_check(not ms._sheet.visible, "live substitution closes the action sheet")
+	var live_sub_found := false
+	for ev in ms._result.get("events", []):
+		if str(ev.get("type", "")) == "sub" and str(ev.get("team", "")) == user_side and str(ev.get("out", "")) == field_out_live and str(ev.get("player", "")) == field_in_live:
+			live_sub_found = true
+	_check(live_sub_found, "live substitution is recorded in the match events")
+	_check(ms._current_user_lineup().has(field_in_live) and not ms._current_user_lineup().has(field_out_live), "live substitution updates the own-XI lineup")
+	_check(not ms._bench_players().has(field_in_live) and not ms._bench_players().has(field_out_live), "substituted players leave the live bench")
+	_check(ms._xi_row.get_child_count() == 11, "own-XI strip refreshes after the live substitution")
 	ms._on_skip()
 	await _frames(2)
 	_check(ms._match._paused and is_equal_approx(ms._match._minute, 45.0), "skip stops the replay at half time")
@@ -216,7 +304,7 @@ func _run() -> void:
 	await _frames(5)
 	_check(ms._second_half_started, "second half is started through the half-time panel")
 	_check(not ms._ht_panel.visible, "half-time panel closes when second half starts")
-	_check(app.career.current_league().round_index == 1 and not app.career.last_match.is_empty(), "round advances when the second half starts")
+	_check(app.career.current_league().round_index == 0 and app.career.last_match.is_empty(), "round stays uncommitted when the second half starts")
 	_check(str(ms._result.get("team_talk", {}).get("id", "")) == "praise" and float(ms._result.get("team_talk", {}).get("stamina", 0.0)) > 0.0, "selected team talk is applied to the second half")
 	var ht_sub_event := false
 	for ev in ms._result.get("events", []):
@@ -224,10 +312,29 @@ func _run() -> void:
 			ht_sub_event = true
 	_check(ht_sub_event, "half-time substitution is recorded in the merged match events")
 	_check(ms._live_lbl.text == "LIVE" and ms._skip_btn.visible and not ms._match._paused, "match resumes live after half time")
+	# Live second-half touchline change (re-simulates the current half only).
+	var second_talk_ok: bool = ms._apply_live_change([{"kind": "talk", "minute": int(ms._match._minute), "team_talk": "calm"}])
+	await _frames(2)
+	_check(second_talk_ok and ms._result.has("player_ratings") and not ms._match.is_finished(), "second-half live change refreshes the full match payload")
+	var second_talk_found := false
+	for ev in ms._result.get("events", []):
+		if str(ev.get("type", "")) == "talk" and str(ev.get("team", "")) == user_side and int(ev.get("minute", 0)) >= 45:
+			second_talk_found = true
+	_check(second_talk_found, "second-half live talk is recorded in the merged events")
+	var sc_live: Vector2i = ms._score_at(float(ms._match._minute))
+	_check(ms._score_lbl.text == "%d - %d" % [sc_live.x, sc_live.y], "scoreboard stays synced after the second-half replay")
 	ms._on_skip()
 	await _frames(3)
 	_check(ms._match.is_finished(), "match finished after skipping the second half")
+	_check(app.career.current_league().round_index == 1 and not app.career.last_match.is_empty(), "round advances when the match is finalized at full time")
 	_check(ms._continue_btn.visible, "continue button visible after match")
+	_check(ms._ft_panel != null and ms._ft_panel.visible, "full-time summary panel is shown")
+	_check(ms._ft_assessment_lbl != null and ms._ft_assessment_lbl.text.length() > 20, "manager assessment is populated")
+	_check(ms._ft_next_lbl != null and ms._ft_next_lbl.text != "", "next match is shown after full time")
+	_check(ms._ft_key_box != null and ms._ft_key_box.get_child_count() > 0, "key events are listed in the full-time summary")
+	_check(ms._ft_stats_box != null and ms._ft_stats_box.get_child_count() >= 6, "match stats are listed in the full-time summary")
+	_check(not ms._live_tactics_btn.visible and not ms._live_shout_btn.visible, "live touchline buttons hide at full time")
+	_check(not ms._xi_panel.visible, "own-XI strip hides at full time")
 	_check(ms._score_lbl.text == "%d - %d" % [int(app.career.last_match["home_goals"]), int(app.career.last_match["away_goals"])], "scoreboard matches final score")
 	_check(ms._stats_lbl.text.contains("Possession"), "match stats populated")
 	_check(ms._stats_lbl.text.contains("MOTM"), "man of the match shown after the match")

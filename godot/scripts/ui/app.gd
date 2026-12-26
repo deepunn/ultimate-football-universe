@@ -215,6 +215,31 @@ func finish_first_half(ht_plan: Dictionary) -> Dictionary:
 	return career.finish_match(ht_plan)
 
 
+func start_second_half(ht_plan: Dictionary) -> Dictionary:
+	## Half-time decisions applied without committing the matchday yet, so the
+	## user can still make live changes during the second half.
+	if career == null:
+		return {}
+	return career.start_second_half(ht_plan)
+
+
+func apply_live_changes(changes: Array) -> Dictionary:
+	## Live touchline interventions (sub / tactics / formation / talk) during
+	## the current half. Re-simulates that half deterministically and returns
+	## the refreshed match payload.
+	if career == null:
+		return {}
+	return career.apply_live_changes(changes)
+
+
+func finalize_match() -> Dictionary:
+	## Commits the pending match at full time (world stats, league round, cups,
+	## finances, calendar). Safe to call more than once.
+	if career == null:
+		return {}
+	return career.finalize_match()
+
+
 func show_match(res: Dictionary) -> void:
 	set_menu_music(false)
 	_set_screen(MatchScreen.new().build(self, res))
