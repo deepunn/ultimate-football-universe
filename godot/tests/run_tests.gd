@@ -1861,8 +1861,10 @@ func _test_positional_match() -> void:
 	_check(corner_events == int(r1["stats"]["home"]["corners"]) + int(r1["stats"]["away"]["corners"]), "corner stat matches corner events (%d)" % corner_events)
 	var tl: Dictionary = r1["timeline"]
 	var rec: int = int(tl["record_every"])
-	_check(tl["players"].size() == (5400 / rec) * 44, "timeline has a position frame per recorded tick")
-	_check(tl["ball"].size() == 5400 * 3, "ball path recorded every tick")
+	var expected_ticks: int = 5400 + (int(r1.get("added_time_1", 0)) + int(r1.get("added_time_2", 0))) * 60
+	var expected_player_frames: int = int(ceil(float(expected_ticks) / float(maxi(1, rec))))
+	_check(tl["players"].size() == expected_player_frames * 44, "timeline has a position frame per recorded tick")
+	_check(tl["ball"].size() == expected_ticks * 3, "ball path recorded every tick")
 	_check(rec > 0 and int(tl["dt"]) == 1, "timeline metadata is usable by the presentation")
 	var total_goals := 0
 	var total_shots := 0
@@ -2689,13 +2691,15 @@ func _test_match_depth() -> void:
 	_check(found_62, "in-match substitution is applied and reported")
 	var sub_minutes_ok := false
 	var sub_in_ratings := false
+	var expected_ht_minutes: int = 45 + int(r3.get("added_time_2", 0))
+	var expected_62_minutes: int = 90 + int(r3.get("added_time_2", 0)) - 62
 	for pr in r3["player_ratings"]:
-		if str(pr["id"]) == b_ht.id and int(pr["minutes"]) == 45:
+		if str(pr["id"]) == b_ht.id and int(pr["minutes"]) == expected_ht_minutes:
 			sub_minutes_ok = true
-		if str(pr["id"]) == b_62.id and int(pr["minutes"]) == 28:
+		if str(pr["id"]) == b_62.id and int(pr["minutes"]) == expected_62_minutes:
 			sub_in_ratings = true
-	_check(sub_minutes_ok, "half-time substitute is credited with 45 minutes")
-	_check(sub_in_ratings, "62nd-minute substitute is credited with 28 minutes and a rating")
+	_check(sub_minutes_ok, "half-time substitute is credited with second-half minutes (including stoppage)")
+	_check(sub_in_ratings, "62nd-minute substitute is credited with remaining minutes (including stoppage)")
 	_check(int(w3.players[out_ht].season_stats.get("apps", 0)) == 1 and int(w3.players[b_ht.id].season_stats.get("apps", 0)) == 1, "player taken off and half-time substitute each get one appearance")
 	_check(int(w3.players[b_62.id].season_stats.get("apps", 0)) == 1, "62nd-minute substitute is credited with an appearance")
 	# In-match AI tactical response.
@@ -3394,12 +3398,16 @@ func _test_half_time_management() -> void:
 		if str(ev["type"]) == "injury" or str(ev["type"]) == "red":
 			incident[str(ev["player"])] = true
 	var minutes_ok := true
+	var expected_first_half: int = 45 + int(res4.get("added_time_1", 0))
+	var expected_second_half: int = 45 + int(res4.get("added_time_2", 0))
 	for pid_check in [in_id, out_id]:
 		if incident.has(str(pid_check)):
 			continue
-		if int(res4["player_stats"].get(pid_check, {}).get("minutes", 0)) != 45:
+		var mins: int = int(res4["player_stats"].get(pid_check, {}).get("minutes", 0))
+		var expected: int = expected_second_half if pid_check == in_id else expected_first_half
+		if mins != expected:
 			minutes_ok = false
-	_check(minutes_ok, "both players in the half-time swap are credited with 45 minutes")
+	_check(minutes_ok, "half-time swap credits correct minutes for each half (including stoppage)")
 	_check(int(w4.players[in_id].season_stats.get("apps", 0)) == 1 and int(w4.players[out_id].season_stats.get("apps", 0)) == 1, "half-time swap credits one appearance each")
 	# Exact morale check for every home player who featured.
 	var goal_counts := {}

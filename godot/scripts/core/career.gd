@@ -400,6 +400,7 @@ func _first_half_payload(session: Dictionary, user_side: String) -> Dictionary:
 		"user_side": user_side, "lineup": lineup, "bench": bench, "subs_used": subs_used,
 		"max_subs": InMatchAI.MAX_SUBS, "ratings": ratings, "sent_off": sent_off, "injured": injured,
 		"stamina": stamina_live, "home_goals": h_goals, "away_goals": a_goals,
+		"added_time": int(r1.get("added_time", 0)),
 	}
 	return first
 

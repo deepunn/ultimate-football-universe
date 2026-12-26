@@ -70,7 +70,7 @@ var _stats := {}
 var _poss_ticks := [0, 0]
 var _frames := PackedFloat32Array()
 var _ball_frames := PackedFloat32Array()
-var _minute := 0
+var _minute := 0.0
 var _pause := 0
 var _kickoff_side := 0
 var _tick_of_recent_pass := -100
@@ -370,8 +370,29 @@ func run_half(world, home, away, rng, minute_offset: int, half_plan: Dictionary 
 		_ball_frames.append(float(_ball["pos"].z))
 		if tick % RECORD_EVERY == 0:
 			_record()
-	_finalize_all(minute_offset + 45)
-	return _build_half_result(home, away)
+	# Stoppage time: deterministic extra minutes simulated after regulation.
+	var stoppage_minutes: int = _calc_added_time(minute_offset)
+	var stoppage_ticks: int = stoppage_minutes * 60
+	for st in range(stoppage_ticks):
+		var frac: float = (float(st) + 1.0) / float(maxi(1, stoppage_ticks))
+		_minute = float(minute_offset + 45) + frac * 0.99
+		while sub_i < pending.size() and int(pending[sub_i]["minute"]) <= int(floor(_minute)):
+			_execute_sub(pending[sub_i])
+			sub_i += 1
+		while chg_i < pending_changes.size() and int(pending_changes[chg_i].get("minute", 0)) <= int(floor(_minute)):
+			_apply_live_change(pending_changes[chg_i])
+			chg_i += 1
+		_tick(HALF_TICKS + st)
+		_ball_frames.append(float(_ball["pos"].x))
+		_ball_frames.append(float(_ball["pos"].y))
+		_ball_frames.append(float(_ball["pos"].z))
+		if (HALF_TICKS + st) % RECORD_EVERY == 0:
+			_record()
+	var end_minute: int = minute_offset + 45 + stoppage_minutes
+	_finalize_all(end_minute)
+	var hr: Dictionary = _build_half_result(home, away)
+	hr["added_time"] = stoppage_minutes
+	return hr
 
 
 static func merge_halves(r1: Dictionary, r2: Dictionary, home, away, ht_plans: Dictionary = {}, world = null) -> Dictionary:
@@ -530,6 +551,8 @@ static func merge_halves(r1: Dictionary, r2: Dictionary, home, away, ht_plans: D
 		stamina_all[pid] = float(r1["stamina"][pid])
 	for pid in r2.get("stamina", {}).keys():
 		stamina_all[pid] = float(r2["stamina"][pid])
+	var added_1: int = int(r1.get("added_time", 0))
+	var added_2: int = int(r2.get("added_time", 0))
 	return {
 		"home_id": home.id, "away_id": away.id,
 		"home_name": home.name, "away_name": away.name,
@@ -539,6 +562,7 @@ static func merge_halves(r1: Dictionary, r2: Dictionary, home, away, ht_plans: D
 		"ratings": {"home": snappedf(tot[0] / maxf(1.0, float(cnt[0])), 0.1), "away": snappedf(tot[1] / maxf(1.0, float(cnt[1])), 0.1)},
 		"player_ratings": player_ratings, "motm": motm, "player_stats": combined,
 		"engine": "positional", "plan_history": plan_history,
+		"added_time_1": added_1, "added_time_2": added_2, "added_time": added_2,
 		"timeline": {"dt": DT, "record_every": RECORD_EVERY, "ticks": TICKS, "players": players_all, "ball": ball_all},
 	}
 
@@ -3154,6 +3178,28 @@ func _record() -> void:
 
 
 # ------------------------------------------------------------------ result
+
+func _calc_added_time(minute_offset: int) -> int:
+	## Deterministic stoppage time from match events (1..5 min first half, 1..6 second).
+	var goals := 0
+	var cards := 0
+	var injuries := 0
+	var subs := 0
+	for ev in _events:
+		match str(ev.get("type", "")):
+			"goal", "penalty":
+				goals += 1
+			"yellow", "red":
+				cards += 1
+			"injury":
+				injuries += 1
+			"sub":
+				subs += 1
+	var base: int = 1 + int(floor(float(goals) * 0.35)) + int(floor(float(cards) * 0.25)) + int(floor(float(injuries) * 0.8)) + int(floor(float(subs) * 0.25))
+	if minute_offset >= 45:
+		base += 1
+	return clampi(base, 1, 6)
+
 
 func _build_half_result(home, away) -> Dictionary:
 	var total: int = maxi(1, _poss_ticks[0] + _poss_ticks[1])

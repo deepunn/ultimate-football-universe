@@ -252,7 +252,7 @@ func _make_view(_mode: String = "2d") -> void:
 		if _match.has_method("refresh_result"):
 			_match.refresh_result(_result, true)
 	if _is_interactive():
-		_match.pause_at(45.0)
+		_match.pause_at(_halftime_pause_minute())
 	if _cam_btn != null:
 		_cam_btn.visible = true
 		_cam_btn.text = _cam_label(_match.camera_mode())
@@ -544,6 +544,26 @@ func _palette(comp: String) -> Array:
 	return [Color("12161D"), UI.GOLD]
 
 
+func _halftime_pause_minute() -> float:
+	var at1: int = int(_result.get("added_time_1", _result.get("halftime", {}).get("added_time", 0)))
+	return 45.0 + float(maxi(0, at1)) * 0.99
+
+
+func _minute_text() -> String:
+	if _match == null:
+		return "0\'"
+	var m: float = float(_match._minute)
+	if not _second_half_started and m > 45.0 and m < 46.0:
+		var at1: int = int(_result.get("added_time_1", _result.get("halftime", {}).get("added_time", 0)))
+		var shown: int = clampi(int(ceil((m - 45.0) / 0.99 * float(maxi(1, at1)))), 1, maxi(1, at1))
+		return "45+%d\'" % shown
+	if _second_half_started and m > 90.0:
+		var at2: int = int(_result.get("added_time_2", _result.get("added_time", 0)))
+		var shown2: int = clampi(int(ceil((m - 90.0) / 0.99 * float(maxi(1, at2)))), 1, maxi(1, at2))
+		return "90+%d\'" % shown2
+	return "%d\'" % _match.get_minute()
+
+
 func _score_at(minute: float) -> Vector2i:
 	var h := 0
 	var a := 0
@@ -563,7 +583,7 @@ func _process(delta: float) -> void:
 		return
 	_minute_at_switch = float(_match._minute)
 	var m_int: int = _match.get_minute()
-	var m_txt: String = "%d'" % m_int
+	var m_txt: String = _minute_text()
 	if _minute_lbl.text != m_txt:
 		_minute_lbl.text = m_txt
 	if m_int != _score_last_minute:

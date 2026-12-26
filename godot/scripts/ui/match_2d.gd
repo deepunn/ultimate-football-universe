@@ -480,7 +480,8 @@ func _process(delta: float) -> void:
 			_minute = _replay_return_minute
 			_speed = _replay_return_speed
 		return
-	_minute = minf(90.0, _minute + delta * _speed * _speed_mult)
+	var max_minute: float = 90.0 + float(_result.get("added_time_2", _result.get("added_time", 0))) * 0.99
+	_minute = minf(max_minute, _minute + delta * _speed * _speed_mult)
 	if _pause_at > 0.0 and _minute >= _pause_at:
 		_minute = _pause_at
 	while _event_index < _events.size() and float(_events[_event_index]["minute"]) <= _minute:
@@ -498,8 +499,9 @@ func _process(delta: float) -> void:
 			_halted_sent = true
 			halted.emit()
 		return
-	if _minute >= 90.0 and _event_index >= _events.size():
-		_minute = 90.0
+	var end_limit: float = 90.0 + float(_result.get("added_time_2", _result.get("added_time", 0))) * 0.99
+	if _minute >= end_limit and _event_index >= _events.size():
+		_minute = end_limit
 		_finished = true
 		last_event_text = "Full time"
 		last_event_minute = 90
@@ -1787,13 +1789,14 @@ func skip() -> void:
 	_cancel_replay()
 	if _finished or _paused:
 		return
-	if _pause_at > 0.0 and _pause_at < 90.0 and _minute < _pause_at:
+	if _pause_at > 0.0 and _minute < _pause_at:
 		_halt_at_pause()
 		return
 	while _event_index < _events.size():
 		_apply_event(_events[_event_index])
 		_event_index += 1
-	_minute = 90.0
+	var end_limit: float = 90.0 + float(_result.get("added_time_2", _result.get("added_time", 0))) * 0.99
+	_minute = end_limit
 	_finished = true
 	last_event_text = "Full time"
 	last_event_minute = 90

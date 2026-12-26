@@ -235,7 +235,7 @@ func _run() -> void:
 	_check(ms._xi_row.get_child_count() == 11, "own-XI strip refreshes after the live substitution")
 	ms._on_skip()
 	await _frames(2)
-	_check(ms._match._paused and is_equal_approx(ms._match._minute, 45.0), "skip stops the replay at half time")
+	_check(ms._match._paused and ms._match._minute >= 45.0 and ms._match._minute <= 46.0, "skip stops the replay at half time (including stoppage)")
 	_check(ms._ht_panel != null and ms._ht_panel.visible, "half-time decisions panel is shown at 45 minutes")
 	_check(ms._live_lbl.text == "HT" and not ms._skip_btn.visible, "HUD shows half time and hides skip while paused")
 	_check(ms._event_lbl.text == ms._match.last_event_text and ms._match.last_event_text != "", "ticker shows the latest commentary line")
