@@ -6,7 +6,7 @@ Bu dosya, projeyi PC’de klonlayıp devam etmek için bırakılan güncel durum
 
 - **Repo:** `https://github.com/deepunn/ultimate-football-universe.git`
 - **Branch:** `main`
-- **Son pushlanan commit:** `88ad6bc` (`Polish match HUD layout for narrow screens`)
+- **Son pushlanan commit:** `a27dd76` (`Add deterministic stoppage time to match simulation`)
 - **Bir önceki büyük commit:** `a8d9133` (`v1.2.5: live match touchline, real-time 90-min 2.5D, DB expansion`)
 - **Local çalışma ağacı notu:** bu handoff öncesi temizdi; sadece şu 3 untracked dosya bilerek commitlenmedi: `godot/tests/_debug_red.gd`, `godot/tests/_debug_stats.gd`, `opencode.jsonc`.
 
@@ -45,7 +45,7 @@ Yapılanlar:
 ## Sonraki yapılacaklar (öncelik sırasıyla)
 
 1. **CI/Android doğrulaması (PC’de ilk iş):** GitHub Actions “Android Build” workflow’unun `88ad6bc` (ve bu handoff commit’i sonrası yeni commit) için yeşil olduğunu kontrol et; APK indirip gerçek cihazda açılış/yeni kariyer/maç akışı smoke test yap. (Bu ortamda cihaz yoktu, local export PRoot’ta sorunlu.)
-2. **Stoppage time / uzatma:** şu an motor sabit 45:00 devre (2700 tick) çalışıyor; 45+/90+ uzatma dakikaları simüle edilmiyor. Bunu engine + timeline + UI saatine dikkatli şekilde ekle (testleri kırmadan).
+2. **Stoppage time / uzatma:** temel 45+/90+ uzatma eklendi (`a27dd76` sonrası yerelde/uzakta doğrula). Kalan: kupa uzatması/penaltı atışları (knockout) ve edge-case maç akışı testleri.
 3. **Maç UX polish (cihazda bakarak):** dar ekranda scoreboard/XI okunabilirliği, kamera/zoom hissi, olay metinleri, TR lokalizasyon kalan yerler (devre arası bazı metinler/ratings panel başlıkları vb.), touch target kontrolü.
 4. **Gerçek veri genişletme (uydurmadan):** hedef 158 ülke / 298 lig / 4393 kulüp; mevcut 124/166/2517. Sadece gerçekten oynanabilir/verify edilebilir lig-kadro yapısı ekle; her eklemede count assertion + test güncelle.
 5. **Lisanslı görseller:** daha fazla Commons CC BY/CC BY-SA portre/kaynak, her biri `docs/commons_photo_attribution.tsv`’ye kayıtlı; AI yüzlerle gerçek foto karıştırma yok.

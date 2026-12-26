@@ -1863,6 +1863,8 @@ func _test_positional_match() -> void:
 	var rec: int = int(tl["record_every"])
 	var expected_ticks: int = 5400 + (int(r1.get("added_time_1", 0)) + int(r1.get("added_time_2", 0))) * 60
 	var expected_player_frames: int = int(ceil(float(expected_ticks) / float(maxi(1, rec))))
+	_check(int(r1.get("added_time_1", 0)) >= 1 and int(r1.get("added_time_1", 0)) <= 6, "match includes first-half stoppage time")
+	_check(int(r1.get("added_time_2", 0)) >= 1 and int(r1.get("added_time_2", 0)) <= 6, "match includes second-half stoppage time")
 	_check(tl["players"].size() == expected_player_frames * 44, "timeline has a position frame per recorded tick")
 	_check(tl["ball"].size() == expected_ticks * 3, "ball path recorded every tick")
 	_check(rec > 0 and int(tl["dt"]) == 1, "timeline metadata is usable by the presentation")

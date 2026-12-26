@@ -43,11 +43,12 @@ Engine event types emitted by `_add_event`: `pass`, `goal`, `miss`, `save`, `pen
 - Per-player `stamina` map is exported for both halves and merged.
 - Timeline is runtime-only and stripped from saves.
 
-### Honest limits
+### Stoppage time / limits
 
-- **Stoppage time is NOT simulated.** Both halves are fixed at 45:00 (`HALF_TICKS = 2700`); the HUD clock runs 0-90 and the 45th/90th minute markers are the half/full-time boundaries. Injury time, added-time boards and extra time/penalties for knockouts are not implemented in the positional engine.
-- The second half starts at display minute 46 (events at 46, including HT subs) after the 45' half marker; the clock does not show 45+ or 90+.
-- No 3D skeletal/physics animation: Match2D plays the recorded 2D timeline and adds procedural presentation actions on top; legacy 3D view remains a simpler camera toggle for compatibility.
+- **Stoppage time (45+/90+) is simulated.** After regulation 45:00, the engine computes deterministic added minutes from match events and simulates extra ticks; `added_time_1/added_time_2` are stored in the result and the HUD shows `45+X'` / `90+X'`. Halftime pause waits for first-half stoppage to complete.
+- **Cup extra time / penalty shootout for knockout ties is not yet modeled in the positional engine** (statistical cup flow handles draws separately).
+- The second half starts at display minute 46 (events at 46, including HT subs) after the 45' half marker.
+- No 3D skeletal/physics animation: Match2D plays the recorded 2D timeline and adds procedural presentation actions on top.
 
 ## Live match lifecycle (`career.gd`)
 
