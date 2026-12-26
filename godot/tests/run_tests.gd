@@ -1976,8 +1976,9 @@ func _test_audio_synth() -> void:
 
 func _test_audio_library() -> void:
 	print("[audio library]")
-	_check(AudioLibrary.FILES.size() == 14, "audio pack ships 14 cues")
-	var loop_kinds := ["ambience", "chant", "rain", "theme"]
+	_check(AudioLibrary.FILES.size() >= 24, "audio pack ships at least 24 cues")
+	for required in ["ambience", "chant", "goal", "boo", "rain", "theme", "whistle", "whistle_long", "kick", "net", "post", "victory", "click", "hover", "tension", "miss", "save", "card", "substitution", "halftime_sting", "match_start", "notification", "back", "goal_home"]:
+		_check(AudioLibrary.FILES.has(required), "audio pack includes %s" % required)
 	var lengths := {}
 	for k in AudioLibrary.FILES.keys():
 		_check(AudioLibrary.has_asset(k), "bundled audio asset exists for %s" % k)
@@ -1988,7 +1989,7 @@ func _test_audio_library() -> void:
 			lengths[k] = w.get_length()
 			_check(w.mix_rate == 44100 and w.stereo and w.format == AudioStreamWAV.FORMAT_16_BITS, "%s is 44.1 kHz stereo 16-bit" % k)
 			_check(w.get_length() > 0.03, "%s has audible length (%.2fs)" % [k, w.get_length()])
-			var should_loop: bool = k in loop_kinds
+			var should_loop: bool = k in AudioLibrary.LOOPS
 			_check((w.loop_mode != AudioStreamWAV.LOOP_DISABLED) == should_loop, "%s loop flag matches" % k)
 			if should_loop:
 				_check(w.loop_begin == 0 and absi(w.loop_end - int(round(w.get_length() * float(w.mix_rate)))) <= 2, "%s loops the full clip" % k)
@@ -2006,9 +2007,10 @@ func _test_app_settings() -> void:
 	var path := "user://test_app_settings.cfg"
 	var def: Dictionary = AppSettings.load_settings(path)
 	_check(float(def["text_scale"]) == 1.0 and str(def["default_match_view"]) == "2d" and bool(def["reduced_motion"]) == false, "app settings default when no file exists")
+	# legacy "3d" is migrated to the single 2.5D presentation mode
 	AppSettings.save_settings({"default_match_view": "3d", "text_scale": 1.3, "reduced_motion": true}, path)
 	var loaded: Dictionary = AppSettings.load_settings(path)
-	_check(str(loaded["default_match_view"]) == "3d" and is_equal_approx(float(loaded["text_scale"]), 1.3) and bool(loaded["reduced_motion"]), "app settings roundtrip")
+	_check(str(loaded["default_match_view"]) == "2d" and is_equal_approx(float(loaded["text_scale"]), 1.3) and bool(loaded["reduced_motion"]), "app settings roundtrip (legacy 3d normalized to 2d)")
 	AppSettings.save_settings({"text_scale": 99.0}, path)
 	_check(float(AppSettings.load_settings(path)["text_scale"]) <= 1.5, "text scale is clamped on save and load")
 	var dflt: Dictionary = AppSettings.palette("default")

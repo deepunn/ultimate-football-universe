@@ -410,10 +410,10 @@ func _build_table() -> void:
 func _build_settings() -> void:
 	_body.add_child(UI.label("GAME SETTINGS", 12, UI.MUTED, true))
 	var view_opt := OptionButton.new()
-	view_opt.add_item("Match view: 2D broadcast")
-	view_opt.add_item("Match view: 3D stadium")
+	view_opt.add_item("Match view: 2.5D broadcast")
+	view_opt.select(0)
 	view_opt.custom_minimum_size = Vector2(0, 42)
-	view_opt.item_selected.connect(func(i: int): _app.default_match_view = "2d" if i == 0 else "3d")
+	view_opt.item_selected.connect(func(_i: int): _app.default_match_view = "2d")
 	_body.add_child(view_opt)
 	_body.add_child(UI.divider())
 	_body.add_child(UI.label("SAVE MANAGEMENT", 12, UI.MUTED, true))

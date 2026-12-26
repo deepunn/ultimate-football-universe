@@ -7,7 +7,6 @@ extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Match2D = preload("res://scripts/ui/match_2d.gd")
-const Match3D = preload("res://scripts/ui/match_3d.gd")
 const TeamTalk = preload("res://scripts/core/team_talk.gd")
 const ClubData = preload("res://scripts/data/club.gd")
 const AudioLibrary = preload("res://scripts/core/audio_library.gd")
@@ -34,7 +33,7 @@ var _app
 var _result: Dictionary
 var _match
 var _view_box: Control
-var _view_mode := "2d"
+var _view_mode := "2d" # kept for save/compat; match presentation is always 2.5D
 var _minute_lbl: Label
 var _score_lbl: Label
 var _event_lbl: Label
@@ -227,14 +226,15 @@ func _stop_audio() -> void:
 			p.stop()
 
 
-func _make_view(mode: String) -> void:
+func _make_view(_mode: String = "2d") -> void:
 	var old_minute := _minute_at_switch
 	var was_finished := _match_finished
 	for c in _view_box.get_children():
 		c.queue_free()
-	# Real 3D mode removed; both modes use the 2.5D broadcast view.
-	# Internal mode names kept for compatibility with tests/settings.
-	_view_mode = "3d" if mode == "3d" else "2d"
+	# Match presentation is always 2.5D.
+	_view_mode = "2d"
+	if _app != null:
+		_app.default_match_view = "2d"
 	_match = Match2D.new()
 	_match.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_view_box.add_child(_match)
@@ -257,7 +257,7 @@ func _make_view(mode: String) -> void:
 		_cam_btn.visible = true
 		_cam_btn.text = _cam_label(_match.camera_mode())
 	if _toggle_btn != null:
-		_toggle_btn.text = I18N.t("2.5D CAM") if _view_mode == "2d" else I18N.t("2.5D WIDE")
+		_toggle_btn.text = _camera_label()
 
 
 func _club_color(club, fallback: Color) -> Color:
@@ -374,7 +374,7 @@ func _build_overlay() -> void:
 	var view_row := UI.hbox(5)
 	view_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tl_v.add_child(view_row)
-	_toggle_btn = _hud_btn(I18N.t("2.5D CAM"), Callable(self, "_on_toggle_view"), 0, 11)
+	_toggle_btn = _hud_btn(_camera_label(), Callable(self, "_on_toggle_view"), 0, 11)
 	view_row.add_child(_toggle_btn)
 	_cam_btn = _hud_btn(I18N.t("CAM · BROADCAST"), Callable(self, "_on_camera"), 0, 11)
 	_cam_btn.visible = true
@@ -636,9 +636,24 @@ func _show_live_notice(text: String, color: Color = UI.GOLD) -> void:
 	_live_notice_lbl.modulate.a = 1.0
 
 
+func _camera_label() -> String:
+	var mode := "broadcast"
+	if _match != null and _match.has_method("camera_mode"):
+		mode = str(_match.camera_mode())
+	match mode:
+		"full": return I18N.t("CAM: FULL")
+		"tactical": return I18N.t("CAM: TACTICAL")
+		"ball": return I18N.t("CAM: BALL")
+		"free": return I18N.t("CAM: FREE")
+		"important": return I18N.t("CAM: KEY")
+		_: return I18N.t("CAM: BROADCAST")
+
 func _on_toggle_view() -> void:
-	# Real 3D removed; toggle between two 2.5D broadcast camera presets.
-	_make_view("3d" if _view_mode == "2d" else "2d")
+	# Cycle real 2.5D camera presets (no fake 3D mode).
+	if _match != null and _match.has_method("cycle_camera_mode"):
+		_match.cycle_camera_mode()
+		if _toggle_btn != null:
+			_toggle_btn.text = _camera_label()
 
 
 func _on_replay() -> void:

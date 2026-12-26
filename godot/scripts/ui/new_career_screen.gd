@@ -3,6 +3,8 @@ extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
 const PitchBackdrop = preload("res://scripts/ui/pitch_backdrop.gd")
+const Responsive = preload("res://scripts/ui/responsive.gd")
+const I18N = preload("res://scripts/ui/i18n.gd")
 
 var _app
 var _world
@@ -29,94 +31,112 @@ func _ready() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 
+	var width: float = get_viewport_rect().size.x
+	var narrow: bool = Responsive.is_narrow(width)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 32)
-	margin.add_theme_constant_override("margin_right", 32)
-	margin.add_theme_constant_override("margin_top", 24)
-	margin.add_theme_constant_override("margin_bottom", 24)
+	var m := Responsive.page_margin(width)
+	margin.add_theme_constant_override("margin_left", m)
+	margin.add_theme_constant_override("margin_right", m)
+	margin.add_theme_constant_override("margin_top", 16 if narrow else 24)
+	margin.add_theme_constant_override("margin_bottom", 16 if narrow else 24)
 	add_child(margin)
 
+	var outer := ScrollContainer.new()
+	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	margin.add_child(outer)
+
 	var root := UI.vbox(16)
-	margin.add_child(root)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.add_child(root)
 
-	var header := UI.hbox(16)
+	var header := UI.hbox(12)
 	root.add_child(header)
-	header.add_child(UI.button("BACK", Callable(self, "_on_back"), false, 44))
-	header.add_child(UI.label("NEW CAREER", 30, UI.GOLD, true))
-	header.add_child(UI.spacer())
-	var src_label := "Real-world database" if _world.source == "real" else "Fictional world"
-	header.add_child(UI.label("%s  ·  Seed %d" % [src_label, int(_world.seed_value)], 14, UI.MUTED))
+	header.add_child(UI.button(I18N.t("BACK"), Callable(self, "_on_back"), false, 44))
+	var title := UI.label(I18N.t("NEW CAREER"), 26 if narrow else 30, UI.GOLD, true)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	if not narrow:
+		header.add_child(UI.spacer())
+		var src_label := "Real-world database" if _world.source == "real" else "Fictional world"
+		header.add_child(UI.label("%s  |  Seed %d" % [src_label, int(_world.seed_value)], 14, UI.MUTED))
 
-	var body := UI.hbox(20)
+	var body: BoxContainer = UI.vbox(16) if narrow else UI.hbox(20)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(body)
 
-	# Left column: manager identity + choices
+	# Left/top: manager identity + choices
 	var left := UI.vbox(12)
-	left.custom_minimum_size = Vector2(400, 0)
+	left.custom_minimum_size = Vector2(0 if narrow else 360, 0)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(left)
 
 	var id_card := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
 	left.add_child(id_card)
 	var id_box := UI.vbox(8)
 	id_card.add_child(id_box)
-	id_box.add_child(UI.label("MANAGER", 13, UI.MUTED, true))
+	id_box.add_child(UI.label(I18N.t("MANAGER"), 13, UI.MUTED, true))
 	_name_edit = LineEdit.new()
-	_name_edit.placeholder_text = "Your name"
+	_name_edit.placeholder_text = I18N.t("Your name")
 	_name_edit.custom_minimum_size = Vector2(0, 48)
 	_name_edit.add_theme_font_size_override("font_size", 18)
 	_name_edit.text_changed.connect(func(_t): _refresh_start())
 	id_box.add_child(_name_edit)
 
-	id_box.add_child(UI.label("COUNTRY", 13, UI.MUTED, true))
+	id_box.add_child(UI.label(I18N.t("COUNTRY"), 13, UI.MUTED, true))
 	_country_opt = OptionButton.new()
 	_country_opt.custom_minimum_size = Vector2(0, 46)
 	_country_opt.add_theme_font_size_override("font_size", 16)
 	_country_opt.item_selected.connect(Callable(self, "_on_country_selected"))
 	id_box.add_child(_country_opt)
 
-	id_box.add_child(UI.label("LEAGUE", 13, UI.MUTED, true))
+	id_box.add_child(UI.label(I18N.t("LEAGUE"), 13, UI.MUTED, true))
 	_league_opt = OptionButton.new()
 	_league_opt.custom_minimum_size = Vector2(0, 46)
 	_league_opt.add_theme_font_size_override("font_size", 16)
 	_league_opt.item_selected.connect(Callable(self, "_on_league_selected"))
 	id_box.add_child(_league_opt)
 
-	left.add_child(UI.spacer())
 	var start_panel := UI.panel(UI.SURFACE, 14, 14, UI.OUTLINE)
 	left.add_child(start_panel)
 	var sp := UI.vbox(8)
 	start_panel.add_child(sp)
-	_start_btn = UI.button("START CAREER", Callable(self, "_on_start"), true, 56)
+	_start_btn = UI.button(I18N.t("START CAREER"), Callable(self, "_on_start"), true, 56)
 	_start_btn.disabled = true
 	sp.add_child(_start_btn)
-	sp.add_child(UI.label("Everything is generated offline from a seed.", 13, UI.MUTED))
+	sp.add_child(UI.label(I18N.t("Everything is generated offline from a seed."), 13, UI.MUTED))
 
 	# Middle: club list
 	var mid := UI.vbox(8)
-	mid.custom_minimum_size = Vector2(420, 0)
+	mid.custom_minimum_size = Vector2(0 if narrow else 360, 260 if narrow else 0)
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(mid)
-	mid.add_child(UI.label("CHOOSE YOUR CLUB", 13, UI.MUTED, true))
+	mid.add_child(UI.label(I18N.t("CHOOSE YOUR CLUB"), 13, UI.MUTED, true))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 260 if narrow else 0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	mid.add_child(scroll)
 	_club_list = UI.vbox(8)
 	_club_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_club_list)
 
-	# Right: club details
+	# Right/bottom: club details
 	var right := UI.vbox(8)
-	right.custom_minimum_size = Vector2(320, 0)
+	right.custom_minimum_size = Vector2(0 if narrow else 300, 0)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
-	right.add_child(UI.label("CLUB PROFILE", 13, UI.MUTED, true))
+	right.add_child(UI.label(I18N.t("CLUB PROFILE"), 13, UI.MUTED, true))
 	var info_panel := UI.panel(UI.SURFACE, 14, 18, UI.OUTLINE)
 	info_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(info_panel)
 	_club_info = UI.vbox(10)
+	_club_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_panel.add_child(_club_info)
 
 	# Populate countries
@@ -171,8 +191,12 @@ func _rebuild_club_list() -> void:
 		var v := UI.vbox(2)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(v)
-		v.add_child(UI.label(club.name, 17, UI.TEXT, true))
-		v.add_child(UI.label("%s  ·  Reputation %d" % [club.city, club.reputation], 13, UI.MUTED))
+		var name_lbl := UI.label(club.name, 17, UI.TEXT, true)
+		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(name_lbl)
+		var meta := UI.label("%s  |  Rep %d" % [club.city, club.reputation], 13, UI.MUTED)
+		meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(meta)
 		var rep_lbl := UI.label(_stars(club.reputation), 15, UI.GOLD)
 		h.add_child(rep_lbl)
 		var btn := Button.new()
@@ -195,28 +219,30 @@ func _refresh_club_info() -> void:
 	for c in _club_info.get_children():
 		c.queue_free()
 	if _selected_club_id == "":
-		_club_info.add_child(UI.label("Select a club from the list to see its profile.", 15, UI.MUTED))
+		_club_info.add_child(UI.wrapped_label(I18N.t("Select a club from the list to see its profile."), 15, UI.MUTED))
 		return
 	var club = _world.clubs[_selected_club_id]
-	_club_info.add_child(UI.label(club.name, 24, UI.TEXT, true))
-	_club_info.add_child(UI.label("%s  ·  %s" % [club.city, club.country], 14, UI.MUTED))
+	var name_lbl := UI.label(club.name, 24, UI.TEXT, true)
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_club_info.add_child(name_lbl)
+	_club_info.add_child(UI.wrapped_label("%s  |  %s" % [club.city, club.country], 14, UI.MUTED))
 	_club_info.add_child(UI.divider())
-	_club_info.add_child(_info_row("League", _world.leagues[club.league_id].name))
-	_club_info.add_child(_info_row("Reputation", "%d / 100" % club.reputation))
-	_club_info.add_child(_info_row("Stadium", "%s" % club.stadium_name))
-	_club_info.add_child(_info_row("Capacity", "%d" % club.stadium_capacity))
-	_club_info.add_child(_info_row("Transfer budget", UI.money(club.budget)))
-	_club_info.add_child(_info_row("Wage budget", UI.money(club.wage_budget) + " / week"))
-	_club_info.add_child(_info_row("Formation", club.formation))
+	_club_info.add_child(_info_row(I18N.t("League"), _world.leagues[club.league_id].name))
+	_club_info.add_child(_info_row(I18N.t("Reputation"), "%d / 100" % club.reputation))
+	_club_info.add_child(_info_row(I18N.t("Stadium"), "%s" % club.stadium_name))
+	_club_info.add_child(_info_row(I18N.t("Capacity"), "%d" % club.stadium_capacity))
+	_club_info.add_child(_info_row(I18N.t("Transfer budget"), UI.money(club.budget)))
+	_club_info.add_child(_info_row(I18N.t("Wage budget"), UI.money(club.wage_budget) + " / week"))
+	_club_info.add_child(_info_row(I18N.t("Formation"), club.formation))
 	_club_info.add_child(UI.divider())
-	_club_info.add_child(UI.label("Squad (%d players)" % club.player_ids.size(), 13, UI.MUTED, true))
+	_club_info.add_child(UI.label(I18N.t("Squad (%d players)") % club.player_ids.size(), 13, UI.MUTED, true))
 	var best = null
 	for pid in club.player_ids:
 		var p = _world.players[pid]
 		if best == null or p.overall > best.overall:
 			best = p
 	if best != null:
-		_club_info.add_child(_info_row("Star player", "%s  (%s, %d)" % [best.full_name(), best.position, best.overall]))
+		_club_info.add_child(_info_row(I18N.t("Star player"), "%s  (%s, %d)" % [best.full_name(), best.position, best.overall]))
 
 
 func _info_row(key: String, value: String) -> HBoxContainer:
@@ -233,7 +259,7 @@ func _info_row(key: String, value: String) -> HBoxContainer:
 
 func _stars(rep: int) -> String:
 	var n := clampi(int(round(float(rep) / 20.0)), 1, 5)
-	return "★".repeat(n) + "☆".repeat(5 - n)
+	return "*".repeat(n) + "-".repeat(5 - n)
 
 
 func _refresh_start() -> void:

@@ -8,7 +8,8 @@ const SaveSystem = preload("res://scripts/core/save_system.gd")
 const WorldGenerator = preload("res://scripts/data/world_generator.gd")
 const I18N = preload("res://scripts/ui/i18n.gd")
 
-const VERSION_TEXT := "v1.2.4"
+static func _version_text() -> String:
+	return "v" + str(ProjectSettings.get_setting("application/config/version", "1.2.6"))
 
 var _app
 var _load_box: VBoxContainer
@@ -91,7 +92,7 @@ func _ready() -> void:
 	menu.add_child(_load_box)
 
 	left.add_child(UI.spacer())
-	left.add_child(UI.label("%s  ·  Godot 4.8  ·  Offline single-player" % VERSION_TEXT, 13, Color(UI.MUTED.r, UI.MUTED.g, UI.MUTED.b, 0.9)))
+	left.add_child(UI.label("%s  ·  Godot 4.8  ·  Offline single-player" % _version_text(), 13, Color(UI.MUTED.r, UI.MUTED.g, UI.MUTED.b, 0.9)))
 
 	# Right column: feature card (hidden on narrow phones where art fills the screen)
 	if not narrow:

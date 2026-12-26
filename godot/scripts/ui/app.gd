@@ -33,6 +33,10 @@ func _ready() -> void:
 	var st: Dictionary = AppSettings.load_settings()
 	I18N.lang = str(st.get("language", "en"))
 	default_match_view = str(st.get("default_match_view", "2d"))
+	if default_match_view not in ["2d", "2.5d"]:
+		default_match_view = "2d"
+	else:
+		default_match_view = "2d"
 	text_scale = float(st.get("text_scale", 1.0))
 	reduced_motion = bool(st.get("reduced_motion", false))
 	color_mode = str(st.get("color_mode", "default"))

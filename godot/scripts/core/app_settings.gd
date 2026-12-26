@@ -42,6 +42,10 @@ static func load_settings(path: String = PATH) -> Dictionary:
 	var out := defaults()
 	if cfg.load(path) == OK:
 		out["default_match_view"] = str(cfg.get_value("ui", "default_match_view", out["default_match_view"]))
+		if str(out["default_match_view"]) not in ["2d", "2.5d"]:
+			out["default_match_view"] = "2d"
+		else:
+			out["default_match_view"] = "2d"
 		out["text_scale"] = clampf(float(cfg.get_value("ui", "text_scale", out["text_scale"])), 0.9, 1.5)
 		out["reduced_motion"] = bool(cfg.get_value("access", "reduced_motion", out["reduced_motion"]))
 		var mode: String = str(cfg.get_value("access", "color_mode", out["color_mode"]))
