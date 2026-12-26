@@ -403,7 +403,8 @@ func _build_overlay() -> void:
 	_add_crest(row, _home_club, _club_color(_home_club, UI.GREEN), 28)
 	_home_lbl = UI.label(str(_result.get("home_name", "Home")), 18, Color.WHITE, true)
 	_home_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_home_lbl.custom_minimum_size = Vector2(172, 0)
+	_home_lbl.custom_minimum_size = Vector2(96, 0)
+	_home_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_home_lbl.clip_text = true
 	row.add_child(_home_lbl)
 	var score_col := UI.vbox(0)
@@ -421,7 +422,8 @@ func _build_overlay() -> void:
 	_live_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	clock_row.add_child(_live_lbl)
 	_away_lbl = UI.label(str(_result.get("away_name", "Away")), 18, Color.WHITE, true)
-	_away_lbl.custom_minimum_size = Vector2(172, 0)
+	_away_lbl.custom_minimum_size = Vector2(96, 0)
+	_away_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_away_lbl.clip_text = true
 	row.add_child(_away_lbl)
 	_add_crest(row, _away_club, _club_color(_away_club, UI.RED), 28)
@@ -430,9 +432,9 @@ func _build_overlay() -> void:
 	live_col.alignment = BoxContainer.ALIGNMENT_CENTER
 	live_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_right.add_child(live_col)
-	_live_tactics_btn = _hud_btn(I18N.t("CHANGE TACTICS"), Callable(self, "_open_tactics_modal"), 166, 12, true)
+	_live_tactics_btn = _hud_btn(I18N.t("CHANGE TACTICS"), Callable(self, "_open_tactics_modal"), 148, 11, true)
 	live_col.add_child(_live_tactics_btn)
-	_live_shout_btn = _hud_btn(I18N.t("SHOUT AT PLAYERS"), Callable(self, "_on_shout_players"), 166, 12, true)
+	_live_shout_btn = _hud_btn(I18N.t("SHOUT AT PLAYERS"), Callable(self, "_on_shout_players"), 148, 11, true)
 	live_col.add_child(_live_shout_btn)
 
 	# ---------- goal / action banner ----------
@@ -474,8 +476,16 @@ func _build_overlay() -> void:
 	_xi_panel = _styled_panel(Color(0.04, 0.06, 0.08, 0.94), 8, 6, 5, UI.OUTLINE)
 	_xi_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	bottom.add_child(_xi_panel)
+	var xi_scroll := ScrollContainer.new()
+	xi_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	xi_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	xi_scroll.custom_minimum_size = Vector2(0, 48)
+	xi_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	xi_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	_xi_panel.add_child(xi_scroll)
 	_xi_row = UI.hbox(4)
-	_xi_panel.add_child(_xi_row)
+	_xi_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	xi_scroll.add_child(_xi_row)
 
 	var ticker_panel := _styled_panel(Color(0.05, 0.07, 0.09, 0.93), 10, 8, 6, UI.OUTLINE)
 	ticker_panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -890,7 +900,7 @@ func _build_xi_chip(pid: String) -> Button:
 	var p = world.players.get(pid)
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 44)
+	b.custom_minimum_size = Vector2(92, 44)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.clip_contents = true
 	var sent_off: bool = _is_player_sent_off(pid)
