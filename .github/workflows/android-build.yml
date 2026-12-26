@@ -105,13 +105,13 @@ jobs:
           body: |
             ## Ultimate Football Universe - Android debug build (${{ github.ref_name }})
 
-            Godot 4.8 (GL Compatibility) · arm64-v8a · debug-signed · minSdk 24 · targetSdk 36
+            Godot 4.8 (GL Compatibility) | arm64-v8a | debug-signed | minSdk 24 | targetSdk 36
 
             **Install:** download the APK below, allow "install unknown apps" for your file manager/browser, and open it.
 
-            **What is in this build:** real football world database (39 countries, 53 leagues, 920 clubs, 23,753 players with real club names, squads, stadiums and kit colours), new career flow, dashboard, squad and player profiles, tactics screen (formations + 5 instructions), AI managers (tactics, adaptation, AI-to-AI transfers), transfer market (buy/sell with budget, wage and squad rules), league table, deterministic match engine with a stadium-level 3D match presentation, compact save slots with checksum + backup, season rollover. See `FEATURE_COMPLETION_MATRIX.md` in the repository for the honest, verified status of every system - this is a vertical slice, not the full studio-scale scope.
+            **What is in this build:** real football world database (124 countries, 166 leagues, 2,517 clubs, 62,915 players), new career flow, dashboard, squad, tactics, transfers, league table, 2D/2.5D live match with touchline controls, half-time/full-time flow, compact saves with checksum + backup, and season rollover. See `FEATURE_COMPLETION_MATRIX.md` and `PROJECT_STATUS.md` in the repository for the honest, verified status.
 
-            **Verified before release:** 82 headless core checks + 42 headless UI flow checks pass in CI; APK checked with aapt + apksigner.
+            **Verified before release:** headless core + UI smoke tests pass in CI; APK checked with aapt + apksigner.
 
             **Not yet verified:** launch on a physical Android device (the build environment cannot install APKs). If the app fails to start on your device, please open an issue.
 

@@ -3,7 +3,7 @@
 - **Phase:** 111 - Live match / 2.5D / real-DB expansion batch (local, unpushed at time of writing this status)
 - **Date:** 2026-12-26
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 1.2.4 (versionCode 120 in project/export settings)
+- **Version:** 1.2.5 (versionCode 125 in project/export settings)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
 - **Latest pushed baseline:** `ed0a4b2` (v1.2.4) on `main`
 - **Latest local verified run:** 967 core + 216 UI tests passed (headless, this batch)
