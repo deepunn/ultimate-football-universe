@@ -633,7 +633,8 @@ func _complete_matchday(user_res: Dictionary, round_idx: int, rng, kind: String 
 		_advance_days(7)
 		return
 	if kind == "continental":
-		# Continental weeks do not move the league either.
+		# Continental match is a midweek fixture: it does not advance the domestic
+		# league round; league and continental run on separate calendars.
 		last_match = user_res
 		_record_result(user_res)
 		_add_news(_continental_match_report(user_res))
@@ -838,7 +839,7 @@ func _cup_match_report(res: Dictionary) -> String:
 	var outcome := "win" if ours > theirs else ("loss" if ours < theirs else "draw")
 	var report := "Cup round %d: %s %d-%d %s (%s)" % [int(cup.get("round_index", 0)) + 1, res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
 	if bool(res.get("cup_draw_after_90", false)):
-		report += " - level after 90', tie unresolved (no ET/pens simulated)"
+		report += " - level after 90' (no extra time); decided by penalty shootout"
 	return report
 
 

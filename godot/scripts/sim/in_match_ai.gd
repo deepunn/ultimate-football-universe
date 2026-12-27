@@ -24,9 +24,24 @@ static func pre_match(world, club, side: String, given: Dictionary) -> Dictionar
 	## pre-planned second-half fatigue substitutions.
 	var lineup: Array = club.best_xi(world.players).duplicate()
 	var subs1: Array = []
-	for s in given.get("subs", []):
-		if int(s.get("minute", 60)) < 45:
-			subs1.append(s)
+	var seen_sub1 := {}
+	for s in _as_array(given.get("subs", [])):
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
+		var minute := int(s.get("minute", 60))
+		if minute >= 45:
+			continue
+		var out_id := str(s.get("out", ""))
+		var in_id := str(s.get("in", ""))
+		var key := out_id + ">" + in_id + "@" + str(minute)
+		if out_id == "" or in_id == "" or out_id == in_id or seen_sub1.has(key):
+			continue
+		if not _club_has_player(club, out_id) or not _club_has_player(club, in_id):
+			continue
+		if not lineup.has(out_id) or lineup.has(in_id):
+			continue
+		seen_sub1[key] = true
+		subs1.append({"minute": minute, "out": out_id, "in": in_id})
 	var ai_managed: bool = bool(given.get("ai", true))
 	var planned: Array = []
 	if ai_managed:
@@ -43,24 +58,28 @@ static func pre_match(world, club, side: String, given: Dictionary) -> Dictionar
 			if int(a[0]) != int(b[0]):
 				return int(a[0]) < int(b[0])
 			return int(a[1]) < int(b[1]))
+		var planned_out := {}
+		var planned_in := {}
+		# Respect explicit first-half subs so we don't plan around a stale XI.
+		for s in subs1:
+			planned_out[str(s.get("out", ""))] = true
+			planned_in[str(s.get("in", ""))] = true
+		var planned_budget: int = maxi(0, MAX_SUBS - subs1.size())
 		for entry in candidates:
-			if planned.size() >= 2:
+			if planned.size() >= 2 or planned.size() >= planned_budget:
 				break
 			var idx: int = int(entry[1])
-			var p = world.players.get(str(entry[2]))
+			var out_id := str(entry[2])
+			if planned_out.has(out_id):
+				continue
+			var p = world.players.get(out_id)
 			if p == null:
 				continue
 			var slot: String = str(slots[idx]) if idx < slots.size() else str(p.position)
-			var rep = _best_for_slots(bench, [slot, str(p.position)], [])
+			var rep = _best_for_slots(bench, [slot, str(p.position)], planned_in.keys())
 			if rep == null:
 				continue
 			if int(rep.overall) + 8 < int(p.overall):
-				continue
-			var already_in := false
-			for pl in planned:
-				if str(pl["in"]) == str(rep.id):
-					already_in = true
-			if already_in:
 				continue
 			# Very tired players come off earlier; otherwise around the hour mark.
 			var minute: int = 56 + idx % 7
@@ -68,7 +87,10 @@ static func pre_match(world, club, side: String, given: Dictionary) -> Dictionar
 				minute = 52 + idx % 5
 			elif int(p.fitness) >= 68:
 				minute = 60 + idx % 7
-			planned.append({"minute": minute, "out": str(p.id), "in": str(rep.id)})
+			minute = clampi(minute, 46, 90)
+			planned.append({"minute": minute, "out": out_id, "in": str(rep.id)})
+			planned_out[out_id] = true
+			planned_in[str(rep.id)] = true
 	return {"lineup": lineup, "subs": subs1, "planned": planned}
 
 
@@ -83,32 +105,39 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 	var used_in := {}
 	# Players already sent off are unavailable and must not be chosen by any
 	# explicit or automatic substitution.
-	for sid in given.get("sent_off", []):
-		used_out[str(sid)] = true
-	var used_count: int = subs_used
+	for sid in _as_array(given.get("sent_off", [])):
+		var off_id := str(sid)
+		if off_id != "":
+			used_out[off_id] = true
+	var used_count: int = maxi(0, int(subs_used))
 	var formation: String = str(given.get("formation2", club.formation))
 	if not ClubData.FORMATION_SLOTS.has(formation):
 		formation = club.formation
 	var tactics: Dictionary = club.tactics.duplicate()
-	if given.has("tactics2") and typeof(given["tactics2"]) == TYPE_DICTIONARY:
-		for k in given["tactics2"].keys():
-			tactics[k] = clampi(int(given["tactics2"][k]), 1, 5)
+	var tactics2 = given.get("tactics2", null)
+	if typeof(tactics2) == TYPE_DICTIONARY:
+		for k in tactics2.keys():
+			tactics[k] = clampi(int(tactics2[k]), 1, 5)
 	var diff: int = goals_for - goals_against
 	var slots: Array = ClubData.FORMATION_SLOTS.get(formation, club.slot_list())
 
 	# --- explicit user instructions first
-	for s in given.get("ht_subs", []):
+	for s in _as_array(given.get("ht_subs", [])):
 		if used_count >= MAX_SUBS:
 			break
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
 		var out_id: String = str(s.get("out", ""))
 		var in_id: String = str(s.get("in", ""))
+		if out_id == "" or in_id == "" or out_id == in_id:
+			continue
 		var idx: int = lineup2.find(out_id)
 		if idx < 0 or not world.players.has(in_id) or used_out.has(out_id) or used_in.has(in_id):
 			continue
-		if lineup2.has(in_id):
+		if lineup2.has(in_id) or not _club_has_player(club, in_id):
 			continue
 		var np = world.players[in_id]
-		if int(np.injury_days) > 0:
+		if np == null or int(np.injury_days) > 0:
 			continue
 		if idx == 0 and str(np.position) != "GK":
 			continue
@@ -117,17 +146,28 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 		used_in[in_id] = true
 		ht_subs.append({"out": out_id, "in": in_id})
 		used_count += 1
-	for s in given.get("subs", []):
+	for s in _as_array(given.get("subs", [])):
+		if used_count + subs2.size() >= MAX_SUBS:
+			break
+		if typeof(s) != TYPE_DICTIONARY:
+			continue
 		var minute: int = int(s.get("minute", 65))
 		if minute < 45:
 			continue
-		if used_count + subs2.size() >= MAX_SUBS:
-			break
+		minute = clampi(minute, 46, 90)
 		var o_id: String = str(s.get("out", ""))
 		var i_id: String = str(s.get("in", ""))
-		if o_id == "" or i_id == "" or not lineup2.has(o_id) or lineup2.has(i_id) or used_out.has(o_id):
+		if o_id == "" or i_id == "" or o_id == i_id:
 			continue
-		if not world.players.has(i_id) or int(world.players[i_id].injury_days) > 0:
+		if not lineup2.has(o_id) or lineup2.has(i_id) or used_out.has(o_id) or used_in.has(i_id):
+			continue
+		if not world.players.has(i_id) or not _club_has_player(club, i_id):
+			continue
+		var np2 = world.players[i_id]
+		if np2 == null or int(np2.injury_days) > 0:
+			continue
+		var out_idx: int = lineup2.find(o_id)
+		if out_idx == 0 and str(np2.position) != "GK":
 			continue
 		subs2.append({"minute": minute, "out": o_id, "in": i_id})
 		used_out[o_id] = true
@@ -136,10 +176,12 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 	# --- AI management
 	if ai_managed:
 		# Injured players cannot play the second half: replace them first.
-		for iid in given.get("injured", []):
-			if used_count >= MAX_SUBS:
+		for iid in _as_array(given.get("injured", [])):
+			if used_count + subs2.size() >= MAX_SUBS:
 				break
 			var inj_id: String = str(iid)
+			if inj_id == "":
+				continue
 			var idx_inj: int = lineup2.find(inj_id)
 			if idx_inj < 0 or used_out.has(inj_id):
 				continue
@@ -150,7 +192,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 				repl = _best_for_slots(_available_bench(world, club, lineup2), ["GK"], used_in.keys())
 				if repl == null:
 					for cand in _available_bench(world, club, lineup2):
-						if not used_in.has(cand.id):
+						if not used_in.has(str(cand.id)):
 							repl = cand
 							break
 			else:
@@ -163,23 +205,34 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 					repl = _best_for_slots(_available_bench(world, club, lineup2), ["DC", "DL", "DR", "DM", "MC", "ML", "MR", "AMC", "AML", "AMR", "ST"], used_in.keys())
 			if repl == null:
 				continue
-			lineup2[idx_inj] = repl.id
+			var repl_id := str(repl.id)
+			if repl_id == "" or used_in.has(repl_id) or lineup2.has(repl_id):
+				continue
+			lineup2[idx_inj] = repl_id
 			used_out[inj_id] = true
-			used_in[repl.id] = true
-			ht_subs.append({"out": inj_id, "in": str(repl.id)})
+			used_in[repl_id] = true
+			ht_subs.append({"out": inj_id, "in": repl_id})
 			used_count += 1
 		# Tired starters from the pre-match plan come off for fresh legs.
-		for s in planned:
+		for s in _as_array(planned):
 			if used_count + subs2.size() >= MAX_SUBS:
 				break
-			var out_id2: String = str(s["out"])
-			var in_id2: String = str(s["in"])
+			if typeof(s) != TYPE_DICTIONARY:
+				continue
+			var out_id2: String = str(s.get("out", ""))
+			var in_id2: String = str(s.get("in", ""))
+			if out_id2 == "" or in_id2 == "" or out_id2 == in_id2:
+				continue
 			var idx2: int = lineup2.find(out_id2)
 			if idx2 <= 0 or used_out.has(out_id2) or used_in.has(in_id2) or lineup2.has(in_id2):
 				continue
-			if not world.players.has(in_id2) or int(world.players[in_id2].injury_days) > 0:
+			if not world.players.has(in_id2) or not _club_has_player(club, in_id2):
 				continue
-			subs2.append({"minute": int(s["minute"]), "out": out_id2, "in": in_id2})
+			var in_p2 = world.players[in_id2]
+			if in_p2 == null or int(in_p2.injury_days) > 0:
+				continue
+			var minute2 := clampi(int(s.get("minute", 60)), 46, 90)
+			subs2.append({"minute": minute2, "out": out_id2, "in": in_id2})
 			used_out[out_id2] = true
 			used_in[in_id2] = true
 		if diff <= -1:
@@ -199,19 +252,20 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 				var weak_idx: int = _weakest_index(world, lineup2, slots, ["DEF", "MID"], used_out)
 				if weak_idx > 0:
 					var weak = world.players[lineup2[weak_idx]]
-					if int(best_att.overall) + 4 >= int(weak.overall):
+					if weak != null and int(best_att.overall) + 4 >= int(weak.overall):
 						var o_id3: String = str(lineup2[weak_idx])
-						if used_count < MAX_SUBS and ht_subs.size() < 2:
-							# Half-time attacking switch when chasing feels natural.
-							lineup2[weak_idx] = best_att.id
-							used_out[o_id3] = true
-							used_in[best_att.id] = true
-							ht_subs.append({"out": o_id3, "in": str(best_att.id)})
-							used_count += 1
-						else:
-							subs2.append({"minute": (58 if diff <= -2 else 62), "out": o_id3, "in": str(best_att.id)})
-							used_out[o_id3] = true
-							used_in[best_att.id] = true
+						if o_id3 != "" and not used_out.has(o_id3) and not used_in.has(str(best_att.id)):
+							if used_count < MAX_SUBS and ht_subs.size() < 2 and used_count + subs2.size() < MAX_SUBS:
+								# Half-time attacking switch when chasing feels natural.
+								lineup2[weak_idx] = str(best_att.id)
+								used_out[o_id3] = true
+								used_in[str(best_att.id)] = true
+								ht_subs.append({"out": o_id3, "in": str(best_att.id)})
+								used_count += 1
+							elif used_count + subs2.size() < MAX_SUBS:
+								subs2.append({"minute": (58 if diff <= -2 else 62), "out": o_id3, "in": str(best_att.id)})
+								used_out[o_id3] = true
+								used_in[str(best_att.id)] = true
 		elif diff >= 1:
 			# Protecting a lead: slightly more conservative and fresh legs late.
 			tactics["mentality"] = clampi(int(tactics.get("mentality", 3)) - (2 if diff >= 2 else 1), 1, 5)
@@ -224,42 +278,49 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 				var weak_att: int = _weakest_index(world, lineup2, slots, ["ATT"], used_out)
 				if best_def != null and weak_att > 0:
 					var weak2 = world.players[lineup2[weak_att]]
-					# Hold a narrow lead with a like-for-like quality defender;
-					# only shut up shop harder when clearly ahead.
-					var threshold: int = 8 if diff == 1 else 4
-					if int(best_def.overall) + threshold >= int(weak2.overall):
-						var o_id4: String = str(lineup2[weak_att])
-						subs2.append({"minute": (74 if diff == 1 else 68), "out": o_id4, "in": str(best_def.id)})
-						used_out[o_id4] = true
-						used_in[best_def.id] = true
+					if weak2 != null:
+						# Hold a narrow lead with a like-for-like quality defender;
+						# only shut up shop harder when clearly ahead.
+						var threshold: int = 8 if diff == 1 else 4
+						if int(best_def.overall) + threshold >= int(weak2.overall):
+							var o_id4: String = str(lineup2[weak_att])
+							if o_id4 != "" and not used_out.has(o_id4) and not used_in.has(str(best_def.id)):
+								subs2.append({"minute": (74 if diff == 1 else 68), "out": o_id4, "in": str(best_def.id)})
+								used_out[o_id4] = true
+								used_in[str(best_def.id)] = true
 		else:
 			# Level: freshen up the weakest outfielder if the bench offers a real
 			# upgrade or the starter is fading.
 			if used_count + subs2.size() < MAX_SUBS:
 				var weak_mid: int = _weakest_index(world, lineup2, slots, ["DEF", "MID", "ATT"], used_out)
 				if weak_mid > 0:
-					var weak3 = world.players[lineup2[weak_mid]]
-					var weak_slot: String = str(slots[weak_mid]) if weak_mid < slots.size() else str(weak3.position)
-					var want_slots: Array = [weak_slot, str(weak3.position)]
-					var grp: String = str(ROLE_GROUP.get(weak_slot, "MID"))
-					if grp == "DEF":
-						want_slots.append_array(["DC", "DL", "DR", "DM"])
-					elif grp == "ATT":
-						want_slots.append_array(["ST", "AMC", "AML", "AMR"])
-					else:
-						want_slots.append_array(["MC", "DM", "ML", "MR", "AMC"])
-					var best_rep = _best_for_slots(_available_bench(world, club, lineup2), want_slots, used_in.keys())
-					if best_rep != null:
-						var weak_fit: int = int(weak3.fitness) if weak3 != null else 100
-						if int(best_rep.overall) >= int(weak3.overall) + 2 or (weak_fit < 78 and int(best_rep.overall) + 2 >= int(weak3.overall)):
-							var o_id5: String = str(lineup2[weak_mid])
-							subs2.append({"minute": 66, "out": o_id5, "in": str(best_rep.id)})
-							used_out[o_id5] = true
-							used_in[best_rep.id] = true
+					var weak3 = world.players.get(lineup2[weak_mid])
+					if weak3 != null:
+						var weak_slot: String = str(slots[weak_mid]) if weak_mid < slots.size() else str(weak3.position)
+						var want_slots: Array = [weak_slot, str(weak3.position)]
+						var grp: String = str(ROLE_GROUP.get(weak_slot, "MID"))
+						if grp == "DEF":
+							want_slots.append_array(["DC", "DL", "DR", "DM"])
+						elif grp == "ATT":
+							want_slots.append_array(["ST", "AMC", "AML", "AMR"])
+						else:
+							want_slots.append_array(["MC", "DM", "ML", "MR", "AMC"])
+						var best_rep = _best_for_slots(_available_bench(world, club, lineup2), want_slots, used_in.keys())
+						if best_rep != null:
+							var weak_fit: int = int(weak3.fitness) if weak3 != null else 100
+							if int(best_rep.overall) >= int(weak3.overall) + 2 or (weak_fit < 78 and int(best_rep.overall) + 2 >= int(weak3.overall)):
+								var o_id5: String = str(lineup2[weak_mid])
+								if o_id5 != "" and not used_out.has(o_id5) and not used_in.has(str(best_rep.id)):
+									subs2.append({"minute": 66, "out": o_id5, "in": str(best_rep.id)})
+									used_out[o_id5] = true
+									used_in[str(best_rep.id)] = true
 
 	# A red card forces pragmatism: protect shape rather than overcommitting.
 	if ai_managed:
-		var reds: int = given.get("sent_off", []).size()
+		var reds := 0
+		for sid in _as_array(given.get("sent_off", [])):
+			if str(sid) != "":
+				reds += 1
 		if reds > 0:
 			tactics["pressing"] = clampi(int(tactics.get("pressing", 3)) - 1, 1, 5)
 			if diff < 0:
@@ -289,8 +350,9 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 	# Any in-half substitute still needs an entry so the engine does not fall
 	# back to the first-half condition formula.
 	for s in subs2:
-		if not stamina.has(str(s["in"])):
-			stamina[str(s["in"])] = 1.0
+		var in_id3 := str(s.get("in", ""))
+		if in_id3 != "" and not stamina.has(in_id3):
+			stamina[in_id3] = 1.0
 	# When the AI manager has his own instruction plan, a half-time change of
 	# formation or tactics redraws the duties for the new shape and lineup.
 	var updated_instructions := {}
@@ -305,9 +367,9 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 			if map_lineup.has(pid) or not world.players.has(pid):
 				continue
 			var bp = world.players[pid]
-			if int(bp.injury_days) > 0 or used_out.has(pid):
+			if bp == null or int(bp.injury_days) > 0 or used_out.has(str(pid)):
 				continue
-			map_lineup.append(pid)
+			map_lineup.append(str(pid))
 			map_slots.append(str(bp.position))
 		updated_instructions = AiManager.instructions_for(world, map_lineup, map_slots, tactics)
 	return {"lineup": lineup2, "formation": formation, "tactics": tactics, "ht_subs": ht_subs,
@@ -317,10 +379,11 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 static func _available_bench(world, club, on_pitch: Array) -> Array:
 	var out: Array = []
 	for pid in club.player_ids:
-		if on_pitch.has(pid) or not world.players.has(pid):
+		var pid_s := str(pid)
+		if pid_s == "" or on_pitch.has(pid_s) or not world.players.has(pid_s):
 			continue
-		var p = world.players[pid]
-		if int(p.injury_days) > 0:
+		var p = world.players[pid_s]
+		if p == null or int(p.injury_days) > 0:
 			continue
 		out.append(p)
 	out.sort_custom(func(a, b):
@@ -334,10 +397,16 @@ static func _best_for_slots(bench: Array, slots: Array, exclude: Array):
 	var best = null
 	var best_score := -1.0
 	for p in bench:
-		if exclude.has(p.id):
+		if p == null:
+			continue
+		var pid := str(p.id)
+		if pid == "" or exclude.has(pid):
 			continue
 		for slot in slots:
-			var sc: float = float(p.overall) * float(p.fit_for(slot))
+			var fit := float(p.fit_for(slot))
+			if fit <= 0.0:
+				continue
+			var sc: float = float(p.overall) * fit
 			if sc > best_score:
 				best_score = sc
 				best = p
@@ -349,9 +418,11 @@ static func _weakest_index(world, lineup: Array, slots: Array, groups: Array, us
 	var weak_score := 1e9
 	for i in range(1, mini(lineup.size(), 11)):
 		var pid: String = str(lineup[i])
-		if used_out.has(pid) or not world.players.has(pid):
+		if pid == "" or used_out.has(pid) or not world.players.has(pid):
 			continue
 		var p = world.players[pid]
+		if p == null:
+			continue
 		var slot: String = str(slots[i]) if i < slots.size() else str(p.position)
 		var grp: String = str(ROLE_GROUP.get(slot, "MID"))
 		if not groups.has(grp):
@@ -361,3 +432,16 @@ static func _weakest_index(world, lineup: Array, slots: Array, groups: Array, us
 			weak_score = score
 			weak = i
 	return weak
+
+
+static func _club_has_player(club, player_id: String) -> bool:
+	if player_id == "":
+		return false
+	# Club rosters are authoritative for substitution eligibility.
+	return club.player_ids.has(player_id)
+
+
+static func _as_array(value) -> Array:
+	if typeof(value) == TYPE_ARRAY:
+		return value
+	return []

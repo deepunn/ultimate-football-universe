@@ -31,8 +31,8 @@ const TALKS := {
 	"warn": {
 		"label": "Warn them about complacency",
 		"label_tr": "Rehavete karşı uyarın",
-		"hint": "When leading: protect the lead and save legs. When not leading: fires them forward, but the mood sours if it fails.",
-		"hint_tr": "Öndeyken: skoru koruyun ve enerji tasarrufu yapın. Gerideyken: takımı ileri sürükler, ancak işe yaramazsa moral bozulur.",
+		"hint": "When leading: protect the lead and save legs. When not leading: fires them forward, but leaves the mood tense.",
+		"hint_tr": "Öndeyken: skoru koruyun ve enerji tasarrufu yapın. Gerideyken: takımı ileri sürükler, ancak ortamı gerginleştirir.",
 	},
 	"none": {
 		"label": "Say nothing",
@@ -54,28 +54,35 @@ const NOTES_TR := {
 const TACTIC_LABELS := {"mentality": "mentality", "pressing": "pressing", "passing_risk": "passing risk"}
 
 
+static func _normalize_id(talk_id) -> String:
+	var id: String = str(talk_id).strip_edges().to_lower() if talk_id != null else "none"
+	return id if TALKS.has(id) else "none"
+
+
 static func options(lang: String = "en") -> Array:
 	var out: Array = []
+	var tr: bool = lang == "tr"
 	for id in ORDER:
-		var tr: bool = lang == "tr"
+		var entry: Dictionary = TALKS.get(id, TALKS["none"])
 		out.append({
 			"id": id,
-			"label": str(TALKS[id]["label_tr" if tr else "label"]),
-			"hint": str(TALKS[id]["hint_tr" if tr else "hint"]),
+			"label": str(entry.get("label_tr" if tr else "label", id)),
+			"hint": str(entry.get("hint_tr" if tr else "hint", "")),
 		})
 	return out
 
 
 static func label_of(talk_id: String, lang: String = "en") -> String:
-	if not TALKS.has(talk_id):
-		talk_id = "none"
-	return str(TALKS[talk_id]["label_tr" if lang == "tr" else "label"])
+	var id: String = _normalize_id(talk_id)
+	var entry: Dictionary = TALKS.get(id, TALKS["none"])
+	return str(entry.get("label_tr" if lang == "tr" else "label", id))
 
 
-static func effect(talk_id: String, leading: bool = false, diff: int = 0) -> Dictionary:
+static func effect(talk_id: String, leading: bool = false, _diff: int = 0) -> Dictionary:
 	## Resolves a talk into concrete second-half modifiers.
-	## `leading` is whether the team is ahead at half time (diff > 0).
-	var id: String = talk_id if TALKS.has(talk_id) else "none"
+	## `leading` is whether the team is ahead at half time.
+	## `_diff` is accepted for call-site compatibility and currently unused.
+	var id: String = _normalize_id(talk_id)
 	var tactics := {}
 	var stamina := 0.0
 	var morale := 0
@@ -108,12 +115,19 @@ static func effect(talk_id: String, leading: bool = false, diff: int = 0) -> Dic
 				morale = -2
 				note = "The warning fires them forward, but the mood is tense."
 		_:
-			id = "none"
 			note = "No team talk."
-	var note_tr: String = str(NOTES_TR.get("warn_lead" if id == "warn" and leading else ("warn_chase" if id == "warn" else id), note))
+	var note_key: String = "warn_lead" if id == "warn" and leading else ("warn_chase" if id == "warn" else id)
+	var note_tr: String = str(NOTES_TR.get(note_key, note))
 	return {
-		"id": id, "label": label_of(id), "label_tr": label_of(id, "tr"), "tactics": tactics, "stamina": stamina,
-		"morale": morale, "result_morale": result_morale, "note": note, "note_tr": note_tr,
+		"id": id,
+		"label": label_of(id),
+		"label_tr": label_of(id, "tr"),
+		"tactics": tactics,
+		"stamina": stamina,
+		"morale": morale,
+		"result_morale": result_morale,
+		"note": note,
+		"note_tr": note_tr,
 		"summary": summary(tactics, stamina, morale, result_morale),
 		"summary_tr": summary(tactics, stamina, morale, result_morale, "tr"),
 	}
@@ -122,31 +136,40 @@ static func effect(talk_id: String, leading: bool = false, diff: int = 0) -> Dic
 static func summary(tactics: Dictionary, stamina: float, morale: int, result_morale: Dictionary = {}, lang: String = "en") -> String:
 	var parts: Array = []
 	var tr: bool = lang == "tr"
-	var lab := {"mentality": "zihniyet", "pressing": "pres", "passing_risk": "pas riski"} if tr else TACTIC_LABELS
+	var lab: Dictionary = {"mentality": "zihniyet", "pressing": "pres", "passing_risk": "pas riski"} if tr else TACTIC_LABELS
+	var safe_tactics: Dictionary = tactics if tactics is Dictionary else {}
 	# Canonical order keeps output deterministic regardless of dictionary insertion order.
 	for k in ["mentality", "pressing", "passing_risk"]:
-		if not tactics.has(k):
+		if not safe_tactics.has(k):
 			continue
-		var v: int = int(tactics[k])
+		var v: int = int(safe_tactics[k])
 		if v != 0:
 			parts.append("%s %+d" % [str(lab.get(k, k)), v])
-	for k in tactics.keys():
-		if k == "mentality" or k == "pressing" or k == "passing_risk":
+	for k in safe_tactics.keys():
+		var key: String = str(k)
+		if key == "mentality" or key == "pressing" or key == "passing_risk":
 			continue
-		var v2: int = int(tactics[k])
+		var v2: int = int(safe_tactics[k])
 		if v2 != 0:
-			parts.append("%s %+d" % [str(lab.get(k, k)), v2])
-	if is_equal_approx(stamina, 0.0):
-		parts.append("enerji değişmez" if tr else "stamina unchanged")
-	else:
-		parts.append(("enerji %+d%%" if tr else "stamina %+d%%") % int(round(stamina * 100.0)))
-	if morale != 0:
-		parts.append(("moral %+d" if tr else "morale %+d") % morale)
-	if not result_morale.is_empty():
+			parts.append("%s %+d" % [str(lab.get(key, key)), v2])
+	var stamina_value: float = float(stamina)
+	var stamina_changed: bool = not is_equal_approx(stamina_value, 0.0)
+	var morale_value: int = int(morale)
+	var safe_result_morale: Dictionary = result_morale if result_morale is Dictionary else {}
+	var has_result_morale: bool = not safe_result_morale.is_empty()
+
+	if parts.is_empty() and not stamina_changed and morale_value == 0 and not has_result_morale:
+		return "İkinci yarı: değişiklik yok." if tr else "Second half: no changes."
+
+	if stamina_changed:
+		parts.append(("enerji %+d%%" if tr else "stamina %+d%%") % int(round(stamina_value * 100.0)))
+	if morale_value != 0:
+		parts.append(("moral %+d" if tr else "morale %+d") % morale_value)
+	if has_result_morale:
 		if tr:
-			parts.append("sonuç morali %+d galibiyet / %+d beraberlik / %+d yenilgi" % [int(result_morale.get("win", 0)), int(result_morale.get("draw", 0)), int(result_morale.get("loss", 0))])
+			parts.append("sonuç morali %+d galibiyet / %+d beraberlik / %+d yenilgi" % [int(safe_result_morale.get("win", 0)), int(safe_result_morale.get("draw", 0)), int(safe_result_morale.get("loss", 0))])
 		else:
-			parts.append("result morale %+d win / %+d draw / %+d loss" % [int(result_morale.get("win", 0)), int(result_morale.get("draw", 0)), int(result_morale.get("loss", 0))])
+			parts.append("result morale %+d win / %+d draw / %+d loss" % [int(safe_result_morale.get("win", 0)), int(safe_result_morale.get("draw", 0)), int(safe_result_morale.get("loss", 0))])
 	return ("İkinci yarı: " if tr else "Second half: ") + ", ".join(parts) + "."
 
 

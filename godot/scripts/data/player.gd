@@ -221,6 +221,8 @@ func to_dict() -> Dictionary:
 
 
 static func from_dict(d: Dictionary):
+	if typeof(d) != TYPE_DICTIONARY:
+		d = {}
 	var p = load("res://scripts/data/player.gd").new()
 	p.id = str(d.get("id", ""))
 	p.first_name = str(d.get("first_name", ""))
@@ -244,6 +246,18 @@ static func from_dict(d: Dictionary):
 	elif typeof(raw_attrs) == TYPE_ARRAY:
 		for i in range(mini(ATTR_KEYS.size(), raw_attrs.size())):
 			p.attrs[i] = clampi(int(raw_attrs[i]), 1, 99)
+	elif typeof(raw_attrs) == TYPE_PACKED_BYTE_ARRAY:
+		for i in range(mini(ATTR_KEYS.size(), raw_attrs.size())):
+			p.attrs[i] = clampi(int(raw_attrs[i]), 1, 99)
+	elif typeof(raw_attrs) == TYPE_PACKED_INT32_ARRAY or typeof(raw_attrs) == TYPE_PACKED_INT64_ARRAY:
+		for i in range(mini(ATTR_KEYS.size(), raw_attrs.size())):
+			p.attrs[i] = clampi(int(raw_attrs[i]), 1, 99)
+	# Attrs length safety: always keep exactly ATTR_KEYS.size() entries.
+	if p.attrs.size() != ATTR_KEYS.size():
+		var old: Array = p.attrs.duplicate()
+		p.attrs.resize(ATTR_KEYS.size())
+		for i in range(ATTR_KEYS.size()):
+			p.attrs[i] = clampi(int(old[i]), 1, 99) if i < old.size() else 50
 	p.overall = clampi(int(d.get("overall", 50)), 1, 99)
 	p.potential = clampi(int(d.get("potential", 60)), p.overall, 99)
 	p.morale = clampi(int(d.get("morale", 70)), 0, 100)
@@ -262,13 +276,21 @@ static func from_dict(d: Dictionary):
 	var raw_season = d.get("season_stats", {})
 	p.season_stats = {"apps": 0, "goals": 0, "assists": 0}
 	if typeof(raw_season) == TYPE_DICTIONARY:
+		for k in p.season_stats.keys():
+			p.season_stats[k] = maxi(0, int(raw_season.get(k, p.season_stats[k])))
 		for k in raw_season.keys():
-			p.season_stats[str(k)] = raw_season[k]
+			var key := str(k)
+			if not p.season_stats.has(key):
+				p.season_stats[key] = raw_season[k]
 	var raw_career = d.get("career_stats", {})
 	p.career_stats = {"apps": 0, "goals": 0, "assists": 0}
 	if typeof(raw_career) == TYPE_DICTIONARY:
+		for k in p.career_stats.keys():
+			p.career_stats[k] = maxi(0, int(raw_career.get(k, p.career_stats[k])))
 		for k in raw_career.keys():
-			p.career_stats[str(k)] = raw_career[k]
+			var key := str(k)
+			if not p.career_stats.has(key):
+				p.career_stats[key] = raw_career[k]
 	p.release_clause = maxi(0, int(d.get("release_clause", 0)))
 	p.agent_fee_percent = clampi(int(d.get("agent_fee_percent", 5)), 0, 100)
 	p.transfer_listed = bool(d.get("transfer_listed", false))
@@ -279,12 +301,18 @@ static func from_dict(d: Dictionary):
 	p.appearance_bonus = maxi(0, int(d.get("appearance_bonus", 0)))
 	p.goal_bonus = maxi(0, int(d.get("goal_bonus", 0)))
 	p.fee_installments = maxi(1, int(d.get("fee_installments", 1)))
-	p.installments_paid = maxi(0, int(d.get("installments_paid", 0)))
+	p.installments_paid = clampi(int(d.get("installments_paid", 0)), 0, p.fee_installments)
 	p.installment_amount = maxi(0, int(d.get("installment_amount", 0)))
-	p.installment_due_month = int(d.get("installment_due_month", 0))
+	p.installment_due_month = maxi(0, int(d.get("installment_due_month", 0)))
 	p.installment_payee_id = str(d.get("installment_payee_id", ""))
 	p.confidence = clampi(int(d.get("confidence", 50)), 0, 100)
 	p.leadership = clampi(int(d.get("leadership", 50)), 1, 99)
 	var raw_rel = d.get("relationships", {})
-	p.relationships = raw_rel.duplicate() if typeof(raw_rel) == TYPE_DICTIONARY else {}
+	p.relationships = {}
+	if typeof(raw_rel) == TYPE_DICTIONARY:
+		for k in raw_rel.keys():
+			var key := str(k)
+			if key.is_empty():
+				continue
+			p.relationships[key] = clampi(int(raw_rel[k]), -100, 100)
 	return p

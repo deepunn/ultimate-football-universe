@@ -26,51 +26,95 @@ static func defaults() -> Dictionary:
 	}
 
 
+static func _normalize_path(path: Variant) -> String:
+	var raw := str(path).strip_edges() if path != null else ""
+	return raw if raw != "" else PATH
+
+
 static func _sanitize_match_view(value: Variant, fallback: String = "2d") -> String:
-	var view := str(value)
-	return view if MATCH_VIEWS.has(view) else fallback
+	var view := str(value).strip_edges().to_lower()
+	# Migration aliases from older/looser callers.
+	if view in ["2d", "2_d", "flat"]:
+		view = "2d"
+	elif view in ["2.5d", "2_5d", "25d", "iso", "isometric"]:
+		view = "2.5d"
+	var safe_fallback := str(fallback).strip_edges().to_lower()
+	if not MATCH_VIEWS.has(safe_fallback):
+		safe_fallback = "2d"
+	return view if MATCH_VIEWS.has(view) else safe_fallback
 
 
 static func _sanitize_color_mode(value: Variant, fallback: String = "default") -> String:
-	var mode := str(value)
-	return mode if COLOR_MODES.has(mode) else fallback
+	var mode := str(value).strip_edges().to_lower()
+	# Migration aliases (spelling/legacy names).
+	match mode:
+		"", "default", "normal", "standard":
+			mode = "default"
+		"colourblind", "colorblind", "colour_blind", "color_blind", "cb":
+			mode = "colourblind"
+		"high_contrast", "high-contrast", "highcontrast", "high contrast", "hc":
+			mode = "high_contrast"
+		_:
+			pass
+	var safe_fallback := str(fallback).strip_edges().to_lower()
+	if not COLOR_MODES.has(safe_fallback):
+		safe_fallback = "default"
+	return mode if COLOR_MODES.has(mode) else safe_fallback
 
 
 static func _sanitize_language(value: Variant, fallback: String = "en") -> String:
-	var lang := str(value).strip_edges().to_lower()
-	return lang if LANGUAGES.has(lang) else fallback
+	var lang := str(value).strip_edges().to_lower().replace("-", "_")
+	# Accept regional codes like "en_US" / "tr_TR" by using the base language.
+	if lang.find("_") != -1:
+		lang = lang.split("_")[0]
+	# Migration/common aliases.
+	match lang:
+		"english":
+			lang = "en"
+		"turkish", "tr":
+			lang = "tr"
+		_:
+			pass
+	var safe_fallback := str(fallback).strip_edges().to_lower()
+	if safe_fallback.find("_") != -1:
+		safe_fallback = safe_fallback.split("_")[0]
+	if not LANGUAGES.has(safe_fallback):
+		safe_fallback = "en"
+	return lang if LANGUAGES.has(lang) else safe_fallback
 
 
 static func _sanitize_text_scale(value: Variant, fallback: float = 1.0) -> float:
-	var n: float = fallback
-	match typeof(value):
-		TYPE_INT, TYPE_FLOAT:
-			n = float(value)
-		TYPE_STRING:
-			var s := str(value).strip_edges()
-			if s.is_valid_float():
-				n = float(s)
-		_:
-			n = fallback
+	var n: float = _to_finite_float(value, fallback)
+	var safe_fallback := _to_finite_float(fallback, 1.0)
+	safe_fallback = clampf(safe_fallback, MIN_TEXT_SCALE, MAX_TEXT_SCALE)
 	if not is_finite(n):
-		n = fallback
+		n = safe_fallback
 	return clampf(n, MIN_TEXT_SCALE, MAX_TEXT_SCALE)
 
 
 static func _sanitize_audio_volume(value: Variant, fallback: float = 0.7) -> float:
+	var n: float = _to_finite_float(value, fallback)
+	var safe_fallback := _to_finite_float(fallback, 0.7)
+	safe_fallback = clampf(safe_fallback, MIN_AUDIO_VOLUME, MAX_AUDIO_VOLUME)
+	if not is_finite(n):
+		n = safe_fallback
+	return clampf(n, MIN_AUDIO_VOLUME, MAX_AUDIO_VOLUME)
+
+
+static func _to_finite_float(value: Variant, fallback: float) -> float:
 	var n: float = fallback
 	match typeof(value):
 		TYPE_INT, TYPE_FLOAT:
 			n = float(value)
 		TYPE_STRING:
-			var s := str(value).strip_edges()
+			var s := str(value).strip_edges().replace(",", ".")
 			if s.is_valid_float():
 				n = float(s)
 		_:
 			n = fallback
 	if not is_finite(n):
-		n = fallback
-	return clampf(n, MIN_AUDIO_VOLUME, MAX_AUDIO_VOLUME)
+		return fallback
+	return n
 
 
 static func _sanitize_reduced_motion(value: Variant, fallback: bool = false) -> bool:
@@ -81,9 +125,9 @@ static func _sanitize_reduced_motion(value: Variant, fallback: bool = false) -> 
 			return int(value) != 0
 		TYPE_STRING:
 			var s := str(value).strip_edges().to_lower()
-			if s in ["1", "true", "yes", "on"]:
+			if s in ["1", "true", "yes", "on", "enabled"]:
 				return true
-			if s in ["0", "false", "no", "off", ""]:
+			if s in ["0", "false", "no", "off", "disabled", ""]:
 				return false
 			return fallback
 		_:
@@ -96,12 +140,30 @@ static func sanitize(settings: Dictionary) -> Dictionary:
 	var base := defaults()
 	var src: Dictionary = settings if typeof(settings) == TYPE_DICTIONARY else {}
 	var out := defaults()
-	out["default_match_view"] = _sanitize_match_view(src.get("default_match_view", base["default_match_view"]), str(base["default_match_view"]))
-	out["text_scale"] = _sanitize_text_scale(src.get("text_scale", base["text_scale"]), float(base["text_scale"]))
-	out["reduced_motion"] = _sanitize_reduced_motion(src.get("reduced_motion", base["reduced_motion"]), bool(base["reduced_motion"]))
-	out["color_mode"] = _sanitize_color_mode(src.get("color_mode", base["color_mode"]), str(base["color_mode"]))
-	out["audio_volume"] = _sanitize_audio_volume(src.get("audio_volume", base["audio_volume"]), float(base["audio_volume"]))
-	out["language"] = _sanitize_language(src.get("language", base["language"]), str(base["language"]))
+	out["default_match_view"] = _sanitize_match_view(
+		src.get("default_match_view", src.get("match_view", src.get("view_mode", base["default_match_view"]))),
+		str(base["default_match_view"])
+	)
+	out["text_scale"] = _sanitize_text_scale(
+		src.get("text_scale", src.get("ui_scale", base["text_scale"])),
+		float(base["text_scale"])
+	)
+	out["reduced_motion"] = _sanitize_reduced_motion(
+		src.get("reduced_motion", base["reduced_motion"]),
+		bool(base["reduced_motion"])
+	)
+	out["color_mode"] = _sanitize_color_mode(
+		src.get("color_mode", src.get("colour_mode", base["color_mode"])),
+		str(base["color_mode"])
+	)
+	out["audio_volume"] = _sanitize_audio_volume(
+		src.get("audio_volume", src.get("volume", base["audio_volume"])),
+		float(base["audio_volume"])
+	)
+	out["language"] = _sanitize_language(
+		src.get("language", src.get("lang", base["language"])),
+		str(base["language"])
+	)
 	return out
 
 
@@ -131,20 +193,62 @@ static func palette(mode: String) -> Dictionary:
 			}
 
 
+static func _cfg_get_first(cfg: ConfigFile, candidates: Array, fallback: Variant) -> Variant:
+	for candidate in candidates:
+		if typeof(candidate) != TYPE_DICTIONARY:
+			continue
+		var section := str(candidate.get("section", ""))
+		var key := str(candidate.get("key", ""))
+		if section == "" or key == "":
+			continue
+		if cfg.has_section_key(section, key):
+			return cfg.get_value(section, key, fallback)
+	return fallback
+
+
 static func load_settings(path: String = PATH) -> Dictionary:
 	var out := defaults()
 	var cfg := ConfigFile.new()
-	var target_path := path if str(path).strip_edges() != "" else PATH
-	if cfg.load(target_path) != OK:
+	var target_path := _normalize_path(path)
+	var err := cfg.load(target_path)
+	if err != OK:
+		# Missing/corrupt/unreadable config: fall back safely to defaults.
 		return out
 
 	var raw := {
-		"default_match_view": cfg.get_value("ui", "default_match_view", out["default_match_view"]),
-		"text_scale": cfg.get_value("ui", "text_scale", out["text_scale"]),
-		"reduced_motion": cfg.get_value("access", "reduced_motion", out["reduced_motion"]),
-		"color_mode": cfg.get_value("access", "color_mode", out["color_mode"]),
-		"audio_volume": cfg.get_value("audio", "volume", out["audio_volume"]),
-		"language": cfg.get_value("ui", "language", out["language"]),
+		"default_match_view": _cfg_get_first(cfg, [
+			{"section": "ui", "key": "default_match_view"},
+			{"section": "ui", "key": "match_view"},
+			{"section": "ui", "key": "view_mode"},
+			{"section": "game", "key": "default_match_view"},
+			{"section": "game", "key": "match_view"},
+		], out["default_match_view"]),
+		"text_scale": _cfg_get_first(cfg, [
+			{"section": "ui", "key": "text_scale"},
+			{"section": "ui", "key": "ui_scale"},
+			{"section": "accessibility", "key": "text_scale"},
+		], out["text_scale"]),
+		"reduced_motion": _cfg_get_first(cfg, [
+			{"section": "access", "key": "reduced_motion"},
+			{"section": "ui", "key": "reduced_motion"},
+			{"section": "accessibility", "key": "reduced_motion"},
+		], out["reduced_motion"]),
+		"color_mode": _cfg_get_first(cfg, [
+			{"section": "access", "key": "color_mode"},
+			{"section": "ui", "key": "color_mode"},
+			{"section": "accessibility", "key": "color_mode"},
+			{"section": "access", "key": "colour_mode"},
+		], out["color_mode"]),
+		"audio_volume": _cfg_get_first(cfg, [
+			{"section": "audio", "key": "volume"},
+			{"section": "audio", "key": "audio_volume"},
+			{"section": "ui", "key": "audio_volume"},
+		], out["audio_volume"]),
+		"language": _cfg_get_first(cfg, [
+			{"section": "ui", "key": "language"},
+			{"section": "ui", "key": "lang"},
+			{"section": "locale", "key": "language"},
+		], out["language"]),
 	}
 	return sanitize(raw)
 
@@ -152,7 +256,15 @@ static func load_settings(path: String = PATH) -> Dictionary:
 static func save_settings(settings: Dictionary, path: String = PATH) -> bool:
 	var safe := sanitize(settings if typeof(settings) == TYPE_DICTIONARY else {})
 	var cfg := ConfigFile.new()
-	var target_path := path if str(path).strip_edges() != "" else PATH
+	var target_path := _normalize_path(path)
+
+	# Ensure parent directory exists for custom paths (migration/safety for new locations).
+	var parent_dir := target_path.get_base_dir()
+	if parent_dir != "":
+		var abs_parent := ProjectSettings.globalize_path(parent_dir)
+		if abs_parent != "" and not DirAccess.dir_exists_absolute(abs_parent):
+			DirAccess.make_dir_recursive_absolute(abs_parent)
+
 	cfg.set_value("ui", "default_match_view", safe["default_match_view"])
 	cfg.set_value("ui", "text_scale", safe["text_scale"])
 	cfg.set_value("access", "reduced_motion", safe["reduced_motion"])

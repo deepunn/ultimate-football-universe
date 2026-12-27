@@ -39,34 +39,50 @@ func best_xi(players: Dictionary) -> Array:
 	## Pick the strongest available XI for the current formation.
 	var slots := slot_list()
 	var available: Array = []
+	if typeof(players) != TYPE_DICTIONARY:
+		players = {}
 	for pid in player_ids:
-		if players.has(pid):
-			var p = players[pid]
-			if p.injury_days <= 0:
-				available.append(p)
+		var pid_str := str(pid)
+		if pid_str.is_empty() or not players.has(pid_str):
+			continue
+		var p = players[pid_str]
+		if p == null or typeof(p) != TYPE_OBJECT:
+			continue
+		var injury_days := int(p.get("injury_days")) if p.get("injury_days") != null else 0
+		if injury_days <= 0:
+			available.append(p)
 	var used := {}
 	var xi: Array = []
 	for slot in slots:
 		var best = null
 		var best_score := -1.0
 		for p in available:
-			if used.has(p.id):
+			var pid_str := str(p.get("id")) if p.get("id") != null else ""
+			if pid_str.is_empty() or used.has(pid_str):
 				continue
-			var score: float = float(p.overall) * p.fit_for(slot)
+			var overall := float(p.get("overall")) if p.get("overall") != null else 0.0
+			var fit := 1.0
+			if p.has_method("fit_for"):
+				fit = float(p.fit_for(slot))
+			var score: float = overall * fit
 			if score > best_score:
 				best_score = score
 				best = p
 		if best != null:
-			used[best.id] = true
-			xi.append(best.id)
+			var best_id := str(best.get("id")) if best.get("id") != null else ""
+			if not best_id.is_empty():
+				used[best_id] = true
+				xi.append(best_id)
 	# Fallback if squad is short: fill remaining slots with unused players.
 	if xi.size() < slots.size():
 		for p in available:
 			if xi.size() >= slots.size():
 				break
-			if not used.has(p.id):
-				used[p.id] = true
-				xi.append(p.id)
+			var pid_str := str(p.get("id")) if p.get("id") != null else ""
+			if pid_str.is_empty() or used.has(pid_str):
+				continue
+			used[pid_str] = true
+			xi.append(pid_str)
 	return xi
 
 
@@ -81,6 +97,8 @@ func to_dict() -> Dictionary:
 
 
 static func from_dict(d: Dictionary):
+	if typeof(d) != TYPE_DICTIONARY:
+		d = {}
 	var c = load("res://scripts/data/club.gd").new()
 	c.id = str(d.get("id", ""))
 	c.name = str(d.get("name", ""))
@@ -95,8 +113,10 @@ static func from_dict(d: Dictionary):
 	c.stadium_capacity = maxi(1000, int(d.get("stadium_capacity", 15000)))
 	c.board_confidence = clampi(int(d.get("board_confidence", 65)), 0, 100)
 	c.fan_confidence = clampi(int(d.get("fan_confidence", 65)), 0, 100)
-	c.primary_color = str(d.get("primary_color", "1B5E3B"))
-	c.secondary_color = str(d.get("secondary_color", "D4AF37"))
+	var pc := str(d.get("primary_color", "1B5E3B")).strip_edges()
+	c.primary_color = pc if not pc.is_empty() else "1B5E3B"
+	var sc := str(d.get("secondary_color", "D4AF37")).strip_edges()
+	c.secondary_color = sc if not sc.is_empty() else "D4AF37"
 	var f := str(d.get("formation", "4-3-3"))
 	c.formation = f if FORMATION_SLOTS.has(f) else "4-3-3"
 	var raw_tactics = d.get("tactics", {})

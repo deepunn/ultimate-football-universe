@@ -51,6 +51,33 @@ static func empty_overrides() -> Dictionary:
 	return d
 
 
+static func _world_dict(world, prop: String) -> Dictionary:
+	if world == null:
+		return {}
+	var v = null
+	if typeof(world) == TYPE_DICTIONARY:
+		v = world.get(prop)
+	elif typeof(world) == TYPE_OBJECT:
+		v = world.get(prop)
+	if typeof(v) == TYPE_DICTIONARY:
+		return v
+	return {}
+
+
+static func _entity(world, section: String, id: String):
+	if world == null:
+		return null
+	var sid := str(id)
+	match section:
+		"players":
+			return _world_dict(world, "players").get(sid)
+		"clubs", "stadiums", "kits":
+			return _world_dict(world, "clubs").get(sid)
+		"leagues":
+			return _world_dict(world, "leagues").get(sid)
+	return null
+
+
 static func normalize(overrides) -> Dictionary:
 	## Returns a well-formed copy of an arbitrary override dictionary.
 	var out := empty_overrides()
@@ -70,7 +97,7 @@ static func normalize(overrides) -> Dictionary:
 				continue
 			var clean: Dictionary = {}
 			for field in fields.keys():
-				var key := str(field)
+				var key := str(field).strip_edges()
 				if key == "":
 					continue
 				clean[key] = fields[field]
@@ -82,18 +109,21 @@ static func normalize(overrides) -> Dictionary:
 static func _world_has(world, section: String, id: String) -> bool:
 	if world == null:
 		return false
+	var sid := str(id).strip_edges()
+	if sid == "":
+		return false
 	match section:
 		"players":
-			return typeof(world.players) == TYPE_DICTIONARY and world.players.has(id)
+			return _world_dict(world, "players").has(sid)
 		"clubs", "stadiums", "kits":
-			return typeof(world.clubs) == TYPE_DICTIONARY and world.clubs.has(id)
+			return _world_dict(world, "clubs").has(sid)
 		"leagues":
-			return typeof(world.leagues) == TYPE_DICTIONARY and world.leagues.has(id)
+			return _world_dict(world, "leagues").has(sid)
 	return false
 
 
 static func _clean_color(value: String) -> String:
-	var v := value.strip_edges()
+	var v := str(value).strip_edges()
 	if v.begins_with("#"):
 		v = v.substr(1)
 	v = v.to_upper()
@@ -114,93 +144,124 @@ static func _canon_value(section: String, field: String, value):
 		"int":
 			return int(value)
 		"enum":
-			return str(value)
+			return str(value).strip_edges()
 		"color":
 			return _clean_color(str(value))
 		"attrs":
 			var out := {}
 			if typeof(value) == TYPE_DICTIONARY:
 				for key in value.keys():
-					var k := str(key)
+					var k := str(key).strip_edges()
 					if PlayerData.ATTR_INDEX.has(k):
 						out[k] = clampi(int(value[key]), 1, 99)
 			return out
 	return value
 
 
+static func _section_label_singular(section: String) -> String:
+	match section:
+		"players":
+			return "player"
+		"clubs":
+			return "club"
+		"leagues":
+			return "league"
+		"stadiums":
+			return "stadium"
+		"kits":
+			return "kit"
+	return section.trim_suffix("s")
+
+
+static func _parse_int_value(value) -> Dictionary:
+	## Parses an integer-like value. Returns {ok, value, error}.
+	if typeof(value) == TYPE_BOOL:
+		return {"ok": false, "value": 0, "error": "must be a whole number"}
+	if typeof(value) == TYPE_INT:
+		return {"ok": true, "value": int(value), "error": ""}
+	if typeof(value) == TYPE_FLOAT:
+		var f := float(value)
+		if not is_finite(f) or f != floor(f):
+			return {"ok": false, "value": 0, "error": "must be a whole number"}
+		return {"ok": true, "value": int(f), "error": ""}
+	if typeof(value) == TYPE_STRING or typeof(value) == TYPE_STRING_NAME:
+		var s := str(value).strip_edges()
+		if s == "" or not s.is_valid_int():
+			return {"ok": false, "value": 0, "error": "must be a whole number"}
+		return {"ok": true, "value": int(s), "error": ""}
+	return {"ok": false, "value": 0, "error": "must be a whole number"}
+
+
 static func validate_field(world, section: String, id: String, field: String, value) -> String:
 	## Returns an error message, or "" when the value is valid.
 	if world == null:
-		return "No world loaded."
-	if not SECTIONS.has(section):
-		return "Unknown section '%s'." % section
-	if not _world_has(world, section, id):
-		return "Unknown %s id '%s'." % [section.trim_suffix("s"), id]
-	var spec: Dictionary = FIELDS[section].get(field, {})
+		return "No world is loaded."
+	var sec := str(section)
+	var sid := str(id).strip_edges()
+	var key := str(field).strip_edges()
+	if not SECTIONS.has(sec):
+		return "Unknown section '%s'." % sec
+	if sid == "":
+		return "Please choose a %s to edit." % _section_label_singular(sec)
+	if not _world_has(world, sec, sid):
+		return "Could not find %s '%s' in the loaded database." % [_section_label_singular(sec), sid]
+	var spec: Dictionary = FIELDS[sec].get(key, {})
 	if spec.is_empty():
-		return "Unknown field '%s' for %s." % [field, section]
+		return "Unknown field '%s' for %s." % [key, section_label(sec).to_lower()]
+	var label := field_label(key)
 	match str(spec["type"]):
 		"text":
 			if typeof(value) != TYPE_STRING and typeof(value) != TYPE_STRING_NAME:
-				return "%s must be text." % field
+				return "%s must be text." % label
 			var t := str(value).strip_edges()
 			if t.is_empty():
-				return "%s cannot be empty." % field
+				return "%s cannot be empty." % label
 			if t.length() > 60:
-				return "%s is too long (max 60)." % field
+				return "%s is too long (max 60 characters)." % label
 		"int":
-			var n := 0
-			if typeof(value) == TYPE_INT:
-				n = int(value)
-			elif typeof(value) == TYPE_FLOAT:
-				var f := float(value)
-				if not is_finite(f) or f != floor(f):
-					return "%s must be a whole number." % field
-				n = int(f)
-			elif typeof(value) == TYPE_STRING or typeof(value) == TYPE_STRING_NAME:
-				var s := str(value).strip_edges()
-				if not s.is_valid_int():
-					return "%s must be a number." % field
-				n = int(s)
-			else:
-				return "%s must be a number." % field
+			var parsed := _parse_int_value(value)
+			if not bool(parsed.get("ok", false)):
+				return "%s %s." % [label, str(parsed.get("error", "must be a whole number"))]
+			var n := int(parsed.get("value", 0))
 			if n < int(spec["min"]) or n > int(spec["max"]):
-				return "%s must be between %d and %d." % [field, int(spec["min"]), int(spec["max"])]
+				return "%s must be between %d and %d." % [label, int(spec["min"]), int(spec["max"])]
 		"enum":
-			if not spec["values"].has(str(value)):
-				return "%s must be one of %s." % [field, ", ".join(spec["values"])]
+			var sv := str(value).strip_edges()
+			var values: Array = spec.get("values", [])
+			if not values.has(sv):
+				return "%s must be one of: %s." % [label, ", ".join(values)]
 		"color":
 			if _clean_color(str(value)) == "":
-				return "%s must be a 6-digit hex colour." % field
+				return "%s must be a 6-digit hex color (for example, FFCC00)." % label
 		"attrs":
 			if typeof(value) != TYPE_DICTIONARY:
-				return "attrs must be a dictionary of attribute values."
+				return "Attributes must be a dictionary of attribute values."
 			if value.is_empty():
-				return "attrs cannot be empty."
-			for key in value.keys():
-				if not PlayerData.ATTR_INDEX.has(str(key)):
-					return "Unknown attribute '%s'." % key
-				var raw = value[key]
-				var av := 0
-				if typeof(raw) == TYPE_INT:
-					av = int(raw)
-				elif typeof(raw) == TYPE_FLOAT:
-					var af := float(raw)
-					if not is_finite(af) or af != floor(af):
-						return "Attribute %s must be a whole number." % key
-					av = int(af)
-				elif (typeof(raw) == TYPE_STRING or typeof(raw) == TYPE_STRING_NAME) and str(raw).strip_edges().is_valid_int():
-					av = int(str(raw).strip_edges())
-				else:
-					return "Attribute %s must be a number." % key
+				return "Select at least one attribute to edit."
+			for attr_key in value.keys():
+				var attr_name := str(attr_key).strip_edges()
+				if not PlayerData.ATTR_INDEX.has(attr_name):
+					return "Unknown attribute '%s'." % attr_name
+				var parsed_attr := _parse_int_value(value[attr_key])
+				if not bool(parsed_attr.get("ok", false)):
+					return "%s %s (1-99)." % [field_label(attr_name), str(parsed_attr.get("error", "must be a whole number"))]
+				var av := int(parsed_attr.get("value", 0))
 				if av < 1 or av > 99:
-					return "Attribute %s must be between 1 and 99." % key
+					return "%s must be between 1 and 99." % field_label(attr_name)
 	return ""
 
 
 static func validate(world, overrides) -> Array:
 	## Returns every error in an override layer (empty when all entries valid).
 	var errors: Array = []
+	if typeof(overrides) != TYPE_DICTIONARY:
+		if overrides != null:
+			errors.append("Override data must be a dictionary.")
+		return errors
+	if world == null:
+		if count(overrides) > 0:
+			errors.append("No world is loaded; overrides cannot be validated.")
+		return errors
 	var d := normalize(overrides)
 	for sec in SECTIONS:
 		for id in d[sec].keys():
@@ -212,65 +273,73 @@ static func validate(world, overrides) -> Array:
 
 
 static func _apply_field(world, section: String, id: String, field: String, value) -> void:
-	if world == null or not _world_has(world, section, id):
+	var sid := str(id).strip_edges()
+	var key := str(field).strip_edges()
+	if world == null or sid == "" or key == "" or not _world_has(world, section, sid):
 		return
-	var v = _canon_value(section, field, value)
+	var v = _canon_value(section, key, value)
 	match section:
 		"players":
-			var p = world.players.get(id)
+			var p = _entity(world, "players", sid)
 			if p == null:
 				return
-			if field == "attrs":
+			if key == "attrs":
 				if typeof(v) != TYPE_DICTIONARY:
 					return
-				for key in v.keys():
-					var k := str(key)
-					if PlayerData.ATTR_INDEX.has(k):
-						p.set_attr(k, clampi(int(v[key]), 1, 99))
-				p.overall = p.compute_overall()
-				world.invalidate_strength(str(p.club_id))
-			elif field == "age":
-				p.age = int(v)
-			elif field == "position":
+				for attr_key in v.keys():
+					var k := str(attr_key)
+					if PlayerData.ATTR_INDEX.has(k) and p.has_method("set_attr"):
+						p.set_attr(k, clampi(int(v[k]), 1, 99))
+				if p.has_method("compute_overall"):
+					p.overall = p.compute_overall()
+				if typeof(world) == TYPE_OBJECT and world.has_method("invalidate_strength"):
+					world.invalidate_strength(str(p.get("club_id")))
+				elif typeof(world) == TYPE_DICTIONARY:
+					# Dictionary worlds have no strength cache to invalidate.
+					pass
+			elif key == "age":
+				p.age = clampi(int(v), 15, 45)
+			elif key == "position":
 				var pos := str(v)
 				if PlayerData.POSITIONS.has(pos):
 					p.position = pos
-			elif field == "foot":
+			elif key == "foot":
 				var foot := str(v)
 				if foot == "Left" or foot == "Right":
 					p.foot = foot
 			else:
-				p.set(field, str(v))
+				p.set(key, str(v))
 		"clubs":
-			var c = world.clubs.get(id)
+			var c = _entity(world, "clubs", sid)
 			if c == null:
 				return
-			if field == "reputation":
+			if key == "reputation":
 				c.reputation = clampi(int(v), 1, 100)
-				world.invalidate_strength(id)
+				if typeof(world) == TYPE_OBJECT and world.has_method("invalidate_strength"):
+					world.invalidate_strength(sid)
 			else:
-				c.set(field, str(v))
+				c.set(key, str(v))
 		"leagues":
-			var l = world.leagues.get(id)
+			var l = _entity(world, "leagues", sid)
 			if l == null:
 				return
-			l.set(field, str(v))
+			l.set(key, str(v))
 		"stadiums":
-			var c = world.clubs.get(id)
+			var c = _entity(world, "clubs", sid)
 			if c == null:
 				return
-			if field == "stadium_capacity":
-				c.stadium_capacity = maxi(1000, int(v))
+			if key == "stadium_capacity":
+				c.stadium_capacity = clampi(int(v), 1000, 250000)
 			else:
 				c.stadium_name = str(v)
 		"kits":
-			var c = world.clubs.get(id)
+			var c = _entity(world, "clubs", sid)
 			if c == null:
 				return
 			var col := _clean_color(str(v))
 			if col == "":
 				return
-			if field == "home":
+			if key == "home":
 				c.primary_color = col
 			else:
 				c.secondary_color = col
@@ -292,103 +361,169 @@ static func apply_tracked(world, overrides, originals) -> int:
 	for sec in SECTIONS:
 		for id in d[sec].keys():
 			for field in d[sec][id].keys():
-				if validate_field(world, sec, str(id), str(field), d[sec][id][field]) != "":
+				var sid := str(id)
+				var key := str(field)
+				if validate_field(world, sec, sid, key, d[sec][id][field]) != "":
 					continue
 				if typeof(originals) == TYPE_DICTIONARY:
-					if not originals.has(sec):
+					if not originals.has(sec) or typeof(originals[sec]) != TYPE_DICTIONARY:
 						originals[sec] = {}
-					if not originals[sec].has(id):
-						originals[sec][id] = {}
-					if not originals[sec][id].has(field):
-						originals[sec][id][field] = current_value(world, sec, str(id), str(field))
-				_apply_field(world, sec, str(id), str(field), d[sec][id][field])
+					if not originals[sec].has(sid) or typeof(originals[sec][sid]) != TYPE_DICTIONARY:
+						originals[sec][sid] = {}
+					if not originals[sec][sid].has(key):
+						originals[sec][sid][key] = current_value(world, sec, sid, key)
+				_apply_field(world, sec, sid, key, d[sec][id][field])
 				applied += 1
 	return applied
 
 
 static func current_value(world, section: String, id: String, field: String):
 	## The field's current value in the world (used by the editor form).
-	if not _world_has(world, section, id):
+	var sid := str(id).strip_edges()
+	var key := str(field).strip_edges()
+	if not _world_has(world, section, sid):
 		return null
 	match section:
 		"players":
-			var p = world.players[id]
-			if field == "attrs":
+			var p = _entity(world, "players", sid)
+			if p == null:
+				return null
+			if key == "attrs":
 				var attrs := {}
-				for key in PlayerData.ATTR_KEYS:
-					attrs[key] = int(p.attr(key))
+				for attr_key in PlayerData.ATTR_KEYS:
+					if typeof(p) == TYPE_OBJECT and p.has_method("attr"):
+						attrs[attr_key] = int(p.attr(attr_key))
+					elif typeof(p) == TYPE_DICTIONARY:
+						var attrs_dict = p.get("attrs", {})
+						if typeof(attrs_dict) == TYPE_DICTIONARY and attrs_dict.has(attr_key):
+							attrs[attr_key] = int(attrs_dict.get(attr_key, 50))
+						else:
+							attrs[attr_key] = int(p.get(attr_key, 50))
+					elif typeof(p) == TYPE_OBJECT and attr_key in p:
+						attrs[attr_key] = int(p.get(attr_key))
+					else:
+						attrs[attr_key] = 50
 				return attrs
-			return p.get(field)
+			return p.get(key)
 		"clubs":
-			return world.clubs[id].get(field)
+			var c = _entity(world, "clubs", sid)
+			return null if c == null else c.get(key)
 		"leagues":
-			return world.leagues[id].get(field)
+			var l = _entity(world, "leagues", sid)
+			return null if l == null else l.get(key)
 		"stadiums":
-			return world.clubs[id].get(field)
+			var c = _entity(world, "clubs", sid)
+			return null if c == null else c.get(key)
 		"kits":
-			var c = world.clubs[id]
-			return c.primary_color if field == "home" else c.secondary_color
+			var c = _entity(world, "clubs", sid)
+			if c == null:
+				return null
+			return c.primary_color if key == "home" else c.secondary_color
 	return null
 
 
 static func set_field(world, overrides, section: String, id: String, field: String, value) -> Dictionary:
 	## Validates and stores one edit in the override layer and applies it.
-	## Returns {ok, error}.
-	var err := validate_field(world, section, id, field, value)
+	## Returns {ok, error, value?}.
+	var sec := str(section)
+	var sid := str(id).strip_edges()
+	var key := str(field).strip_edges()
+	var err := validate_field(world, sec, sid, key, value)
 	if err != "":
 		return {"ok": false, "error": err}
 	if typeof(overrides) != TYPE_DICTIONARY:
-		return {"ok": false, "error": "Override layer is not a dictionary."}
-	if not overrides.has(section) or typeof(overrides[section]) != TYPE_DICTIONARY:
-		overrides[section] = {}
-	if not overrides[section].has(id) or typeof(overrides[section][id]) != TYPE_DICTIONARY:
-		overrides[section][id] = {}
-	var canon = _canon_value(section, field, value)
-	overrides[section][id][field] = canon
-	_apply_field(world, section, id, field, canon)
+		return {"ok": false, "error": "The override layer is not available."}
+	if not overrides.has(sec) or typeof(overrides[sec]) != TYPE_DICTIONARY:
+		overrides[sec] = {}
+	if not overrides[sec].has(sid) or typeof(overrides[sec][sid]) != TYPE_DICTIONARY:
+		overrides[sec][sid] = {}
+	var canon = _canon_value(sec, key, value)
+	overrides[sec][sid][key] = canon
+	_apply_field(world, sec, sid, key, canon)
 	return {"ok": true, "error": "", "value": canon}
 
 
 static func clear_field(overrides, section: String, id: String, field: String) -> bool:
 	if typeof(overrides) != TYPE_DICTIONARY:
 		return false
-	var entries: Dictionary = overrides.get(section, {})
-	if not entries.has(id):
+	var sec := str(section)
+	var sid := str(id).strip_edges()
+	var key := str(field).strip_edges()
+	var entries = overrides.get(sec, {})
+	if typeof(entries) != TYPE_DICTIONARY or not entries.has(sid):
 		return false
-	var fields: Dictionary = entries[id]
-	if not fields.has(field):
+	var fields = entries[sid]
+	if typeof(fields) != TYPE_DICTIONARY or not fields.has(key):
 		return false
-	fields.erase(field)
+	fields.erase(key)
 	if fields.is_empty():
-		entries.erase(id)
+		entries.erase(sid)
+	# Keep section key as a dictionary for stability.
+	if not overrides.has(sec) or typeof(overrides[sec]) != TYPE_DICTIONARY:
+		overrides[sec] = {}
 	return true
 
 
 static func edit(world, overrides, originals, section: String, id: String, field: String, value) -> Dictionary:
 	## set_field plus original-value tracking so the edit can be reverted later.
 	## originals mirrors the override schema (original value per touched field).
-	var err := validate_field(world, section, id, field, value)
+	var sec := str(section)
+	var sid := str(id).strip_edges()
+	var key := str(field).strip_edges()
+	var err := validate_field(world, sec, sid, key, value)
 	if err != "":
 		return {"ok": false, "error": err}
+	if typeof(overrides) != TYPE_DICTIONARY:
+		return {"ok": false, "error": "The override layer is not available."}
 	if typeof(originals) == TYPE_DICTIONARY:
-		if not originals.has(section) or typeof(originals[section]) != TYPE_DICTIONARY:
-			originals[section] = {}
-		if not originals[section].has(id) or typeof(originals[section][id]) != TYPE_DICTIONARY:
-			originals[section][id] = {}
-		if not originals[section][id].has(field):
-			originals[section][id][field] = current_value(world, section, id, field)
-	return set_field(world, overrides, section, id, field, value)
+		if not originals.has(sec) or typeof(originals[sec]) != TYPE_DICTIONARY:
+			originals[sec] = {}
+		if not originals[sec].has(sid) or typeof(originals[sec][sid]) != TYPE_DICTIONARY:
+			originals[sec][sid] = {}
+		if not originals[sec][sid].has(key):
+			originals[sec][sid][key] = current_value(world, sec, sid, key)
+	if not overrides.has(sec) or typeof(overrides[sec]) != TYPE_DICTIONARY:
+		overrides[sec] = {}
+	if not overrides[sec].has(sid) or typeof(overrides[sec][sid]) != TYPE_DICTIONARY:
+		overrides[sec][sid] = {}
+	var canon = _canon_value(sec, key, value)
+	overrides[sec][sid][key] = canon
+	_apply_field(world, sec, sid, key, canon)
+	return {"ok": true, "error": "", "value": canon}
 
 
 static func revert(world, overrides, originals, section: String, id: String, field: String) -> bool:
 	## Removes one override and restores the pre-edit value in the world.
-	if not clear_field(overrides, section, id, field):
+	var sec := str(section)
+	var sid := str(id).strip_edges()
+	var key := str(field).strip_edges()
+	if typeof(overrides) != TYPE_DICTIONARY:
 		return false
-	if typeof(originals) == TYPE_DICTIONARY and originals.has(section) and originals[section].has(id) and originals[section][id].has(field):
-		_apply_field(world, section, id, field, originals[section][id][field])
-		originals[section][id].erase(field)
-		if originals[section][id].is_empty():
-			originals[section].erase(id)
+	var entries = overrides.get(sec, {})
+	if typeof(entries) != TYPE_DICTIONARY or not entries.has(sid):
+		return false
+	var fields = entries[sid]
+	if typeof(fields) != TYPE_DICTIONARY or not fields.has(key):
+		return false
+	if typeof(originals) != TYPE_DICTIONARY:
+		return false
+	var original_sections = originals.get(sec, {})
+	if typeof(original_sections) != TYPE_DICTIONARY:
+		return false
+	var original_fields = original_sections.get(sid, {})
+	if typeof(original_fields) != TYPE_DICTIONARY or not original_fields.has(key):
+		return false
+
+	var original_value = original_fields[key]
+	_apply_field(world, sec, sid, key, original_value)
+	fields.erase(key)
+	if fields.is_empty():
+		entries.erase(sid)
+	original_fields.erase(key)
+	if original_fields.is_empty():
+		original_sections.erase(sid)
+	if original_sections.is_empty():
+		originals.erase(sec)
 	return true
 
 
@@ -396,20 +531,24 @@ static func restore_all(world, originals) -> int:
 	## Restores every tracked original value into the world and clears the
 	## tracking (the override layer itself is left alone).
 	var restored := 0
-	if typeof(originals) == TYPE_DICTIONARY:
-		for sec in originals.keys():
-			var by_id = originals[sec]
-			if typeof(by_id) != TYPE_DICTIONARY:
+	if typeof(originals) != TYPE_DICTIONARY:
+		return 0
+	for sec in originals.keys():
+		var sec_name := str(sec)
+		var by_id = originals[sec]
+		if typeof(by_id) != TYPE_DICTIONARY:
+			continue
+		for id in by_id.keys():
+			var sid := str(id)
+			var fields = by_id[id]
+			if typeof(fields) != TYPE_DICTIONARY:
 				continue
-			for id in by_id.keys():
-				var fields = by_id[id]
-				if typeof(fields) != TYPE_DICTIONARY:
-					continue
-				for field in fields.keys():
-					if _world_has(world, str(sec), str(id)):
-						_apply_field(world, str(sec), str(id), str(field), fields[field])
-						restored += 1
-		originals.clear()
+			for field in fields.keys():
+				var key := str(field)
+				if _world_has(world, sec_name, sid):
+					_apply_field(world, sec_name, sid, key, fields[field])
+					restored += 1
+	originals.clear()
 	return restored
 
 
@@ -428,7 +567,9 @@ static func count(overrides) -> int:
 	var n := 0
 	for sec in SECTIONS:
 		for id in d[sec].keys():
-			n += d[sec][id].size()
+			var fields = d[sec][id]
+			if typeof(fields) == TYPE_DICTIONARY:
+				n += fields.size()
 	return n
 
 
@@ -439,7 +580,9 @@ static func section_counts(overrides) -> Dictionary:
 	for sec in SECTIONS:
 		var n := 0
 		for id in d[sec].keys():
-			n += d[sec][id].size()
+			var fields = d[sec][id]
+			if typeof(fields) == TYPE_DICTIONARY:
+				n += fields.size()
 		out[sec] = n
 	return out
 
@@ -453,10 +596,11 @@ static func summary(overrides) -> String:
 		var n := int(counts.get(sec, 0))
 		total += n
 		if n > 0:
-			parts.append("%s:%d" % [sec, n])
+			parts.append("%s: %d" % [section_label(sec), n])
 	if total == 0:
-		return "No database overrides."
-	return "%d override(s) (%s)" % [total, ", ".join(parts)]
+		return "No database edits."
+	var suffix := "edit" if total == 1 else "edits"
+	return "%d database %s (%s)." % [total, suffix, ", ".join(parts)]
 
 
 # ------------------------------------------------------------------ JSON I/O
@@ -470,21 +614,37 @@ static func import_json(text: String) -> Dictionary:
 	## {ok, overrides, errors, warnings}; overrides is only set when ok.
 	var src := str(text).strip_edges()
 	if src == "":
-		return {"ok": false, "overrides": {}, "errors": ["Override file is empty."], "warnings": []}
+		return {"ok": false, "overrides": {}, "errors": ["The override file is empty."], "warnings": []}
 	var j := JSON.new()
 	var parse_err := j.parse(src)
 	if parse_err != OK:
 		return {"ok": false, "overrides": {}, "errors": ["Invalid JSON: %s (line %d)." % [j.get_error_message(), j.get_error_line()]], "warnings": []}
 	var parsed = j.data
 	if typeof(parsed) != TYPE_DICTIONARY:
-		return {"ok": false, "overrides": {}, "errors": ["Not a valid JSON object."], "warnings": []}
+		return {"ok": false, "overrides": {}, "errors": ["Override data must be a JSON object."], "warnings": []}
 	if int(parsed.get("version", VERSION)) > VERSION:
-		return {"ok": false, "overrides": {}, "errors": ["Unsupported override version %d." % int(parsed.get("version", 0))], "warnings": []}
+		return {"ok": false, "overrides": {}, "errors": ["Unsupported override file version %d (max supported: %d)." % [int(parsed.get("version", 0)), VERSION]], "warnings": []}
 	var warnings: Array = []
 	for key in parsed.keys():
 		var k := str(key)
 		if k != "version" and not SECTIONS.has(k):
 			warnings.append("Unknown section '%s' was ignored." % k)
+	for sec in SECTIONS:
+		if not parsed.has(sec):
+			continue
+		if typeof(parsed[sec]) != TYPE_DICTIONARY:
+			warnings.append("Section '%s' was ignored because it is not an object." % sec)
+			continue
+		for id in parsed[sec].keys():
+			if typeof(parsed[sec][id]) != TYPE_DICTIONARY:
+				warnings.append("Entry '%s/%s' was ignored because it is not an object." % [sec, str(id)])
+				continue
+			for field in parsed[sec][id].keys():
+				var fname := str(field).strip_edges()
+				if fname == "":
+					warnings.append("Entry '%s/%s' contains an empty field name (ignored)." % [sec, str(id)])
+				elif not FIELDS.get(sec, {}).has(fname):
+					warnings.append("Unknown field '%s' in %s/%s will fail validation and be skipped." % [fname, sec, str(id)])
 	var d := normalize(parsed)
 	return {"ok": true, "overrides": d, "errors": [], "warnings": warnings}
 
@@ -493,9 +653,14 @@ static func export_file(path: String, overrides) -> Dictionary:
 	var target := str(path).strip_edges()
 	if target == "":
 		target = EXPORT_PATH
+	var dir_path := target.get_base_dir()
+	if dir_path != "" and not DirAccess.dir_exists_absolute(dir_path):
+		var mk_err := DirAccess.make_dir_recursive_absolute(dir_path)
+		if mk_err != OK:
+			return {"ok": false, "error": "Cannot create folder for %s." % target, "path": target}
 	var f := FileAccess.open(target, FileAccess.WRITE)
 	if f == null:
-		return {"ok": false, "error": "Cannot write %s." % target, "path": target}
+		return {"ok": false, "error": "Cannot write override file: %s." % target, "path": target}
 	f.store_string(export_json(overrides))
 	f.close()
 	return {"ok": true, "error": "", "path": target}
@@ -507,10 +672,10 @@ static func import_file(path: String) -> Dictionary:
 	if target == "":
 		target = EXPORT_PATH
 	if not FileAccess.file_exists(target):
-		return {"ok": false, "overrides": {}, "errors": ["File not found: %s" % target], "warnings": [], "path": target}
+		return {"ok": false, "overrides": {}, "errors": ["Override file not found: %s." % target], "warnings": [], "path": target}
 	var f := FileAccess.open(target, FileAccess.READ)
 	if f == null:
-		return {"ok": false, "overrides": {}, "errors": ["Cannot read %s." % target], "warnings": [], "path": target}
+		return {"ok": false, "overrides": {}, "errors": ["Cannot read override file: %s." % target], "warnings": [], "path": target}
 	var text := f.get_as_text()
 	f.close()
 	var result: Dictionary = import_json(text)
@@ -532,82 +697,113 @@ static func section_label(section: String) -> String:
 			return "Stadiums"
 		"kits":
 			return "Kits"
-	return section.capitalize()
+	return str(section).capitalize()
 
 
 static func field_label(field: String) -> String:
-	return field.replace("_", " ").capitalize()
+	return str(field).replace("_", " ").capitalize()
+
+
+static func _player_name(p) -> String:
+	if p == null:
+		return ""
+	if typeof(p) == TYPE_OBJECT:
+		if p.has_method("full_name"):
+			var full_name := str(p.full_name()).strip_edges()
+			if full_name != "":
+				return full_name
+		# PlayerData objects expose first_name/last_name; avoid Object.get() on
+		# unknown properties because missing properties log errors in Godot 4.
+		var first := str(p.first_name).strip_edges() if "first_name" in p else ""
+		var last := str(p.last_name).strip_edges() if "last_name" in p else ""
+		var composed := (first + " " + last).strip_edges()
+		if composed != "":
+			return composed
+		return str(p.name).strip_edges() if "name" in p else ""
+	if typeof(p) == TYPE_DICTIONARY:
+		var named_d := str(p.get("name", "")).strip_edges()
+		if named_d != "":
+			return named_d
+		var first_d := str(p.get("first_name", "")).strip_edges()
+		var last_d := str(p.get("last_name", "")).strip_edges()
+		return (first_d + " " + last_d).strip_edges()
+	return ""
 
 
 static func search(world, section: String, query: String, limit: int = 30) -> Array:
 	## Ids matching a search query (id or display name), for the editor list.
-	var q := query.strip_edges().to_lower()
+	var q := str(query).strip_edges().to_lower()
 	var out: Array = []
 	var max_items := maxi(1, int(limit))
 	if world == null:
 		return out
-	match section:
+	var sec := str(section)
+	match sec:
 		"players":
-			if typeof(world.players) != TYPE_DICTIONARY:
-				return out
-			for pid in world.players.keys():
-				var p = world.players[pid]
+			var players := _world_dict(world, "players")
+			for pid in players.keys():
+				var p = players[pid]
 				if p == null:
 					continue
-				var name: String = str(p.full_name()) if p.has_method("full_name") else str(pid)
-				if q == "" or str(pid).to_lower().contains(q) or name.to_lower().contains(q):
-					out.append(str(pid))
+				var sid := str(pid)
+				var name := _player_name(p)
+				if name == "":
+					name = sid
+				if q == "" or sid.to_lower().contains(q) or name.to_lower().contains(q):
+					out.append(sid)
 					if out.size() >= max_items:
 						break
 		"clubs", "stadiums", "kits":
-			if typeof(world.clubs) != TYPE_DICTIONARY:
-				return out
-			for cid in world.clubs.keys():
-				var c = world.clubs[cid]
+			var clubs := _world_dict(world, "clubs")
+			for cid in clubs.keys():
+				var c = clubs[cid]
 				if c == null:
 					continue
-				var name := str(c.name)
-				if q == "" or str(cid).to_lower().contains(q) or name.to_lower().contains(q):
-					out.append(str(cid))
+				var sid := str(cid)
+				var name := str(c.get("name", sid)) if typeof(c) == TYPE_OBJECT or typeof(c) == TYPE_DICTIONARY else sid
+				if q == "" or sid.to_lower().contains(q) or name.to_lower().contains(q):
+					out.append(sid)
 					if out.size() >= max_items:
 						break
 		"leagues":
+			var leagues := _world_dict(world, "leagues")
 			var league_ids: Array = []
-			if typeof(world.league_order) == TYPE_ARRAY and not world.league_order.is_empty():
-				league_ids = world.league_order
-			elif typeof(world.leagues) == TYPE_DICTIONARY:
-				league_ids = world.leagues.keys()
+			var order = world.get("league_order") if (typeof(world) == TYPE_OBJECT or typeof(world) == TYPE_DICTIONARY) else null
+			if typeof(order) == TYPE_ARRAY and not order.is_empty():
+				league_ids = order
+			else:
+				league_ids = leagues.keys()
 			for lid in league_ids:
-				if typeof(world.leagues) != TYPE_DICTIONARY or not world.leagues.has(lid):
+				if not leagues.has(str(lid)):
 					continue
-				var lg = world.leagues[lid]
+				var lg = leagues.get(str(lid))
 				if lg == null:
 					continue
-				var name := str(lg.name)
-				if q == "" or str(lid).to_lower().contains(q) or name.to_lower().contains(q):
-					out.append(str(lid))
+				var sid := str(lid)
+				var name := str(lg.get("name", sid)) if typeof(lg) == TYPE_OBJECT or typeof(lg) == TYPE_DICTIONARY else sid
+				if q == "" or sid.to_lower().contains(q) or name.to_lower().contains(q):
+					out.append(sid)
 					if out.size() >= max_items:
 						break
 	return out
 
 
 static func display_name(world, section: String, id: String) -> String:
-	if world == null:
+	var sid := str(id).strip_edges()
+	if world == null or sid == "":
 		return str(id)
-	match section:
+	var sec := str(section)
+	match sec:
 		"players":
-			if typeof(world.players) == TYPE_DICTIONARY and world.players.has(id):
-				var p = world.players[id]
-				if p != null and p.has_method("full_name"):
-					return str(p.full_name())
+			var p = _entity(world, "players", sid)
+			var pname := _player_name(p)
+			return pname if pname != "" else sid
 		"clubs", "stadiums", "kits":
-			if typeof(world.clubs) == TYPE_DICTIONARY and world.clubs.has(id):
-				var c = world.clubs[id]
-				if c != null:
-					return str(c.name)
+			var c = _entity(world, "clubs", sid)
+			if c != null and (typeof(c) == TYPE_OBJECT or typeof(c) == TYPE_DICTIONARY):
+				return str(c.get("name", sid))
 		"leagues":
-			if typeof(world.leagues) == TYPE_DICTIONARY and world.leagues.has(id):
-				var lg = world.leagues[id]
-				if lg != null:
-					return str(lg.name)
-	return str(id)
+			var lg = _entity(world, "leagues", sid)
+			if lg != null and (typeof(lg) == TYPE_OBJECT or typeof(lg) == TYPE_DICTIONARY):
+				return str(lg.get("name", sid))
+	return sid

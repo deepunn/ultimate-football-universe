@@ -1,7 +1,27 @@
-"""Build godot/data/world_real.json from collected Wikipedia data."""
+"""Build godot/data/world_real.json from collected Wikipedia data.
+
+No-fabrication notes:
+- Real squad/player rows come only from collected Wikipedia/Wikidata inputs.
+- Missing country codes are logged and the affected league is skipped (no crash).
+- Synthetic squad filling is OFF by default. Enable explicitly with
+  BUILD_FILL_MODE=min_squad (or "none" to force off).
+- A JSON build report is written next to the output (or BUILD_REPORT_PATH).
+"""
 import json, os, re, hashlib, random, sys, datetime
 
-OUT = "/root/projeler/ilk-proje/godot/data/world_real.json"
+OUT = os.environ.get("BUILD_OUT_PATH", "/root/projeler/ilk-proje/godot/data/world_real.json")
+REPORT_OUT = os.environ.get("BUILD_REPORT_PATH", os.path.splitext(OUT)[0] + "_build_report.json")
+# Fill behavior is explicit/configurable. Default "none" avoids fabricated data.
+# Supported values:
+#   none      - do not invent players; keep squads as collected (may be short/no GK)
+#   min_squad - generate placeholder academy players to reach min squad / ensure GK
+FILL_MODE = os.environ.get("BUILD_FILL_MODE", "none").strip().lower()
+if FILL_MODE not in ("none", "min_squad"):
+    print(f"WARN: unknown BUILD_FILL_MODE={FILL_MODE!r}, falling back to 'none'", file=sys.stderr)
+    FILL_MODE = "none"
+MIN_SQUAD_SIZE = int(os.environ.get("BUILD_MIN_SQUAD_SIZE", "16"))
+MAX_SQUAD_SIZE = int(os.environ.get("BUILD_MAX_SQUAD_SIZE", "30"))
+
 leagues = json.load(open("/tmp/realdata/leagues_resolved.json"))
 squads = json.load(open("/tmp/realdata/squads_raw.json"))
 prev_tables = json.load(open("/tmp/realdata/prev_tables.json")) if os.path.exists("/tmp/realdata/prev_tables.json") else {}
@@ -43,6 +63,10 @@ COUNTRY_CODES = {
     "DR Congo": "CD", "Mali": "ML", "Libya": "LY", "Ethiopia": "ET", "Rwanda": "RW",
     "Botswana": "BW", "Namibia": "NA", "Malawi": "MW", "El Salvador": "SV", "Nicaragua": "NCA",
     "Jamaica": "JM", "Dominican Republic": "DO", "Cuba": "CU", "Puerto Rico": "PR",
+    # Known unresolved countries observed in realdata inputs (no fabricated data).
+    "Kuwait": "KW", "Mozambique": "MZ", "Gabon": "GA", "Burkina Faso": "BF",
+    "Guinea": "GN", "Sudan": "SD", "Honduras": "HN", "Guatemala": "GT",
+    "Panama": "PA", "Trinidad and Tobago": "TT", "Haiti": "HT", "Suriname": "SR",
 }
 
 LEAGUE_STRENGTH = {
@@ -189,18 +213,70 @@ def build():
     out_leagues = []
     player_counter = 0
     club_counter = 0
-    stats = {"real_players": 0, "generated_players": 0, "clubs_with_real_squad": 0, "clubs_filled": 0, "dob_used": 0, "clubs_total": 0}
+    stats = {
+        "real_players": 0,
+        "generated_players": 0,
+        "clubs_with_real_squad": 0,
+        "clubs_filled": 0,
+        "dob_used": 0,
+        "ages_from_dob": 0,
+        "ages_estimated": 0,
+        "clubs_total": 0,
+        "leagues_skipped_missing_country_code": 0,
+        "leagues_skipped_small": 0,
+        "clubs_missing_goalkeeper": 0,
+        "clubs_short_squad": 0,
+    }
     used_club_names = {}
+    report = {
+        "generated_at": datetime.datetime.utcnow().isoformat() + "Z",
+        "out_path": OUT,
+        "fill_mode": FILL_MODE,
+        "min_squad_size": MIN_SQUAD_SIZE,
+        "max_squad_size": MAX_SQUAD_SIZE,
+        "skipped_leagues": [],
+        "missing_country_codes": [],
+        "generated_players": [],
+        "short_squads": [],
+        "missing_goalkeepers": [],
+        "notes": [],
+    }
 
     for l in leagues:
-        if len(l.get("teams") or []) < 8:
+        team_count = len(l.get("teams") or [])
+        if team_count < 8:
             # Skip unresolved / non-playable leagues: every shipped league must
             # be a real, playable competition with at least eight clubs.
+            stats["leagues_skipped_small"] += 1
+            report["skipped_leagues"].append({
+                "reason": "too_few_teams",
+                "country": l.get("country"),
+                "name": l.get("name"),
+                "tier": l.get("tier"),
+                "team_count": team_count,
+            })
             continue
         country = l["country"]
         code = COUNTRY_CODES.get(country) or l.get("_code")
         if not code:
-            raise KeyError(country)
+            # No fabrication / no crash: skip unresolved country-code leagues and report.
+            msg = f"missing country code for country={country!r} league={l.get('name')!r}; skipping league"
+            print("WARN:", msg, file=sys.stderr)
+            stats["leagues_skipped_missing_country_code"] += 1
+            report["missing_country_codes"].append({
+                "country": country,
+                "league": l.get("name"),
+                "tier": l.get("tier"),
+                "team_count": team_count,
+            })
+            report["skipped_leagues"].append({
+                "reason": "missing_country_code",
+                "country": country,
+                "name": l.get("name"),
+                "tier": l.get("tier"),
+                "team_count": team_count,
+            })
+            continue
         if country not in country_by_name:
             country_by_name[country] = code
             countries.append({"code": code, "name": country})
@@ -268,38 +344,79 @@ def build():
             # sort: GK, DF, MF, FW then number
             order_pos = {"GK": 0, "DF": 1, "MF": 2, "FW": 3}
             plist.sort(key=lambda r: (order_pos.get(r["pos"], 4), r["no"] if r["no"] else 99, r["name"]))
-            # ensure minimum squad size with generated academy players
+            # Squad fill is explicit/configurable (default: none, no fabricated data).
             club_generated = 0
-            if len(plist) < 16:
-                need = 16 - len(plist)
-                pool = FILL_NAMES.get(country, FILL_NAMES["Morocco"])
-                rnd = random.Random(h32(article + "academy"))
-                used = set(x["name"] for x in plist)
-                fill_pos = ["GK", "GK", "DF", "DF", "DF", "DF", "DF", "MF", "MF", "MF", "MF", "MF", "MF", "FW", "FW", "FW"]
-                have = {k: sum(1 for x in plist if x["pos"] == k) for k in ("GK", "DF", "MF", "FW")}
-                for _ in range(need):
-                    for _try in range(20):
-                        fn = rnd.choice(pool[0]); ln = rnd.choice(pool[1]); nm = fn + " " + ln
-                        if nm not in used: break
-                    used.add(nm)
-                    # choose the most needed position
-                    pos = min(("GK", "DF", "MF", "FW"), key=lambda k: have[k] / {"GK": 2.2, "DF": 6.0, "MF": 6.5, "FW": 3.5}[k])
-                    have[pos] += 1
-                    plist.append({"no": 0, "pos": pos, "nat": {"Morocco": "MAR", "Egypt": "EGY", "South Africa": "RSA"}.get(country, ""), "name": nm, "link": None, "_gen": True})
-                    club_generated += 1
-            # Guarantee at least one goalkeeper (a few scraped squads list none).
+            had_real_squad = bool(raw_players)
+            if len(plist) < MIN_SQUAD_SIZE:
+                stats["clubs_short_squad"] += 1
+                report["short_squads"].append({
+                    "club_id": cid, "club": name, "article": article,
+                    "league": lid, "country": country, "player_count": len(plist),
+                    "min_squad_size": MIN_SQUAD_SIZE, "fill_mode": FILL_MODE,
+                })
+                if FILL_MODE == "min_squad":
+                    need = MIN_SQUAD_SIZE - len(plist)
+                    pool = FILL_NAMES.get(country)
+                    if pool is None:
+                        # Explicit fallback only in opt-in fill mode; never default.
+                        pool = FILL_NAMES["Morocco"]
+                        report["notes"].append({
+                            "type": "fill_name_fallback",
+                            "club_id": cid, "country": country,
+                            "message": "No fill-name pool for country; used Morocco pool because BUILD_FILL_MODE=min_squad.",
+                        })
+                    rnd = random.Random(h32(article + "academy"))
+                    used = set(x["name"] for x in plist)
+                    have = {k: sum(1 for x in plist if x["pos"] == k) for k in ("GK", "DF", "MF", "FW")}
+                    for _ in range(need):
+                        for _try in range(20):
+                            fn = rnd.choice(pool[0]); ln = rnd.choice(pool[1]); nm = fn + " " + ln
+                            if nm not in used: break
+                        used.add(nm)
+                        # choose the most needed position
+                        pos = min(("GK", "DF", "MF", "FW"), key=lambda k: have[k] / {"GK": 2.2, "DF": 6.0, "MF": 6.5, "FW": 3.5}[k])
+                        have[pos] += 1
+                        plist.append({"no": 0, "pos": pos, "nat": {"Morocco": "MAR", "Egypt": "EGY", "South Africa": "RSA"}.get(country, ""), "name": nm, "link": None, "_gen": True})
+                        club_generated += 1
+                    report["generated_players"].append({
+                        "club_id": cid, "club": name, "country": country,
+                        "count": club_generated, "reason": "min_squad",
+                    })
+                else:
+                    print(f"WARN: short squad kept as-is (no fabrication): {cid} {name} ({country}) has {len(plist)} players", file=sys.stderr)
+            # Goalkeeper presence: report always; only fabricate in explicit fill mode.
             if not any(x["pos"] == "GK" for x in plist):
-                pool = FILL_NAMES.get(country, FILL_NAMES["Morocco"])
-                rnd = random.Random(h32(article + "keeper"))
-                used = set(x["name"] for x in plist)
-                for _try in range(20):
-                    nm = rnd.choice(pool[0]) + " " + rnd.choice(pool[1])
-                    if nm not in used: break
-                plist.append({"no": 0, "pos": "GK", "nat": {"Morocco": "MAR", "Egypt": "EGY", "South Africa": "RSA"}.get(country, ""), "name": nm, "link": None, "_gen": True})
-                club_generated += 1
+                stats["clubs_missing_goalkeeper"] += 1
+                report["missing_goalkeepers"].append({
+                    "club_id": cid, "club": name, "article": article,
+                    "league": lid, "country": country, "player_count": len(plist),
+                    "fill_mode": FILL_MODE,
+                })
+                if FILL_MODE == "min_squad":
+                    pool = FILL_NAMES.get(country)
+                    if pool is None:
+                        pool = FILL_NAMES["Morocco"]
+                        report["notes"].append({
+                            "type": "fill_name_fallback",
+                            "club_id": cid, "country": country,
+                            "message": "No fill-name pool for country; used Morocco pool because BUILD_FILL_MODE=min_squad (missing_goalkeeper).",
+                        })
+                    rnd = random.Random(h32(article + "keeper"))
+                    used = set(x["name"] for x in plist)
+                    for _try in range(20):
+                        nm = rnd.choice(pool[0]) + " " + rnd.choice(pool[1])
+                        if nm not in used: break
+                    plist.append({"no": 0, "pos": "GK", "nat": {"Morocco": "MAR", "Egypt": "EGY", "South Africa": "RSA"}.get(country, ""), "name": nm, "link": None, "_gen": True})
+                    club_generated += 1
+                    report["generated_players"].append({
+                        "club_id": cid, "club": name, "country": country,
+                        "count": 1, "reason": "missing_goalkeeper",
+                    })
+                else:
+                    print(f"WARN: missing GK kept as-is (no fabrication): {cid} {name} ({country})", file=sys.stderr)
             # Cap oversized scraped squads (some league pages list 40-50
-            # players including youth/reserves) to a playable 30.
-            if len(plist) > 30:
+            # players including youth/reserves) to a playable MAX_SQUAD_SIZE.
+            if len(plist) > MAX_SQUAD_SIZE:
                 def _keep(r):
                     pos = r.get("pos") or "MF"
                     no = r.get("no") if isinstance(r.get("no"), int) else 99
@@ -313,14 +430,14 @@ def build():
                     if counts.get(pos, 0) < limits.get(pos, 8):
                         capped.append(r)
                         counts[pos] = counts.get(pos, 0) + 1
-                    if len(capped) >= 30:
+                    if len(capped) >= MAX_SQUAD_SIZE:
                         break
-                if len(capped) < 30:
+                if len(capped) < MAX_SQUAD_SIZE:
                     chosen = set(id(x) for x in capped)
                     for r in plist:
                         if id(r) not in chosen:
                             capped.append(r)
-                            if len(capped) >= 30:
+                            if len(capped) >= MAX_SQUAD_SIZE:
                                 break
                 # keep original order (GK, DF, MF, FW, number)
                 capped.sort(key=_keep)
@@ -328,7 +445,7 @@ def build():
             if raw_players:
                 stats["clubs_with_real_squad"] += 1
             else:
-                stats["clubs_filled"] += 1
+                stats["clubs_filled"] += 1  # legacy name: clubs with no scraped squad rows
             # convert to compact tuples
             idx_by_pos = {"DF": 0, "MF": 0, "FW": 0}
             numbers_used = set()
@@ -353,11 +470,17 @@ def build():
                 nat_code = rp.get("nat", "")
                 nat = NAT_NAMES.get(nat_code, nat_code.title() if nat_code else country)
                 age = None
+                age_source = "estimated_hash"  # transparent: no real DOB available
                 if rp.get("link"):
                     age = age_from_dob(dob_map.get(rp["link"]))
-                    if age is not None: stats["dob_used"] += 1
+                    if age is not None:
+                        stats["dob_used"] += 1
+                        stats["ages_from_dob"] += 1
+                        age_source = "wikidata_dob"
                 if age is None:
                     age = 18 + (h32(full + article) % 15)
+                    stats["ages_estimated"] += 1
+                    age_source = "estimated_hash"
                 num = rp.get("no") or 0
                 if not isinstance(num, int) or num <= 0 or num in numbers_used or num > 99:
                     num = 0
@@ -378,16 +501,89 @@ def build():
             "strength": base, "clubs": out_clubs,
         })
 
+    # Safety guard: default mode must not emit fabricated squad rows silently.
+    if FILL_MODE == "none" and stats["generated_players"] != 0:
+        raise RuntimeError(
+            f"FILL_MODE=none but generated_players={stats['generated_players']} (should be 0)"
+        )
+
     data = {
         "version": 1, "season": 2026,
         "source": "English Wikipedia 2026-27 season pages and club squad sections (retrieved 2026-12-22), CC BY-SA 4.0; ages from Wikidata where available",
         "countries": countries, "leagues": out_leagues,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump(data, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+
+    # Report output (no fabricated data): makes skips/fills explicit for audit.
+    report["tracking"] = {
+        "task": "4393",
+        "scope": "tools/build_realdata.py",
+        "goal": "realdata-no-fabrication-safety",
+    }
+    report["config"] = {
+        "fill_mode": FILL_MODE,
+        "min_squad_size": MIN_SQUAD_SIZE,
+        "max_squad_size": MAX_SQUAD_SIZE,
+        "out_path": OUT,
+        "report_path": REPORT_OUT,
+        "default_fill_mode": "none",
+        "synthetic_squad_rows_default": False,
+    }
+    report["stats"] = stats
+    report["data_quality"] = {
+        "synthetic_squad_rows_allowed": FILL_MODE == "min_squad",
+        "synthetic_squad_rows_generated": stats["generated_players"],
+        "real_players_from_source": stats["real_players"],
+        "ages_from_wikidata_dob": stats["ages_from_dob"],
+        "ages_estimated_hash_fallback": stats["ages_estimated"],
+        "dob_used_legacy_field": stats["dob_used"],
+        "clubs_with_real_squad": stats["clubs_with_real_squad"],
+        "clubs_without_real_squad_rows": stats["clubs_filled"],
+        "clubs_short_squad": stats["clubs_short_squad"],
+        "clubs_missing_goalkeeper": stats["clubs_missing_goalkeeper"],
+        "note": (
+            "Ages marked estimated_hash_fallback are deterministic placeholders when no Wikidata DOB was available; "
+            "they are not sourced ages. Synthetic squad rows are only generated when BUILD_FILL_MODE=min_squad."
+        ),
+    }
+    report["output"] = {
+        "leagues": len(out_leagues),
+        "countries": len(countries),
+        "clubs": stats["clubs_total"],
+        "bytes": os.path.getsize(OUT),
+        "report_path": REPORT_OUT,
+    }
+    report["warnings"] = {
+        "missing_country_code_count": len(report["missing_country_codes"]),
+        "skipped_league_count": len(report["skipped_leagues"]),
+        "short_squad_count": len(report["short_squads"]),
+        "missing_goalkeeper_count": len(report["missing_goalkeepers"]),
+        "generated_player_events": len(report["generated_players"]),
+        "generated_player_total": stats["generated_players"],
+        "estimated_age_count": stats["ages_estimated"],
+    }
+    os.makedirs(os.path.dirname(REPORT_OUT), exist_ok=True)
+    with open(REPORT_OUT, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+
     print("WROTE", OUT, os.path.getsize(OUT), "bytes")
-    print("stats:", stats)
+    print("REPORT", REPORT_OUT)
+    print("stats:", json.dumps(stats, ensure_ascii=False))
     print("leagues:", len(out_leagues), "countries:", len(countries))
+    if report["missing_country_codes"]:
+        missing = sorted({x["country"] for x in report["missing_country_codes"]})
+        print("MISSING_COUNTRY_CODES:", ", ".join(missing))
+    print(
+        "AGES:",
+        f"from_wikidata_dob={stats['ages_from_dob']}",
+        f"estimated_hash_fallback={stats['ages_estimated']}",
+    )
+    if FILL_MODE == "none":
+        print("fill_mode=none (no synthetic squad rows generated)")
+    else:
+        print(f"fill_mode={FILL_MODE} (synthetic squad rows may have been generated; see report)")
 
 if __name__ == "__main__":
     build()

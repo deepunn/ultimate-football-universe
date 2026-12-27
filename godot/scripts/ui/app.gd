@@ -29,6 +29,7 @@ var _music: AudioStreamPlayer = null
 var _bg: ColorRect = null
 var _busy := false
 var _nav_token := 0
+var current_save_slot := 1
 
 
 func _ready() -> void:
@@ -136,6 +137,9 @@ func set_menu_music(on: bool) -> void:
 
 
 func show_menu() -> void:
+	# Autosave when returning to menu so active career progress is not lost.
+	if career != null and not _busy:
+		save_career(current_save_slot)
 	set_menu_music(true)
 	_set_screen(MenuScreen.new().build(self))
 
@@ -192,32 +196,51 @@ func _loading_screen(text: String, subtitle: String = "") -> Control:
 
 
 func start_new_career(manager_name: String, club_id: String) -> void:
+	if _busy:
+		return
 	var safe_name := manager_name.strip_edges()
 	if safe_name == "":
 		safe_name = "Manager"
 	var safe_club_id := club_id.strip_edges()
 	if safe_club_id == "":
 		return
+	_busy = true
 	if world_preview == null:
 		preview_seed = int(Time.get_unix_time_from_system()) % 1000000 + 1
 		world_preview = _generate_world(preview_seed)
+	if world_preview == null:
+		_busy = false
+		show_menu()
+		return
 	career = Career.create_with_world(safe_name, safe_club_id, world_preview)
 	world_preview = null
+	if career == null:
+		_busy = false
+		show_menu()
+		return
 	ModManager.apply_to_career(career)
 	career.run_preseason()
 	save_career(1)
+	_busy = false
 	show_career()
 
 
 func load_career(slot: int) -> bool:
+	if _busy or slot < 1:
+		return false
+	_busy = true
 	var data: Dictionary = SaveSystem.load_slot(slot)
 	if data.is_empty():
+		_busy = false
 		return false
 	var loaded = Career.from_dict(data)
 	if loaded == null:
+		_busy = false
 		return false
 	career = loaded
+	current_save_slot = slot
 	ModManager.apply_to_career(career)
+	_busy = false
 	show_career()
 	return true
 
@@ -225,6 +248,7 @@ func load_career(slot: int) -> bool:
 func save_career(slot: int = 1) -> bool:
 	if career == null:
 		return false
+	var safe_slot := maxi(1, slot)
 	var club_name := ""
 	if career.has_method("current_club"):
 		var club = career.current_club()
@@ -237,7 +261,10 @@ func save_career(slot: int = 1) -> bool:
 		"date": str(career.date_string()),
 		"position": int(career.user_position()),
 	}
-	return SaveSystem.save_slot(slot, career.to_dict(), meta)
+	var ok := SaveSystem.save_slot(safe_slot, career.to_dict(), meta)
+	if ok:
+		current_save_slot = safe_slot
+	return ok
 
 
 func show_career() -> void:
@@ -249,11 +276,13 @@ func show_career() -> void:
 
 
 func show_settings() -> void:
+	if _busy:
+		return
 	_set_screen(SettingsScreen.new().build(self))
 
 
 func show_phone() -> void:
-	if career == null:
+	if career == null or _busy:
 		return
 	_set_screen(PhoneScreen.new().build(self))
 
@@ -268,11 +297,29 @@ func play_next_match() -> void:
 	if not is_inside_tree() or _nav_token != token:
 		_busy = false
 		return
-	var res: Dictionary = career.begin_match()
+	if career == null:
+		_busy = false
+		show_menu()
+		return
+	var res: Dictionary = {}
+	# Resume an in-progress (pending) match instead of starting a new one.
+	var pending_val = career._pending_match if "_pending_match" in career else {}
+	var pending: Dictionary = pending_val if pending_val is Dictionary else {}
+	if not pending.is_empty():
+		if bool(pending.get("second_started", false)):
+			res = pending.get("second_res", {})
+			if res.is_empty() and career.has_method("_run_second_half"):
+				res = career._run_second_half()
+		elif pending.has("session") and career.has_method("_first_half_payload"):
+			res = career._first_half_payload(pending["session"], str(pending.get("user_side", "home")))
+		else:
+			res = {}
+	else:
+		res = career.begin_match()
 	_busy = false
 	if not is_inside_tree() or _nav_token != token:
 		return
-	if res.is_empty():
+	if res.is_empty() or career == null:
 		show_career()
 		return
 	show_match(res)
@@ -308,7 +355,11 @@ func finalize_match() -> Dictionary:
 	## finances, calendar). Safe to call more than once.
 	if career == null:
 		return {}
-	return career.finalize_match()
+	var res: Dictionary = career.finalize_match()
+	# Autosave immediately so a finalized result is never lost on app suspension.
+	if not res.is_empty():
+		save_career(current_save_slot)
+	return res
 
 
 func show_match(res: Dictionary) -> void:
@@ -320,15 +371,18 @@ func show_match(res: Dictionary) -> void:
 
 
 func finish_match() -> void:
-	# Autosave after each match so career progress survives app suspension.
+	# Ensure the match is committed and saved so progress survives app suspension.
 	if career != null:
-		save_career(1)
+		career.finalize_match()
+		save_career(current_save_slot)
 	show_career()
 
 
 func start_next_season() -> void:
-	if career == null:
+	if career == null or _busy:
 		return
+	_busy = true
 	career.start_next_season()
-	save_career(1)
+	save_career(current_save_slot)
+	_busy = false
 	show_career()

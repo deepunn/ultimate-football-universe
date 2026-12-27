@@ -89,14 +89,26 @@ def split_params(inner):
 def clean_wiki(s):
     s = strip_refs(s)
     s = re.sub(r"\[\[\s*(?:File|Image|Category|Media)\s*:[^\]]*\]\]", "", s, flags=re.I)
-    s = re.sub(r"\{\{small\|([^{}]*)\}\}", r"\1", s, flags=re.I)
-    s = re.sub(r"\{\{nowrap\|([^{}]*)\}\}", r"\1", s, flags=re.I)
-    s = re.sub(r"\{\{Nts\|([^{}]*)\}\}", r"\1", s, flags=re.I)
-    s = re.sub(r"\{\{[^{}]*\}\}", "", s)
+    # Iteratively unwrap simple display wrappers, then strip innermost templates.
+    for _ in range(6):
+        prev = s
+        # unwrap single-arg/simple wrappers
+        s = re.sub(r"\{\{\s*(?:small|nowrap|nobold|Nts|nts)\s*\|([^{}|]*)\}\}", r"\1", s, flags=re.I)
+        # abbr: keep abbreviation (first arg)
+        s = re.sub(r"\{\{\s*abbr\s*\|([^{}|]*)(?:\|[^{}]*)?\}\}", r"\1", s, flags=re.I)
+        if s != prev:
+            continue
+        new = re.sub(r"\{\{[^{}]*\}\}", "", s)
+        if new == s:
+            break
+        s = new
     s = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", s)
     s = re.sub(r"\[https?://[^\s\]]+\s*([^\]]*)\]", r"\1", s)
     s = re.sub(r"<[^>]+>", "", s)
+    s = s.replace("&nbsp;", " ").replace("&ndash;", "–").replace("&mdash;", "—").replace("&amp;", "&")
     s = s.replace("'''", "").replace("''", "")
+    # Remove leftover template braces from unbalanced/malformed cases.
+    s = s.replace("{{", "").replace("}}", "")
     s = re.sub(r"\s+", " ", s)
     return s.strip()
 
@@ -112,7 +124,15 @@ def first_wikilink(s):
 # ---------------------------------------------------------------- season page table parser
 
 STADIUM_HEADING = re.compile(
-    r"^=+\s*(?:Stadiums? and locations|Stadia and locations|Locations? and stadiums|Stadiums?|Stadia|Venues|Location)\s*=+\s*$",
+    r"^=+\s*(?:"
+    r"Stadiums? and locations|Stadia and locations|Locations? and stadiums?|"
+    r"Stadiums? and teams|Teams? and stadiums?|Teams? and locations?|Locations? and teams?|"
+    r"Stadiums?|Stadia|Venues?|Grounds?|"
+    r"Clubs?\s*(?:and\s+(?:stadiums?|venues?|locations?))?|"
+    r"Teams?\s*(?:and\s+(?:stadiums?|venues?|locations?))?|"
+    r"Member clubs?|Current clubs?|Participating (?:teams?|clubs?)|"
+    r"Club information"
+    r")(?:\s*[:\-–—]\s*[^=\n]{0,40}|\s*\([^=\n)]{0,40}\))?\s*=+\s*$",
     re.M | re.I,
 )
 
@@ -246,29 +266,50 @@ def _norm_header(h):
 
 
 def _parse_capacity(raw):
-    raw = strip_refs(raw)
+    raw0 = raw or ""
+    raw = strip_refs(raw0)
     raw = re.sub(r"\[\[\s*(?:File|Image|Category)\s*:[^\]]*\]\]", "", raw, flags=re.I)
     raw = re.sub(r"\{\{[^{}]*\}\}", "", raw)
     raw = re.sub(r"<[^>]+>", "", raw)
-    best = 0
+    candidates = []
     for m in re.finditer(r"\d[\d,\.]*", raw):
         tok = m.group(0).rstrip(".,")
+        if not tok:
+            continue
         if "," in tok and "." not in tok:
             # 12,345 or 12,345,678 (broken) -> treat commas as thousands separators
-            v = int(tok.replace(",", ""))
+            try:
+                v = int(tok.replace(",", ""))
+            except Exception:
+                continue
         elif "." in tok and "," not in tok:
             # 12.345 (European thousands) or 12.5
             parts = tok.split(".")
-            if len(parts[-1]) == 3 and len(parts) <= 2:
-                v = int(tok.replace(".", ""))
-            else:
-                v = int(float(tok))
+            try:
+                if len(parts[-1]) == 3 and len(parts) <= 2:
+                    v = int(tok.replace(".", ""))
+                else:
+                    v = int(float(tok))
+            except Exception:
+                continue
         else:
-            v = int(tok.replace(",", "").replace(".", ""))
+            try:
+                v = int(tok.replace(",", "").replace(".", ""))
+            except Exception:
+                continue
         if 100 <= v <= 150000:
-            if v > best:
-                best = v
-    return best
+            candidates.append((v, tok))
+    if not candidates:
+        return 0
+    # Avoid obvious year-only false positives (e.g. "built 2018").
+    if len(candidates) == 1:
+        v, tok = candidates[0]
+        low0 = (raw0 or "").lower()
+        if 1900 <= v <= 2039 and not re.search(r"capacity|seat|spectat|attend", low0):
+            # If formatted like 12,345 it's likely a number, not a year.
+            if "," not in tok and "." not in tok:
+                return 0
+    return max(v for v, _ in candidates)
 
 
 def _rows_to_teams(headers, grid):
@@ -286,10 +327,19 @@ def _rows_to_teams(headers, grid):
                     return i
         return -1
 
-    c_team = col_idx(("team", "club", "teams", "clubs", "team name", "club name"), ("team ", "club "))
-    c_loc = col_idx(("location", "place", "city", "town", "home city", "location city"), ("location", "city", "town", "place"))
-    c_stad = col_idx(("stadium", "arena", "venue", "ground", "stadium name", "home ground"), ("stadium", "arena", "venue", "ground"))
-    c_cap = col_idx(("capacity", "seats", "attendance"), ("capacity",))
+    c_team = col_idx(
+        ("team", "club", "teams", "clubs", "team name", "club name", "side"),
+        ("team ", "club ", "side "),
+    )
+    c_loc = col_idx(
+        ("location", "place", "city", "town", "home city", "location city", "home town", "hometown", "headquarters"),
+        ("location", "city", "town", "place", "home town"),
+    )
+    c_stad = col_idx(
+        ("stadium", "arena", "venue", "ground", "stadium name", "home ground", "home stadium", "home venue", "home arena"),
+        ("stadium", "arena", "venue", "ground", "home stadium", "home venue", "home ground"),
+    )
+    c_cap = col_idx(("capacity", "seats", "attendance", "cap.", "cap"), ("capacity", "cap"))
     if c_team < 0:
         return []
     out = []
@@ -321,14 +371,18 @@ def _rows_to_teams(headers, grid):
 def parse_stadium_table(text):
     """Parse the teams/stadiums table of a season page -> list of dicts."""
     for m in STADIUM_HEADING.finditer(text):
+        # Determine heading level to find the next same-or-higher-level heading.
+        m0 = re.match(r"^(=+)", m.group(0))
+        level = len(m0.group(1)) if m0 else 2
         rest = text[m.end():]
-        nxt = re.search(r"^=+[^=\n]+=+\s*$", rest, re.M)
+        nxt = re.search(r"^={1," + str(level) + r"}\s*[^=\n]+?\s*={1," + str(level) + r"}\s*$", rest, re.M)
         sec = rest[:nxt.start()] if nxt else rest
         for table in _extract_tables(sec):
             headers, grid = _parse_wikitable(table)
             teams = _rows_to_teams(headers, grid)
             if len(teams) >= 4:
                 return teams
+    # Fallback: some pages place a usable team/stadium table without a recognized heading.
     return []
 
 
@@ -515,16 +569,26 @@ def parse_loose_team_tables(text):
             if not cells or cells[0]["header"]:
                 continue
             raw = cells[0]["raw"]
-            if raw.startswith("{") or raw.lower() in ("team", "club"):
+            if raw.startswith("{") or raw.lower().strip() in ("team", "club"):
                 continue
             target, display = first_wikilink(raw)
+            team_cell_idx = 0
+            if not target:
+                # Common league-table shape: rank | team | ...
+                if len(cells) > 1:
+                    c0 = clean_wiki(cells[0]["raw"]).strip().lower()
+                    if re.fullmatch(r"\d{1,2}[.\)]?|[–\-—]", c0 or ""):
+                        target, display = first_wikilink(cells[1]["raw"])
+                        team_cell_idx = 1
             if not target:
                 continue
             target = target.split("#")[0].strip()
             if target.startswith("File:") or target.startswith("Image:") or target in seen:
                 continue
-            if len(cells) < 2:
-                continue
+            if len(cells) < team_cell_idx + 2:
+                # still allow if there is at least the team cell
+                if len(cells) <= team_cell_idx:
+                    continue
             seen.add(target)
             def _cell(i):
                 if i >= len(cells):
@@ -532,11 +596,20 @@ def parse_loose_team_tables(text):
                 v = clean_wiki(cells[i]["raw"])
                 v = re.sub(r"\s*\d+px\s*$", "", v)
                 return v.strip()
-            city = _cell(1)
-            stadium = _cell(2) if len(cells) > 2 else ""
+            base = team_cell_idx
+            city = _cell(base + 1)
+            stadium = _cell(base + 2) if len(cells) > base + 2 else ""
             if stadium.lower().startswith("capacity"):
                 stadium = ""
-            cap = _parse_capacity(cells[3]["raw"]) if len(cells) > 3 else 0
+            cap = 0
+            # Prefer explicit capacity column (base+3), but fall back to any cell with a plausible capacity.
+            if len(cells) > base + 3:
+                cap = _parse_capacity(cells[base + 3]["raw"])
+            if cap == 0:
+                for i in range(base + 1, len(cells)):
+                    v = _parse_capacity(cells[i]["raw"])
+                    if v > cap:
+                        cap = v
             out.append({"article": target, "name": (display or target).strip(), "city": city.split("(")[0].strip(),
                         "stadium": stadium, "capacity": cap})
         if len(out) > len(best):
@@ -548,13 +621,20 @@ def parse_sports_table_names(text):
     """Extract club links from {{#invoke:sports table|...|name_XXX=[[Club|Display]]}}."""
     out = []
     seen = set()
-    for m in re.finditer(r"\|\s*name_[A-Za-z0-9_]+\s*=\s*([^\n]+)", text):
-        raw = m.group(1).strip().rstrip("}")
+    # Common param names: name_XXX, team_XXX, club_XXX (seen in sports table / league table invokes).
+    for m in re.finditer(r"\|\s*(?:name|team|club)_([A-Za-z0-9_]+)\s*=\s*([^\n]+)", text, re.I):
+        key = m.group(1).strip().lower()
+        if key in {"width", "order", "header", "link", "template", "notes"}:
+            continue
+        raw = m.group(2).strip().rstrip("}")
         target, display = first_wikilink(raw)
         if not target:
             continue
         target = target.split("#")[0].strip()
         if target.startswith("File:") or target.startswith("Image:") or target in seen:
+            continue
+        # skip obvious non-club links
+        if target.lower().startswith("template:") or target.lower().startswith("module:"):
             continue
         seen.add(target)
         out.append({"article": target, "name": (display or target).strip(), "city": "", "stadium": "", "capacity": 0})
@@ -575,12 +655,21 @@ def parse_teams_from_any_table(text):
 # ---------------------------------------------------------------- squad parser
 
 SQUAD_HEADING = re.compile(
-    r"^(=+)\s*(Current squad|Current senior squad|Current first[- ]team squad|First[- ]team squad|First team squad|First team|Senior squad|Senior team|Squad|Players|Current team|Men's first[- ]team squad|Roster|Current roster|First[- ]team roster|Team roster)\s*\1\s*$",
+    r"^(=+)\s*(Current squad|Current senior squad|Current first[- ]team squad|First[- ]team squad|First team squad|First team|Senior squad|Senior team squad|Senior team|Squad|Players|Current players|Current team|Men's first[- ]team squad|Roster|Current roster|First[- ]team roster|Team roster|Playing squad)\s*\1\s*$",
     re.M | re.I,
 )
-BAD_SECTION = re.compile(r"loan|women|under[- ]?\d|u-?\d\d|academy|youth|former|reserve|notable|staff|coach|manager|honours|records|futsal|b team", re.I)
-FS_START = re.compile(r"\{\{\s*(?:Fs\s+start|Fs2\s+start|football\s+squad\s+start)\b", re.I)
-FS_END = re.compile(r"\{\{\s*(?:Fs\s+end|Fs2\s+end|football\s+squad\s+end)\b", re.I)
+BAD_SECTION = re.compile(
+    r"loan|women'?s|under[- ]?\d|u-?\d\d|academy|youth|former|reserve|notable|staff|coach|manager|honours?|records?|futsal|b team|development|retired|legends?",
+    re.I,
+)
+FS_START = re.compile(
+    r"\{\{\s*(?:Fs\s+start|Fs2\s+start|football\s+squad\s+start|football\s+squad2\s+start|Efs\s+start|nat\s+fs\s+start|nat\s+fs\s+g\s+start)\b",
+    re.I,
+)
+FS_END = re.compile(
+    r"\{\{\s*(?:Fs\s+end|Fs2\s+end|football\s+squad\s+end|football\s+squad2\s+end|Efs\s+end|nat\s+fs\s+end|nat\s+fs\s+g\s+end)\b",
+    re.I,
+)
 
 
 def _heading_chain(text, pos):
@@ -592,58 +681,217 @@ def _heading_chain(text, pos):
     return chain
 
 
+def _normalize_pos(raw):
+    p = clean_wiki(raw).upper().strip()
+    p = re.sub(r"[^A-Z/ ]", "", p).strip()
+    if not p:
+        return ""
+    # common exact/alias forms
+    if p in ("GK", "GOALKEEPER", "GKP", "POR"):
+        return "GK"
+    if p in ("DF", "DEFENDER", "DEF"):
+        return "DF"
+    if p in ("MF", "MIDFIELDER", "MID"):
+        return "MF"
+    if p in ("FW", "FORWARD", "ST", "STRIKER", "ATT"):
+        return "FW"
+    # map common role codes to coarse position buckets (no fabrication, just normalization)
+    df_codes = {"CB", "LB", "RB", "LWB", "RWB", "WB", "SW", "FB", "CD"}
+    mf_codes = {"CM", "DM", "AM", "RM", "LM", "CDM", "CAM", "CMF", "DMF", "AMF", "WM"}
+    fw_codes = {"CF", "SS", "LW", "RW", "WF", "LWF", "RWF"}
+    # take first token if multiple (e.g. "MF/DF")
+    for tok in re.split(r"[/\s,]+", p):
+        if not tok:
+            continue
+        if tok in ("GK",):
+            return "GK"
+        if tok in df_codes or tok == "DF":
+            return "DF"
+        if tok in mf_codes or tok == "MF":
+            return "MF"
+        if tok in fw_codes or tok == "FW":
+            return "FW"
+    # fallback by prefix
+    if p.startswith("GK"):
+        return "GK"
+    if p.startswith("D"):
+        return "DF"
+    if p.startswith("M"):
+        return "MF"
+    if p.startswith("F") or p.startswith("S"):
+        return "FW"
+    return ""
+
+
+def _parse_player_name(raw):
+    link = None
+    sm = re.search(r"\{\{\s*sort\s*name\s*\|([^{}]*)\}\}", raw, re.I)
+    if sm:
+        sp = [x.strip() for x in sm.group(1).split("|")]
+        if len(sp) >= 3 and sp[2]:
+            # {{sortname|First|Last|dab}} or {{sortname|First|Last|Article|...}}
+            name = (sp[0] + " " + sp[1]).strip()
+            link = sp[2]
+        elif len(sp) >= 2:
+            name = (sp[0] + " " + sp[1]).strip()
+        else:
+            name = sp[0] if sp else ""
+    else:
+        # prefer the displayed name but keep the target as link
+        lm = re.search(r"\[\[([^|\]#]+)(?:#[^|\]]*)?(?:\|([^\]]*))?\]\]", raw)
+        if lm:
+            link = lm.group(1).strip()
+            name = clean_wiki(lm.group(2) or lm.group(1))
+        else:
+            name = clean_wiki(raw)
+    name = re.sub(r"\s*\((?:footballer|football|soccer|[^)]*born\s+\d{4}[^)]*)\)\s*$", "", name, flags=re.I).strip()
+    name = re.sub(r"\s+", " ", name).strip()
+    if name in {"", "-", "—", "–", "?"}:
+        return "", None
+    return name, link
+
+
 def _parse_fs_block(block):
     players = []
-    for _, _, inner in find_templates(block, r"Fs player2?|football squad player|Fs2 player"):
+    # Common player template names across English Wikipedia football pages.
+    player_tpl_re = (
+        r"Fs\s+player2?|Fs2\s+player2?|football\s+squad\s+player2?|"
+        r"football\s+squad2\s+player|Efs\s+player|nat\s+fs\s+player|nat\s+fs\s+g\s+player|"
+        r"Fs\s+mid2?|Fs2\s+mid2?"
+    )
+    for _, _, inner in find_templates(block, player_tpl_re):
         parts = split_params(inner)
         params = {}
+        anon = []
         for p in parts[1:]:
             if "=" in p:
                 k, v = p.split("=", 1)
                 params[k.strip().lower()] = v.strip()
-        name_raw = params.get("name", "")
-        link = None
-        # {{sortname|First|Last|Article}} (used by MLS and some other clubs)
-        sm = re.search(r"\{\{\s*sortname\s*\|([^{}]*)\}\}", name_raw, re.I)
-        if sm:
-            sp = [x.strip() for x in sm.group(1).split("|")]
-            if len(sp) >= 2:
-                name = (sp[0] + " " + sp[1]).strip()
-                if len(sp) >= 3 and sp[2]:
-                    link = sp[2]
             else:
-                name = sp[0] if sp else ""
-        else:
-            name = clean_wiki(name_raw)
-            lm = re.search(r"\[\[([^|\]#]+)(?:#[^|\]]*)?(?:\|[^\]]*)?\]\]", name_raw)
-            if lm:
-                link = lm.group(1).strip()
-        # use the link target for a cleaner name if display is odd
-        if not name:
+                anon.append(p.strip())
+        # skip section markers like Fs mid / Fs blank column that don't represent players
+        tname = parts[0].strip().lower() if parts else ""
+        if "mid" in tname or "blank" in tname:
+            # Fs mid sometimes carries no player; only keep if there's a real name param
+            if not (params.get("name") or params.get("player") or params.get("playername")):
+                continue
+
+        name_raw = params.get("name") or params.get("player") or params.get("playername") or ""
+        name, link = _parse_player_name(name_raw)
+        if not name or len(name) > 60:
             continue
-        name = re.sub(r"\s*\((?:footballer|football|soccer)[^)]*\)\s*$", "", name, flags=re.I).strip()
-        if not name or len(name) > 48:
+
+        other = clean_wiki(params.get("other", "") or params.get("notes", ""))
+        # Loan detection from explicit fields/notes. Keep this conservative (only real loan markers).
+        if re.search(r"\b(?:out on loan|loaned (?:out|to)|on loan(?:\s+(?:at|to|from))?)\b", other, re.I):
             continue
-        other = clean_wiki(params.get("other", ""))
-        if re.search(r"\b(?:out on loan|loaned (?:out|to)|on loan (?:at|to)|at \[\[|at [A-Z])", other, re.I):
-            continue
-        no_raw = clean_wiki(params.get("no", "")).strip()
-        no = int(no_raw) if no_raw.isdigit() else 0
-        pos = clean_wiki(params.get("pos", "")).upper()
-        if pos in ("GK", "GOALKEEPER"):
-            pos = "GK"
-        elif pos in ("DF", "DEFENDER"):
-            pos = "DF"
-        elif pos in ("MF", "MIDFIELDER"):
-            pos = "MF"
-        elif pos in ("FW", "FORWARD", "ST"):
-            pos = "FW"
-        else:
-            pos = ""
-        nat = clean_wiki(params.get("nat", "")).upper()
+        # Some pages mark loan in the name field via parenthesis text; do not drop the player, but note is not fabricated.
+        # Number
+        no_raw = clean_wiki(params.get("no", "") or params.get("num", "") or params.get("number", "") or params.get("squadnumber", "")).strip()
+        m_no = re.search(r"\d+", no_raw)
+        no = int(m_no.group(0)) if m_no and m_no.group(0).isdigit() else 0
+        if no < 0 or no > 99:
+            # keep as 0 if implausible
+            if no > 999:
+                no = 0
+        pos = _normalize_pos(params.get("pos", "") or params.get("position", ""))
+        nat = clean_wiki(params.get("nat", "") or params.get("nation", "") or params.get("nationality", "")).upper()
         nat = re.sub(r"[^A-Z]", "", nat)[:3]
         players.append({"no": no, "pos": pos, "nat": nat, "name": name, "other": other, "link": link})
     return players
+
+
+def _extract_squad_from_table(table):
+    headers, grid = _parse_wikitable(table)
+    if not headers:
+        return []
+    norm = [_norm_header(h) for h in headers]
+
+    def col_idx(exact, prefix=()):
+        for i, h in enumerate(norm):
+            if h in exact:
+                return i
+        for i, h in enumerate(norm):
+            for p in prefix:
+                if h.startswith(p):
+                    return i
+        return -1
+
+    c_name = col_idx(("name", "player", "player name"), ("name", "player"))
+    c_no = col_idx(("no", "no.", "number", "squad number", "shirt number", "#"), ("no", "number", "squad"))
+    c_pos = col_idx(("pos", "position", "role"), ("pos", "position"))
+    c_nat = col_idx(("nat", "nation", "nationality", "nat."), ("nat", "nation"))
+    if c_name < 0:
+        return []
+    # Require at least one supporting squad column to avoid random tables.
+    if c_no < 0 and c_pos < 0 and c_nat < 0:
+        return []
+
+    players = []
+    seen = set()
+    for row in grid:
+        if len(row) <= c_name:
+            continue
+        raw_name = row[c_name]["raw"]
+        name, link = _parse_player_name(raw_name)
+        if not name or len(name) > 60:
+            continue
+        key = (link or name.lower())
+        if key in seen:
+            continue
+        seen.add(key)
+        no = 0
+        if 0 <= c_no < len(row):
+            m_no = re.search(r"\d+", clean_wiki(row[c_no]["raw"]))
+            if m_no:
+                try:
+                    no = int(m_no.group(0))
+                except Exception:
+                    no = 0
+        pos = _normalize_pos(row[c_pos]["raw"]) if 0 <= c_pos < len(row) else ""
+        nat = ""
+        if 0 <= c_nat < len(row):
+            nat_raw = row[c_nat]["raw"]
+            # flag templates often encode country code as {{flagicon|XXX}} or {{fb|XXX}}
+            fm = re.search(r"\{\{\s*(?:flagicon|fb|fba|flag)\s*\|\s*([A-Za-z]{2,3})", nat_raw, re.I)
+            if fm:
+                nat = fm.group(1).upper()
+            else:
+                nat = re.sub(r"[^A-Z]", "", clean_wiki(nat_raw).upper())[:3]
+        players.append({"no": no, "pos": pos, "nat": nat, "name": name, "other": "", "link": link})
+    return players
+
+
+def parse_squad_table_fallback(text):
+    """Fallback for pages where current squad is a plain wikitable (no Fs templates)."""
+    best = ([], None)
+    for m in re.finditer(r"^(=+)\s*([^=\n]+?)\s*\1\s*$", text, re.M):
+        heading = m.group(2).strip()
+        if not SQUAD_HEADING.match(m.group(0).strip()):
+            continue
+        if BAD_SECTION.search(heading):
+            continue
+        level = len(m.group(1))
+        start = m.end()
+        rest = text[start:]
+        nxt = re.search(r"^={1," + str(level) + r"}\s*[^=\n]+?\s*={1," + str(level) + r"}\s*$", rest, re.M)
+        sec = rest[:nxt.start()] if nxt else rest
+        for table in _extract_tables(sec):
+            players = _extract_squad_from_table(table)
+            if len(players) > len(best[0]):
+                best = (players, heading)
+        # also accept if we got a decent squad from this heading
+        if len(best[0]) >= 10:
+            return best
+    # last resort: any table on page that looks like a squad table (very conservative)
+    if len(best[0]) < 8:
+        for table in _extract_tables(text):
+            players = _extract_squad_from_table(table)
+            # require strong squad signal
+            if len(players) >= 12 and sum(1 for p in players if p.get("pos")) >= 6:
+                if len(players) > len(best[0]):
+                    best = (players, None)
+    return best
 
 
 def parse_squad(text):
@@ -657,8 +905,9 @@ def parse_squad(text):
         block = text[start:endm.end()]
         # nearest headings before the block
         hs = [mm for mm in re.finditer(r"^(=+)\s*([^=\n]+?)\s*\1\s*$", text[:start], re.M)]
-        nearest = [mm.group(2) for mm in hs[-2:]]
-        if nearest and BAD_SECTION.search(nearest[-1]):
+        nearest = [mm.group(2).strip() for mm in hs[-3:]]
+        # Skip if any nearby heading indicates non-first-team / non-current context.
+        if any(BAD_SECTION.search(h) for h in nearest[-2:]):
             continue
         players = _parse_fs_block(block)
         if not players:
@@ -667,14 +916,24 @@ def parse_squad(text):
         hscore = 0
         if hs and SQUAD_HEADING.match(hs[-1].group(0).strip()):
             hscore = 2
-        elif any(SQUAD_HEADING.match(mm.group(0).strip()) for mm in hs[-2:]):
+        elif any(SQUAD_HEADING.match(mm.group(0).strip()) for mm in hs[-3:]):
             hscore = 1
+        # slight penalty for suspiciously tiny "squad" blocks when no heading match
+        if hscore == 0 and len(players) < 8:
+            hscore = -1
         candidates.append((hscore, len(players), players, nearest[-1] if nearest else None))
     if not candidates:
-        return [], None
+        # Fallback: some pages use a plain wikitable roster without Fs templates.
+        # We only parse tables that clearly look like squad lists.
+        players, heading = parse_squad_table_fallback(text)
+        return players, heading
     # Prefer squad-heading blocks; among them the one with a realistic size (>= 14), else the first.
     candidates.sort(key=lambda c: (-c[0], -min(c[1], 40)))
     for c in candidates:
-        if c[1] >= 12:
+        if c[0] >= 0 and c[1] >= 12:
+            return c[2], c[3]
+    # fall back to the best available, but avoid obviously bad tiny no-heading blocks
+    for c in candidates:
+        if c[0] >= 0:
             return c[2], c[3]
     return candidates[0][2], candidates[0][3]

@@ -2,8 +2,9 @@ extends RefCounted
 const Staff = preload("res://scripts/core/staff.gd")
 ## Scouting: send scouts to watch transfer targets. After two match weeks a
 ## report arrives with estimated ability ranges; accuracy depends on scout
-## quality and the player's age (younger players have more uncertain potential).
-## Reports and active assignments are stored on the career and persisted.
+## quality and the player's age (younger players are harder to judge, so their
+## potential range is wider). Reports and active assignments are stored on the
+## career and persisted.
 
 const Rng = preload("res://scripts/core/rng.gd")
 
@@ -52,13 +53,13 @@ static func can_scout(world, career, player_id: String) -> Dictionary:
 	if p == null:
 		return {"ok": false, "reason": "Player not found."}
 	if str(p.club_id) == str(career.club_id):
-		return {"ok": false, "reason": "Already at your club."}
+		return {"ok": false, "reason": "This player is already at your club."}
 	if _reports(career).has(player_id):
-		return {"ok": false, "reason": "Report already on file."}
+		return {"ok": false, "reason": "A scout report is already on file for this player."}
 	if not assignment_for(career, player_id).is_empty():
 		return {"ok": false, "reason": "A scout is already watching this player."}
 	if _assignments(career).size() >= MAX_ACTIVE:
-		return {"ok": false, "reason": "All scouts are busy (%d active)." % MAX_ACTIVE}
+		return {"ok": false, "reason": "All scouts are busy (%d active assignments)." % MAX_ACTIVE}
 	var club = career.current_club()
 	if club == null:
 		return {"ok": false, "reason": "Career state unavailable."}
@@ -77,7 +78,11 @@ static func start(world, career, player_id: String) -> Dictionary:
 	club.budget -= COST
 	if not (career.scout_assignments is Array):
 		career.scout_assignments = []
-	career.scout_assignments.append({"player_id": player_id, "rounds_left": DURATION, "started": career.date_string()})
+	career.scout_assignments.append({
+		"player_id": str(player_id),
+		"rounds_left": DURATION,
+		"started": career.date_string(),
+	})
 	return {"ok": true, "cost": COST, "reason": ""}
 
 
@@ -97,11 +102,14 @@ static func advance(world, career) -> Array:
 			continue
 		var pid: String = str(a.get("player_id", ""))
 		if pid == "" or not world.players.has(pid):
+			# Player no longer exists; drop the assignment quietly.
 			continue
 		var left: int = int(a.get("rounds_left", 1)) - 1
 		if left > 0:
-			a["rounds_left"] = left
-			remaining.append(a)
+			var next_a: Dictionary = a.duplicate()
+			next_a["rounds_left"] = left
+			next_a["player_id"] = pid
+			remaining.append(next_a)
 			continue
 		var rep: Dictionary = _make_report(world, career, pid)
 		if not rep.is_empty():
@@ -116,29 +124,74 @@ static func _make_report(world, career, player_id: String) -> Dictionary:
 	if p == null:
 		return {}
 	var league = career.current_league() if career != null else null
-	var round_index: int = int(league.round_index) if league != null else 0
+	var round_index: int = maxi(0, int(league.round_index)) if league != null else 0
+	var season: int = int(world.season)
+	var seed_value: int = int(world.seed_value)
 	# Use a stable hash so report generation is deterministic across engine versions.
-	var rng = Rng.new(int(world.seed_value) * 97 + _stable_hash(player_id) * 31 + int(world.season) * 17 + round_index * 7)
+	var rng = Rng.new(seed_value * 97 + _stable_hash(str(player_id)) * 31 + season * 17 + round_index * 7)
 	var q: int = clampi(int(career.scout_quality) + Staff.scouting_bonus(career), 20, 95)
 	var spread: int = maxi(1, int(round(6.0 - float(q) * 0.045)))
 	var overall: int = clampi(int(p.overall), 1, 99)
 	var potential: int = clampi(int(p.potential), overall, 99)
+	var age: int = clampi(int(p.age), 14, 45)
+
 	var o_lo: int = clampi(overall - rng.range_i(0, spread), 1, 99)
 	var o_hi: int = clampi(overall + rng.range_i(0, spread), o_lo, 99)
-	var pot_spread: int = spread + (8 if int(p.age) <= 21 else 3)
+
+	var age_uncertainty: int = 5
+	if age <= 18:
+		age_uncertainty = 10
+	elif age <= 21:
+		age_uncertainty = 8
+	elif age <= 24:
+		age_uncertainty = 5
+	elif age <= 29:
+		age_uncertainty = 2
+	else:
+		age_uncertainty = 1
+	var pot_spread: int = spread + age_uncertainty
+	# Mature players have limited hidden upside; keep the projection tight and realistic.
+	if age >= 28:
+		pot_spread = mini(pot_spread, maxi(1, int(ceil(float(spread) * 0.5))))
 	var p_lo: int = clampi(potential - rng.range_i(0, pot_spread), overall, 99)
 	var p_hi: int = clampi(potential + rng.range_i(0, pot_spread), p_lo, 99)
-	var confidence := "High" if q >= 75 else ("Medium" if q >= 50 else "Low")
+	if age >= 30:
+		p_hi = mini(p_hi, maxi(potential, overall + 2))
+
+	var confidence := "High"
+	if q >= 75:
+		confidence = "High"
+	elif q >= 50:
+		confidence = "Medium"
+	else:
+		confidence = "Low"
+
 	var club_name := "Free agent"
 	var club = world.clubs.get(p.club_id)
 	if club != null:
 		club_name = str(club.name)
-	var text := "Scout report: %s (%s, %d) at %s. Overall %d-%d, potential %d-%d (%s confidence)." % [
-		p.full_name(), str(p.position), int(p.age), club_name, o_lo, o_hi, p_lo, p_hi, confidence]
+
+	var note := ""
+	if age <= 21:
+		note = " Long-term projection is less certain at this age."
+	elif age >= 30:
+		note = " Player is close to an established level."
+
+	var player_name: String = str(p.full_name()) if p.has_method("full_name") else str(player_id)
+	var position_text: String = str(p.position)
+	var text := "Scout report: %s (%s, age %d, %s). Current ability: %d-%d. Potential ceiling: %d-%d. Scouting confidence: %s.%s" % [
+		player_name, position_text, age, club_name, o_lo, o_hi, p_lo, p_hi, confidence, note
+	]
 	return {
-		"player_id": player_id, "overall_lo": o_lo, "overall_hi": o_hi,
-		"potential_lo": p_lo, "potential_hi": p_hi, "confidence": confidence,
-		"round": round_index, "date": career.date_string(), "text": text,
+		"player_id": str(player_id),
+		"overall_lo": o_lo,
+		"overall_hi": o_hi,
+		"potential_lo": p_lo,
+		"potential_hi": p_hi,
+		"confidence": confidence,
+		"round": round_index,
+		"date": career.date_string(),
+		"text": text,
 	}
 
 

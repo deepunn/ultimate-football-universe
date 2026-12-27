@@ -186,6 +186,27 @@ static func cheer() -> PackedByteArray:
 	return _pack(s)
 
 
+static func goal_home() -> PackedByteArray:
+	## Home-goal roar: warmer and a bit more celebratory than the generic cheer.
+	var dur := 1.9
+	var n := int(dur * SAMPLE_RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng = load("res://scripts/core/rng.gd").new(9017)
+	var lp := 0.0
+	var bp := 0.0
+	for i in range(n):
+		var t := float(i) / SAMPLE_RATE
+		var noise: float = rng.range_f(-1.0, 1.0)
+		lp = lp * 0.915 + noise * 0.085
+		bp = bp * 0.76 + (noise - lp) * 0.24
+		var env := _env_attack_release(t, dur, 0.08, 0.9)
+		var swell: float = 0.72 + 0.28 * sin(TAU * 3.0 * t + sin(TAU * 0.8 * t))
+		var whoop: float = sin(TAU * (420.0 + 90.0 * t) * t) * exp(-t * 2.8) * 0.05
+		s[i] = _soft_clip((lp * 1.3 + bp * 0.32 * swell + whoop) * env)
+	return _pack(s)
+
+
 static func boo() -> PackedByteArray:
 	## Disappointed crowd: darker filtered noise with a heavier low end.
 	var dur := 1.2
@@ -223,6 +244,30 @@ static func crowd_loop() -> PackedByteArray:
 		var mod: float = 0.58 + 0.20 * sin(TAU * 0.17 * t) + 0.12 * sin(TAU * 0.31 * t + 1.3)
 		s[i] = _soft_clip((lp * 1.35 + bp * 0.10) * mod)
 	_crossfade_loop(s, int(SAMPLE_RATE * 0.18))
+	return _pack(s)
+
+
+static func chant_loop() -> PackedByteArray:
+	## Rhythmic crowd chant: pulsing murmur that feels more alive than plain ambience.
+	var dur := 2.4
+	var n := int(dur * SAMPLE_RATE)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng = load("res://scripts/core/rng.gd").new(9191)
+	var lp := 0.0
+	var bp := 0.0
+	for i in range(n):
+		var t := float(i) / SAMPLE_RATE
+		var noise: float = rng.range_f(-1.0, 1.0)
+		lp = lp * 0.93 + noise * 0.07
+		bp = bp * 0.80 + (noise - lp) * 0.20
+		# Two-beat chant pulse (about 2 pulses per second) with slight swing.
+		var pulse: float = maxf(0.0, sin(TAU * 2.0 * t))
+		pulse = pulse * pulse
+		var swell: float = 0.52 + 0.28 * pulse + 0.10 * sin(TAU * 0.25 * t)
+		var tone: float = sin(TAU * 180.0 * t) * 0.03 * (0.4 + 0.6 * pulse)
+		s[i] = _soft_clip((lp * 1.15 + bp * 0.18 + tone) * swell)
+	_crossfade_loop(s, int(SAMPLE_RATE * 0.14))
 	return _pack(s)
 
 
@@ -282,7 +327,7 @@ static func theme_loop() -> PackedByteArray:
 
 
 static func miss() -> PackedByteArray:
-	## Near-miss: a short, low "oof" swell that fades quickly.
+	## Near-miss: a short, deflating "oof" swell that fades quickly.
 	var dur := 0.7
 	var n := int(dur * SAMPLE_RATE)
 	var s := PackedFloat32Array()
@@ -294,8 +339,10 @@ static func miss() -> PackedByteArray:
 		var noise: float = rng.range_f(-1.0, 1.0)
 		lp = lp * 0.97 + noise * 0.03
 		var env := _env_attack_release(t, dur, 0.08, 0.45)
-		var tone: float = sin(TAU * (180.0 - 35.0 * t) * t) * 0.08
-		s[i] = _soft_clip((lp * 0.9 + tone) * env)
+		# Slight downward pitch bend gives a more disappointed feel.
+		var tone: float = sin(TAU * (190.0 - 55.0 * t) * t) * 0.10
+		var overtone: float = sin(TAU * (120.0 - 25.0 * t) * t) * 0.04
+		s[i] = _soft_clip((lp * 0.85 + tone + overtone) * env)
 	return _pack(s)
 
 
@@ -367,18 +414,21 @@ static func back() -> PackedByteArray:
 
 
 static func card() -> PackedByteArray:
-	## Card shown: short sharp whistle accent.
+	## Card shown: short sharp whistle accent with a bit of air.
 	var dur := 0.24
 	var n := int(dur * SAMPLE_RATE)
 	var s := PackedFloat32Array()
 	s.resize(n)
+	var rng = load("res://scripts/core/rng.gd").new(611)
 	var phase := 0.0
 	for i in range(n):
 		var t := float(i) / SAMPLE_RATE
 		var env := _env_attack_release(t, dur, 0.01, 0.12)
 		var f := 3200.0 + 180.0 * sin(TAU * 30.0 * t)
 		phase += TAU * f / SAMPLE_RATE
-		s[i] = _soft_clip(sin(phase) * 0.45 * env)
+		var breath: float = rng.range_f(-1.0, 1.0) * 0.02 * env
+		var tone: float = sin(phase) * 0.42 + sin(phase * 2.01) * 0.05
+		s[i] = _soft_clip(tone * env + breath)
 	return _pack(s)
 
 
@@ -438,7 +488,7 @@ static func halftime_sting() -> PackedByteArray:
 
 
 static func victory() -> PackedByteArray:
-	## Victory: brighter, slightly longer cheer.
+	## Victory: brighter, slightly longer cheer with a subtle tonal lift.
 	var dur := 2.2
 	var n := int(dur * SAMPLE_RATE)
 	var s := PackedFloat32Array()
@@ -453,7 +503,9 @@ static func victory() -> PackedByteArray:
 		bp = bp * 0.76 + (noise - lp) * 0.24
 		var env := _env_attack_release(t, dur, 0.08, 0.9)
 		var swell: float = 0.78 + 0.22 * sin(TAU * 3.2 * t + sin(TAU * 0.7 * t))
-		s[i] = _soft_clip((lp * 1.25 + bp * 0.34 * swell) * env)
+		# Soft major shimmer keeps it celebratory without turning into a jingle.
+		var shimmer: float = (sin(TAU * 523.25 * t) + sin(TAU * 659.25 * t) * 0.7) * 0.02 * exp(-t * 1.2)
+		s[i] = _soft_clip((lp * 1.25 + bp * 0.34 * swell + shimmer) * env)
 	return _pack(s)
 
 
@@ -477,16 +529,20 @@ static func sound(kind: String) -> PackedByteArray:
 			data = net()
 		"save", "keeper_save":
 			data = save()
-		"cheer", "goal", "goal_home":
+		"cheer", "goal":
 			data = cheer()
+		"goal_home":
+			data = goal_home()
 		"victory":
 			data = victory()
 		"boo":
 			data = boo()
 		"miss":
 			data = miss()
-		"crowd", "ambience", "chant":
+		"crowd", "ambience":
 			data = crowd_loop()
+		"chant":
+			data = chant_loop()
 		"tension":
 			data = tension_loop()
 		"rain":

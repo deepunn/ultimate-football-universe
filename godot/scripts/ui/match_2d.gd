@@ -111,6 +111,10 @@ var _away_alt := Color("111111")
 var _home_gk := Color("F9A825")
 var _away_gk := Color("00ACC1")
 
+# Ad ring cache (rebuilt when teams/result change)
+var _ad_colors: Array = []
+var _ad_words: Array = []
+
 # Events / presentation
 var last_event_text := "Kick-off"
 var last_event_minute := 0
@@ -282,6 +286,7 @@ func _load_result_data(result: Dictionary, cutoff: float, second_context: bool) 
 	else:
 		last_event_text = "Kick-off"
 	_refresh_looks()
+	_refresh_ad_cache()
 
 
 func _sub_lineup_silent(ev: Dictionary) -> void:
@@ -307,18 +312,39 @@ func refresh_result(result: Dictionary, keep_minute: bool = true) -> void:
 	_load_result_data(result, cutoff, cutoff > ht_end)
 	_replay_pending = 0.0
 	_celebrate = 0.0
+	_goal_flash = 0.0
 	_action_time = 0.0
 	_action_kind = ""
+	_action_idx = -1
+	_action_dir = 1.0
+	_ctx_cool = 0.0
 	_toast_time = 0.0
+	_toast_text = ""
+	_toast_sub = ""
+	_frustration_time = 0.0
+	_frustration_idx = -1
+	_important_time = 0.0
+	_scorer_idx = -1
+	_scorer_name = ""
+	_carrier_idx = -1
+	_last_carrier_idx = -1
+	_last_mover_idx = -1
+	_ball_trail.clear()
+	_confetti.clear()
 	if not keep_minute:
 		_minute = 0.0
 		_event_index = 0
 		_home_goals = 0
 		_away_goals = 0
 		_last_goal_minute = -1.0
+		_finished = false
+		_paused = false
+		_halted_sent = false
+		_pause_at = -1.0
 		last_event_text = "Kick-off"
+		_ball = Vector3(0, 0.11, 0)
 		_refresh_looks()
-		queue_redraw()
+	queue_redraw()
 
 
 func get_zoom() -> float:
@@ -482,6 +508,8 @@ func _process(delta: float) -> void:
 	if _finished or _paused or _result.is_empty():
 		return
 	_time += delta
+	var cam_before := _cam_center
+	var zoom_before := _cam_zoom
 	_update_confetti(delta)
 	_update_camera(delta)
 	_update_presentation(delta)
@@ -493,6 +521,18 @@ func _process(delta: float) -> void:
 			_replay_active = false
 			_minute = _replay_return_minute
 			_speed = _replay_return_speed
+		return
+	var advancing := _speed_mult > 0.01
+	if not advancing:
+		# User-paused (speed 0): keep transient visuals alive without advancing match time.
+		if _replay_pending > 0.0:
+			_replay_pending = maxf(0.0, _replay_pending - delta)
+			if _replay_pending == 0.0 and has_replay():
+				replay_last_goal()
+		var camera_moving := cam_before.distance_squared_to(_cam_center) > 0.0001 or absf(zoom_before - _cam_zoom) > 0.0001
+		var anim_active := not _confetti.is_empty() or _goal_flash > 0.0 or _toast_time > 0.0 or _celebrate > 0.0 or _frustration_time > 0.0 or _action_time > 0.0 or _important_time > 0.0 or _ctx_cool > 0.0 or _replay_active
+		if anim_active or camera_moving:
+			queue_redraw()
 		return
 	var at2: int = int(_result.get("added_time_2", _result.get("added_time", 0)))
 	var max_minute: float = 90.99 if at2 > 0 else 90.0
@@ -1210,12 +1250,28 @@ func _draw_crowd_strip(r: Rect2, tint: Color, vertical: bool = false) -> void:
 				draw_rect(Rect2(xx, r.position.y, 2.0, r.size.y), Color(1, 1, 1, 0.015))
 
 
+func _refresh_ad_cache() -> void:
+	_ad_colors = [_home_color, Color("151D27"), _away_color, Color("1F2834"), Color("D4AF37"), Color("F5F5F5")]
+	_ad_words = [
+		str(_result.get("home_name", "HOME")).to_upper(),
+		"UFU",
+		str(_result.get("away_name", "AWAY")).to_upper(),
+		"ULTIMATE FOOTBALL",
+		"GODOT 4.8",
+		"LIVE",
+	]
+
+
 func _draw_ad_ring(pitch: Rect2) -> void:
 	var outer: Rect2 = pitch.grow(22.0)
 	var inner: Rect2 = pitch.grow(11.0)
 	draw_rect(outer, Color("0B1016"))
-	var colors: Array = [_home_color, Color("151D27"), _away_color, Color("1F2834"), Color("D4AF37"), Color("F5F5F5")]
-	var words: Array = [str(_result.get("home_name", "HOME")).to_upper(), "UFU", str(_result.get("away_name", "AWAY")).to_upper(), "ULTIMATE FOOTBALL", "GODOT 4.8", "LIVE"]
+	var colors: Array = _ad_colors
+	var words: Array = _ad_words
+	if colors.is_empty() or words.is_empty():
+		_refresh_ad_cache()
+		colors = _ad_colors
+		words = _ad_words
 	var seg_w := 104.0
 	var band_h: float = 10.0
 	var pulse: float = 0.0 if reduced_motion else (0.5 + 0.5 * sin(_time * 1.8)) * 0.06
@@ -1883,11 +1939,21 @@ func resume_with(result: Dictionary) -> void:
 	_celebrate = 0.0
 	_goal_flash = 0.0
 	_frustration_time = 0.0
+	_frustration_idx = -1
 	_action_time = 0.0
 	_action_kind = ""
 	_action_idx = -1
+	_action_dir = 1.0
+	_ctx_cool = 0.0
 	_toast_time = 0.0
+	_toast_text = ""
+	_toast_sub = ""
 	_important_time = 0.0
+	_scorer_idx = -1
+	_scorer_name = ""
+	_carrier_idx = -1
+	_last_carrier_idx = -1
+	_last_mover_idx = -1
 	_ball_trail.clear()
 	_confetti.clear()
 	last_event_text = "Second half"
@@ -1909,10 +1975,15 @@ func _halt_at_pause() -> void:
 
 func skip() -> void:
 	_cancel_replay()
-	if _finished or _paused:
+	if _finished:
 		return
+	# If we're before a configured halt point (e.g. first half), skip to that halt.
 	if _pause_at > 0.0 and _minute < _pause_at:
 		_halt_at_pause()
+		return
+	# Already halted at the pause point; nothing sensible to skip past here.
+	if _paused and _pause_at > 0.0 and _minute >= _pause_at:
+		queue_redraw()
 		return
 	while _event_index < _events.size():
 		_apply_event(_events[_event_index])
@@ -1923,6 +1994,7 @@ func skip() -> void:
 	_finished = true
 	last_event_text = "Full time"
 	last_event_minute = 90
+	queue_redraw()
 	finished.emit()
 
 

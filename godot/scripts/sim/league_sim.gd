@@ -20,7 +20,7 @@ static func build_fixtures(club_ids: Array, rng) -> Array:
 	var first_half: Array = []
 	for r in range(half):
 		var round_pairs: Array = []
-		for i in range(n / 2):
+		for i in range(int(n / 2)):
 			var a: String = rotation[i]
 			var b: String = rotation[n - 1 - i]
 			if a == "BYE" or b == "BYE":
@@ -48,28 +48,35 @@ static func fixture_seed(seed_value: int, season: int, league_id: String) -> int
 
 
 static func start_season(world, league, rng) -> void:
+	if league == null:
+		return
 	league.round_index = 0
 	league.season = world.season
 	league.init_table()
-	league.fixtures = build_fixtures(league.club_ids, rng)
-	for cid in league.club_ids:
-		if not world.clubs.has(cid):
+	var club_ids: Array = league.club_ids if league.club_ids != null else []
+	league.fixtures = build_fixtures(club_ids, rng)
+	# Clear season stats for all players (including free agents), not only those
+	# currently rostered in this league's clubs.
+	for pid in world.players.keys():
+		var p = world.players.get(pid)
+		if p == null:
 			continue
-		for pid in world.clubs[cid].player_ids:
-			if world.players.has(pid):
-				var p = world.players[pid]
-				if int(p.season_stats.get("apps", 0)) != 0 or int(p.season_stats.get("goals", 0)) != 0 or int(p.season_stats.get("assists", 0)) != 0:
-					p.season_stats = {"apps": 0, "goals": 0, "assists": 0}
+		p.season_stats = {"apps": 0, "goals": 0, "assists": 0}
 
 
 static func simulate_round(world, league, rng, user_result: Dictionary = {}) -> Array:
 	## Simulates the current round. If user_result is provided it replaces the
 	## simulated result for that exact fixture. Returns all match results.
 	var results: Array = []
-	if league.is_season_over():
+	if league == null or league.is_season_over():
 		return results
-	var round_pairs: Array = league.fixtures[league.round_index]
+	var fixtures: Array = league.fixtures if league.fixtures != null else []
+	if league.round_index < 0 or league.round_index >= fixtures.size():
+		return results
+	var round_pairs: Array = fixtures[league.round_index]
 	for pair in round_pairs:
+		if pair == null or pair.size() < 2:
+			continue
 		var home = world.clubs.get(pair[0])
 		var away = world.clubs.get(pair[1])
 		if home == null or away == null:
@@ -92,13 +99,20 @@ static func weekly_recovery(world, league) -> void:
 	## One week of rest for every player in a league: fitness returns and
 	## injuries heal (3 days per week, plus the user's medical centre bonus
 	## applied separately by Boardroom.medical_weekly).
+	if league == null or league.club_ids == null:
+		return
 	for cid in league.club_ids:
 		if not world.clubs.has(cid):
 			continue
-		for pid in world.clubs[cid].player_ids:
+		var club = world.clubs[cid]
+		if club == null or club.player_ids == null:
+			continue
+		for pid in club.player_ids:
 			if not world.players.has(pid):
 				continue
 			var p = world.players[pid]
+			if p == null:
+				continue
 			# Older or less naturally fit players recover a touch slower.
 			var recovery: int = 6
 			var nat_fit: int = int(p.attr("natural_fitness"))
@@ -108,9 +122,12 @@ static func weekly_recovery(world, league) -> void:
 				recovery = 5
 			elif p.age <= 24 and nat_fit >= 65:
 				recovery = 7
-			p.fitness = mini(100, int(p.fitness) + recovery)
 			if int(p.injury_days) > 0:
+				# Injured players heal over time but regain match fitness more slowly.
 				p.injury_days = maxi(0, int(p.injury_days) - 3)
+				p.fitness = mini(100, int(p.fitness) + maxi(3, recovery - 2))
+			else:
+				p.fitness = mini(100, int(p.fitness) + recovery)
 
 
 static func advance_season(world, rng) -> void:
@@ -118,15 +135,22 @@ static func advance_season(world, rng) -> void:
 	# Lower divisions can have more rounds than the user's league: finish them
 	# so every table is final before promotion/relegation.
 	for lid in world.league_order:
-		var lg = world.leagues[lid]
+		var lg = world.leagues.get(lid)
+		if lg == null:
+			continue
 		var guard := 0
 		while not lg.is_season_over() and guard < 200:
+			var before_round := int(lg.round_index)
 			simulate_round(world, lg, Rng.new(world.seed_value * 97 + lg.season * 131 + lg.round_index * 7919 + hash(lid)))
+			if int(lg.round_index) == before_round:
+				break
 			guard += 1
 	promote_relegate(world)
 	world.season += 1
 	for pid in world.players.keys():
-		var p = world.players[pid]
+		var p = world.players.get(pid)
+		if p == null:
+			continue
 		p.age += 1
 		# Development toward potential while young; decline after 31.
 		if p.age <= 27:
@@ -145,7 +169,10 @@ static func advance_season(world, rng) -> void:
 		p.overall = p.compute_overall()
 		p.recompute_value()
 	for lid in world.league_order:
-		start_season(world, world.leagues[lid], Rng.new(fixture_seed(world.seed_value, world.season, lid)))
+		var lg = world.leagues.get(lid)
+		if lg == null:
+			continue
+		start_season(world, lg, Rng.new(fixture_seed(world.seed_value, world.season, lid)))
 
 
 static func promote_relegate(world) -> Array:
@@ -153,10 +180,13 @@ static func promote_relegate(world) -> Array:
 	## division below it, within the same country. Returns the moves made.
 	var by_country := {}
 	for lid in world.league_order:
-		var lg = world.leagues[lid]
-		if not by_country.has(lg.country_code):
-			by_country[lg.country_code] = []
-		by_country[lg.country_code].append(lg)
+		var lg = world.leagues.get(lid)
+		if lg == null:
+			continue
+		var cc: String = str(lg.country_code)
+		if not by_country.has(cc):
+			by_country[cc] = []
+		by_country[cc].append(lg)
 	var moves: Array = []
 	for cc in by_country.keys():
 		var leagues: Array = by_country[cc]
@@ -169,23 +199,46 @@ static func promote_relegate(world) -> Array:
 		for k in range(leagues.size() - 1):
 			var upper = leagues[k]
 			var lower = leagues[k + 1]
+			if upper == null or lower == null:
+				continue
+			if upper.club_ids == null or lower.club_ids == null:
+				continue
 			if int(lower.tier) <= int(upper.tier):
 				continue
-			var n: int = mini(3, mini(upper.club_ids.size() / 2, lower.club_ids.size() / 2))
+			var n: int = mini(3, mini(int(upper.club_ids.size() / 2), int(lower.club_ids.size() / 2)))
 			if n <= 0:
 				continue
 			var final_up: Array = upper.standings()
 			var final_low: Array = lower.standings()
+			if final_up == null or final_low == null:
+				continue
+			if final_up.size() < n or final_low.size() < n:
+				n = mini(final_up.size(), final_low.size())
+				n = mini(n, 3)
+				if n <= 0:
+					continue
 			var down: Array = final_up.slice(final_up.size() - n)
 			var up: Array = final_low.slice(0, n)
+			# Prevent accidental overlap (defensive).
+			var moved := {}
 			for cid in down:
+				var id_str := str(cid)
+				if moved.has(id_str):
+					continue
+				moved[id_str] = true
 				upper.club_ids.erase(cid)
-				lower.club_ids.append(cid)
+				if not lower.club_ids.has(cid):
+					lower.club_ids.append(cid)
 				if world.clubs.has(cid):
 					world.clubs[cid].league_id = lower.id
 			for cid in up:
+				var id_str := str(cid)
+				if moved.has(id_str):
+					continue
+				moved[id_str] = true
 				lower.club_ids.erase(cid)
-				upper.club_ids.append(cid)
+				if not upper.club_ids.has(cid):
+					upper.club_ids.append(cid)
 				if world.clubs.has(cid):
 					world.clubs[cid].league_id = upper.id
 			moves.append({"country": cc, "from": upper.id, "to": lower.id, "relegated": down, "promoted": up})
@@ -199,9 +252,14 @@ static func _grow_player(p, points: int, rng) -> void:
 	for key in w.keys():
 		pool.append(key)
 		weights.append(float(w[key]))
+	if pool.is_empty():
+		return
 	for i in range(points):
 		# Prefer position-relevant attributes.
-		var key: String = pool[rng.weighted_index(weights)]
+		var idx: int = rng.weighted_index(weights)
+		if idx < 0 or idx >= pool.size():
+			idx = 0
+		var key: String = pool[idx]
 		p.set_attr(key, int(p.attr(key)) + 1)
 
 

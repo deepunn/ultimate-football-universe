@@ -47,6 +47,10 @@ static var _display_font: Font = null
 static var _display_black_font: Font = null
 static var _click_player: AudioStreamPlayer = null
 static var _hover_player: AudioStreamPlayer = null
+static var ui_audio_bus: String = "Master"
+static var ui_click_volume_db: float = -9.0
+static var ui_hover_volume_db: float = -16.0
+static var ui_audio_enabled: bool = true
 static var _flag_cache: Dictionary = {}
 
 
@@ -130,6 +134,8 @@ static func label(text: String, size: int = 16, color = null, bold: bool = false
 static func wrapped_label(text: String, size: int = 15, color = null) -> Label:
 	var l := label(text, size, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.custom_minimum_size.x = 1
 	return l
 
 
@@ -143,8 +149,20 @@ static func section_title(text: String, color = null) -> Label:
 	return l
 
 
+static func section_header(text: String, color = null) -> Label:
+	## Consistent in-panel section header (stronger than section_title).
+	return label(text, FONT_SIZE_LABEL, TEXT if color == null else color, true)
+
+
 static func title_label(text: String, color = null) -> Label:
 	return label(text, FONT_SIZE_TITLE, TEXT if color == null else color, true)
+
+
+static func empty_state_label(text: String, size: int = FONT_SIZE_BODY, color = null) -> Label:
+	## Consistent muted empty-state message (wrapped + centered).
+	var l := wrapped_label(text, size, MUTED if color == null else color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
 
 
 static func _button_style(bg: Color, border: Color = Color.TRANSPARENT) -> StyleBoxFlat:
@@ -160,13 +178,13 @@ static func _button_style(bg: Color, border: Color = Color.TRANSPARENT) -> Style
 	return sb
 
 
-static func button(text: String, cb: Callable = Callable(), accent: bool = false, min_h: int = 50) -> Button:
+static func button(text: String, cb: Callable = Callable(), accent: bool = false, min_h: int = 50, focusable: bool = false) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0, min_h)
 	b.add_theme_font_size_override("font_size", FONT_SIZE_LABEL)
 	b.add_theme_font_override("font", bold_font())
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL if focusable else Control.FOCUS_NONE
 	if accent:
 		b.add_theme_stylebox_override("normal", _button_style(GOLD, Color("E3C766")))
 		b.add_theme_stylebox_override("hover", _button_style(Color("DFC458"), Color("F0D97A")))
@@ -175,21 +193,35 @@ static func button(text: String, cb: Callable = Callable(), accent: bool = false
 		b.add_theme_color_override("font_color", BG)
 		b.add_theme_color_override("font_hover_color", BG)
 		b.add_theme_color_override("font_pressed_color", BG)
-		b.add_theme_color_override("font_disabled_color", Color("8A8468"))
+		b.add_theme_color_override("font_disabled_color", Color("CFC6A6"))
 	else:
 		b.add_theme_stylebox_override("normal", _button_style(SURFACE2, OUTLINE))
 		b.add_theme_stylebox_override("hover", _button_style(SURFACE3, Color("4A5566")))
 		b.add_theme_stylebox_override("pressed", _button_style(Color("141920"), OUTLINE))
-		b.add_theme_stylebox_override("disabled", _button_style(SURFACE, Color("262C36")))
+		b.add_theme_stylebox_override("disabled", _button_style(SURFACE, Color("2E3642")))
 		b.add_theme_color_override("font_color", TEXT)
 		b.add_theme_color_override("font_hover_color", TEXT)
 		b.add_theme_color_override("font_pressed_color", MUTED)
-		b.add_theme_color_override("font_disabled_color", Color("5A6270"))
+		b.add_theme_color_override("font_disabled_color", Color("8A93A1"))
 	if cb.is_valid():
 		b.pressed.connect(cb)
 	b.pressed.connect(play_click)
 	b.mouse_entered.connect(play_hover)
 	return b
+
+
+static func configure_ui_audio(bus_name: String = "Master", click_db: float = -9.0, hover_db: float = -16.0, enabled: bool = true) -> void:
+	## Settings-friendly hook for UI feedback audio (bus/volume/enable).
+	ui_audio_bus = bus_name
+	ui_click_volume_db = click_db
+	ui_hover_volume_db = hover_db
+	ui_audio_enabled = enabled
+	if _click_player != null and is_instance_valid(_click_player):
+		_click_player.bus = ui_audio_bus
+		_click_player.volume_db = ui_click_volume_db
+	if _hover_player != null and is_instance_valid(_hover_player):
+		_hover_player.bus = ui_audio_bus
+		_hover_player.volume_db = ui_hover_volume_db
 
 
 static func _ui_player(which: String) -> AudioStreamPlayer:
@@ -198,27 +230,31 @@ static func _ui_player(which: String) -> AudioStreamPlayer:
 		return null
 	var p := AudioStreamPlayer.new()
 	p.stream = AudioLibrary.stream(which)
-	p.bus = "Master"
+	p.bus = ui_audio_bus
 	(loop as SceneTree).root.add_child(p)
 	return p
 
 
 static func play_click() -> void:
 	## Soft UI click for every button; safe in headless tests.
+	if not ui_audio_enabled:
+		return
 	if _click_player == null or not is_instance_valid(_click_player):
 		_click_player = _ui_player("click")
-		if _click_player != null:
-			_click_player.volume_db = -9.0
 	if _click_player != null and _click_player.stream != null:
+		_click_player.bus = ui_audio_bus
+		_click_player.volume_db = ui_click_volume_db
 		_click_player.play()
 
 
 static func play_hover() -> void:
+	if not ui_audio_enabled:
+		return
 	if _hover_player == null or not is_instance_valid(_hover_player):
 		_hover_player = _ui_player("hover")
-		if _hover_player != null:
-			_hover_player.volume_db = -16.0
 	if _hover_player != null and _hover_player.stream != null and not _hover_player.playing:
+		_hover_player.bus = ui_audio_bus
+		_hover_player.volume_db = ui_hover_volume_db
 		_hover_player.play()
 
 
@@ -292,8 +328,8 @@ static func club_logo_tex(club_id: String) -> Texture2D:
 	return tex
 
 
-static func small_button(text: String, cb: Callable = Callable()) -> Button:
-	var b := button(text, cb, false, 36)
+static func small_button(text: String, cb: Callable = Callable(), focusable: bool = false) -> Button:
+	var b := button(text, cb, false, 44, focusable)
 	b.add_theme_font_size_override("font_size", 14)
 	return b
 
@@ -337,19 +373,20 @@ static func spacer() -> Control:
 	return c
 
 
-static func progress(value: float, color = null, height: int = 10) -> ProgressBar:
+static func progress(value: float, color = null, height: int = 10, min_width: int = 120) -> ProgressBar:
 	var pb := ProgressBar.new()
 	pb.min_value = 0
 	pb.max_value = 100
 	pb.value = clampf(value, 0, 100)
 	pb.show_percentage = false
-	pb.custom_minimum_size = Vector2(120, height)
+	pb.custom_minimum_size = Vector2(min_width, height)
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = SURFACE3
-	bg.set_corner_radius_all(height / 2)
+	bg.set_corner_radius_all(maxi(1, height / 2))
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = GOLD if color == null else color
-	fill.set_corner_radius_all(height / 2)
+	fill.set_corner_radius_all(maxi(1, height / 2))
 	pb.add_theme_stylebox_override("background", bg)
 	pb.add_theme_stylebox_override("fill", fill)
 	return pb
@@ -379,4 +416,6 @@ static func divider() -> ColorRect:
 	var r := ColorRect.new()
 	r.color = OUTLINE
 	r.custom_minimum_size = Vector2(0, 1)
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r

@@ -298,14 +298,14 @@ static func match_report(match: Dictionary, user_club_id: String) -> Dictionary:
 	var summary: Array = []
 	var scoreline: String = "%s %d-%d %s" % [home_name, int(match.get("home_goals", 0)), int(match.get("away_goals", 0)), away_name]
 	if tr:
-		summary.append("Skor: %s" % scoreline)
+		summary.append("Maç sonucu: %s" % scoreline)
 	else:
-		summary.append("Full-time: %s" % scoreline)
+		summary.append("Full time: %s" % scoreline)
 	if not weather.is_empty():
 		var w_label: String = str(weather.get("label", "Clear"))
 		var w_temp: int = int(weather.get("temp_c", 15))
 		if tr:
-			summary.append("Hava koşulları: %s, %d\u00b0C." % [w_label, w_temp])
+			summary.append("Hava durumu: %s, %d\u00b0C." % [w_label, w_temp])
 		else:
 			summary.append("Conditions: %s, %d\u00b0C." % [w_label, w_temp])
 	# Goals
@@ -333,25 +333,25 @@ static func match_report(match: Dictionary, user_club_id: String) -> Dictionary:
 	var corners: int = int(u_sum.get("corners", 0))
 	var ppda: float = float(u_sum.get("ppda", 0.0))
 	if tr:
-		summary.append("Topla oynama %%%d · Şut %d (%d isabet) · xG %.2f · xA %.2f · Pas %d/%d (%%%.0f) · Faul %d · Korner %d · PPDA %.2f"
+		summary.append("Topa sahip olma: %%%d · Şut: %d (%d isabet) · xG: %.2f · xA: %.2f · Pas: %d/%d (%%%.0f isabet) · Faul: %d · Korner: %d · PPDA: %.2f"
 			% [poss, shots, on_target, xg, xa, completed, passes, acc, fouls, corners, ppda])
 		match outcome:
 			"win":
-				summary.append("Genel değerlendirme: Kontrollü ve etkili bir oyunla kazanılan üç puan.")
+				summary.append("Genel değerlendirme: Takım, oyunun kontrolünü elinde tutarak hak edilmiş bir galibiyet aldı.")
 			"loss":
-				summary.append("Genel değerlendirme: Skorboard olumsuz olsa da performans verileri iyileştirme alanlarını net gösteriyor.")
+				summary.append("Genel değerlendirme: Sonuç olumsuz olsa da maçın verileri, iyileştirilmesi gereken alanları net biçimde ortaya koyuyor.")
 			_:
-				summary.append("Genel değerlendirme: Dengeli geçen mücadelede iki takım da net üstünlük kuramadı.")
+				summary.append("Genel değerlendirme: Dengeli geçen mücadelede iki takım da belirgin bir üstünlük sağlayamadı.")
 	else:
-		summary.append("Possession %d%% · Shots %d (%d on target) · xG %.2f · xA %.2f · Passes %d/%d (%.0f%%) · Fouls %d · Corners %d · PPDA %.2f"
+		summary.append("Possession: %d%% · Shots: %d (%d on target) · xG: %.2f · xA: %.2f · Passes: %d/%d (%.0f%% accuracy) · Fouls: %d · Corners: %d · PPDA: %.2f"
 			% [poss, shots, on_target, xg, xa, completed, passes, acc, fouls, corners, ppda])
 		match outcome:
 			"win":
-				summary.append("Overall assessment: A composed performance that delivered a deserved result.")
+				summary.append("Overall assessment: The team controlled key phases and earned a deserved win.")
 			"loss":
-				summary.append("Overall assessment: The result fell short, but the underlying numbers highlight clear areas to improve.")
+				summary.append("Overall assessment: The result went against us, but the underlying numbers point to clear areas for improvement.")
 			_:
-				summary.append("Overall assessment: A balanced contest where neither side established a decisive edge.")
+				summary.append("Overall assessment: It was a balanced contest, with neither side creating a decisive edge.")
 	# MOTM
 	var motm_id: String = str(match.get("motm", ""))
 	var motm_name: String = ""
@@ -363,8 +363,8 @@ static func match_report(match: Dictionary, user_club_id: String) -> Dictionary:
 			break
 	if motm_name != "":
 		if tr:
-			summary.append("Maçın oyuncusu: %s (%.1f)." % [motm_name, motm_rating])
+			summary.append("Maçın oyuncusu: %s (%.1f puan)." % [motm_name, motm_rating])
 		else:
-			summary.append("Player of the Match: %s (%.1f)." % [motm_name, motm_rating])
+			summary.append("Player of the Match: %s (rating %.1f)." % [motm_name, motm_rating])
 	return {"outcome": outcome, "ours": ours, "theirs": theirs, "summary": summary,
 		"home_name": home_name, "away_name": away_name}

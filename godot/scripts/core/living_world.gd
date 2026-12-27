@@ -96,7 +96,7 @@ static func ai_manager_dismissal(world, career, rng = null) -> Array:
 		var new_quality: float = clampf(roll * 0.4 + 0.6, 0.6, 1.0)
 		var old_quality: float = ai_manager_quality(club)
 		club.board_confidence = clampi(int(club.board_confidence) + (5 if new_quality >= old_quality else 2), 0, 100)
-		lines.push_back("World news: %s parted ways with their manager and appointed a %s replacement." % [str(club.name), _manager_quality_label(new_quality)])
+		lines.push_back("League news: %s parted ways with their manager after a poor run and appointed a %s replacement." % [str(club.name), _manager_quality_label(new_quality)])
 	return lines
 
 
@@ -122,14 +122,14 @@ const REFEREE_STRICTNESS := {
 
 static func referee_profile(rng = null) -> Dictionary:
 	var refs: Array = [
-		{"name": "Mark Clattenburg", "style": "lenient", "personality": "player-manager"},
-		{"name": "Pierluigi Collina", "style": "strict", "personality": "authoritative"},
-		{"name": "Howard Webb", "style": "standard", "personality": "communicator"},
-		{"name": "Bjorn Kuipers", "style": "lenient", "personality": "player-manager"},
-		{"name": "Cuneyt Cakir", "style": "strict", "personality": "authoritative"},
-		{"name": "Stephanie Frappart", "style": "standard", "personality": "calm"},
-		{"name": "Daniele Orsato", "style": "strict", "personality": "authoritative"},
-		{"name": "Anthony Taylor", "style": "standard", "personality": "communicator"},
+		{"name": "Alex Mercer", "style": "lenient", "personality": "player-manager"},
+		{"name": "Victor Hale", "style": "strict", "personality": "authoritative"},
+		{"name": "Daniel Shaw", "style": "standard", "personality": "communicator"},
+		{"name": "Luca Benetti", "style": "lenient", "personality": "player-manager"},
+		{"name": "Marco Santoro", "style": "strict", "personality": "authoritative"},
+		{"name": "Sophie Laurent", "style": "standard", "personality": "calm"},
+		{"name": "Tomas Reinhardt", "style": "strict", "personality": "authoritative"},
+		{"name": "Emre Demir", "style": "standard", "personality": "communicator"},
 	]
 	var picker = rng if rng != null else Rng.new()
 	var idx: int = picker.range_i(0, refs.size() - 1)
@@ -171,22 +171,22 @@ static func apply_ownership_event(club, ev: Dictionary) -> Dictionary:
 			var amount: int = maxi(0, int(round(float(club.budget) * float(eff.get("budget", 0.0)))))
 			club.budget = int(club.budget) + amount
 			club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
-			text = "Ownership update: minority investment brings %s into %s." % [_short_money(amount), str(club.name)]
+			text = "Club news: a minority investment brings an extra %s into the budget at %s." % [_short_money(amount), str(club.name)]
 		"takeover":
 			var amount: int = maxi(0, int(round(float(club.budget) * float(eff.get("budget", 0.0)))))
 			club.budget = int(club.budget) + amount
 			club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
-			text = "Ownership update: new ownership group commits %s to %s." % [_short_money(amount), str(club.name)]
+			text = "Club news: a new ownership group completes a takeover at %s and commits %s to the project." % [str(club.name), _short_money(amount)]
 		"financial_trouble":
 			var amount: int = maxi(0, int(round(float(club.budget) * abs(float(eff.get("budget", 0.0))))))
 			club.budget = maxi(0, int(club.budget) - amount)
 			club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
-			text = "Ownership update: financial restructuring costs %s at %s." % [_short_money(amount), str(club.name)]
+			text = "Club news: financial restructuring at %s reduces available funds by %s." % [str(club.name), _short_money(amount)]
 		"stadium_investment":
 			var seats: int = maxi(0, int(round(float(club.stadium_capacity) * float(eff.get("capacity", 0.0)))))
 			club.stadium_capacity = maxi(0, int(club.stadium_capacity) + seats)
 			club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
-			text = "Ownership update: stadium project adds %d seats at %s." % [seats, str(club.name)]
+			text = "Club news: %s approves a stadium expansion project, adding %d seats." % [str(club.name), seats]
 		_:
 			return {}
 	return {"text": text, "type": kind}
@@ -241,24 +241,29 @@ static func rivalry_bonus(home_name: String, away_name: String) -> float:
 		return 0.0
 	var derbies: Array = [
 		["Galatasaray", "Fenerbahçe"],
+		["Galatasaray", "Fenerbahce"],
+		["Galatasaray", "Beşiktaş"],
 		["Galatasaray", "Besiktas"],
+		["Fenerbahçe", "Beşiktaş"],
 		["Fenerbahce", "Besiktas"],
+		["Beşiktaş", "Trabzonspor"],
+		["Besiktas", "Trabzonspor"],
+		["Fenerbahçe", "Trabzonspor"],
+		["Fenerbahce", "Trabzonspor"],
+		["Galatasaray", "Trabzonspor"],
 		["Arsenal", "Tottenham Hotspur"],
 		["Manchester United", "Manchester City"],
 		["Liverpool", "Manchester United"],
 		["FC Barcelona", "Real Madrid"],
 		["FC Barcelona", "Espanyol"],
-		["Bayern Munchen", "Borussia Dortmund"],
 		["Bayern München", "Borussia Dortmund"],
+		["Bayern Munchen", "Borussia Dortmund"],
 		["Juventus", "Inter Milan"],
 		["AC Milan", "Inter Milan"],
 		["Paris Saint-Germain", "Olympique de Marseille"],
 		["Celtic", "Rangers"],
 		["Boca Juniors", "River Plate"],
-		["Al Hilal", "Al Nassr"],
-		["Besiktas", "Trabzonspor"],
-		["Fenerbahce", "Trabzonspor"],
-		["Galatasaray", "Trabzonspor"]
+		["Al Hilal", "Al Nassr"]
 	]
 	for pair in derbies:
 		var p0 := str(pair[0]).strip_edges().to_lower()

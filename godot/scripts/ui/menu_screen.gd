@@ -13,6 +13,8 @@ static func _version_text() -> String:
 
 var _app
 var _load_box: VBoxContainer
+var _continue_slot: int = 1
+var _load_error_label: Label = null
 
 
 func build(app) -> Control:
@@ -70,16 +72,31 @@ func _ready() -> void:
 	left.add_child(menu)
 	menu.add_child(UI.label(I18N.tr2("CAREER", "KARİYER"), 12, UI.MUTED, true))
 
-	var has_save := false
+	_continue_slot = 0
+	var latest_saved_at := ""
 	for slot in SaveSystem.list_slots(8):
-		if slot["exists"]:
-			has_save = true
-			break
+		if not bool(slot.get("exists", false)):
+			continue
+		var slot_id := int(slot.get("slot", 0))
+		var meta: Dictionary = slot.get("meta", {})
+		var saved_at := str(meta.get("saved_at", ""))
+		if _continue_slot == 0 or saved_at > latest_saved_at or (saved_at == latest_saved_at and slot_id < _continue_slot):
+			_continue_slot = slot_id
+			latest_saved_at = saved_at
+	var has_save := _continue_slot > 0
+	var primary_btn: Button = null
 	if has_save:
-		menu.add_child(UI.button(I18N.t("CONTINUE CAREER"), Callable(self, "_on_continue"), true, 58))
+		var continue_text := I18N.tr2("CONTINUE CAREER  ·  SLOT %d", "KARİYERE DEVAM ET  ·  YUVA %d") % _continue_slot
+		primary_btn = UI.button(continue_text, Callable(self, "_on_continue"), true, 58)
+		primary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		menu.add_child(primary_btn)
 	var new_btn := UI.button(I18N.t("NEW CAREER"), Callable(self, "_on_new_career"), not has_save, 58)
+	new_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(new_btn)
+	if primary_btn == null:
+		primary_btn = new_btn
 	var load_btn := UI.button(I18N.t("LOAD CAREER"), Callable(self, "_on_toggle_load"), false, 58)
+	load_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(load_btn)
 
 	_load_box = UI.vbox(8)
@@ -88,12 +105,18 @@ func _ready() -> void:
 
 	menu.add_child(UI.divider())
 	menu.add_child(UI.label(I18N.tr2("OPTIONS", "SEÇENEKLER"), 12, UI.MUTED, true))
-	var settings_btn := UI.button(I18N.t("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 52)
+	var settings_btn := UI.button(I18N.t("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 58)
+	settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(settings_btn)
 	var lang_btn := UI.small_button(("DİL: TÜRKÇE" if I18N.lang == "tr" else "LANG: ENGLISH"), Callable(self, "_on_toggle_lang"))
+	lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(lang_btn)
-	var quit_btn := UI.small_button(I18N.t("QUIT"), Callable(self, "_on_quit"))
-	menu.add_child(quit_btn)
+	if not OS.has_feature("web"):
+		var quit_btn := UI.small_button(I18N.t("QUIT"), Callable(self, "_on_quit"))
+		quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		menu.add_child(quit_btn)
+
+	primary_btn.call_deferred("grab_focus")
 
 	left.add_child(UI.spacer())
 	left.add_child(UI.label("%s  ·  %s" % [_version_text(), I18N.tr2("Offline career mode", "Çevrimdışı kariyer modu")], 13, Color(UI.MUTED.r, UI.MUTED.g, UI.MUTED.b, 0.9)))
@@ -125,14 +148,17 @@ func _ready() -> void:
 
 
 func _thousands(n: int) -> String:
-	var s := str(n)
+	var s := str(abs(n))
 	var out := ""
 	var c := 0
+	var sep := "." if I18N.lang == "tr" else ","
 	for i in range(s.length() - 1, -1, -1):
 		out = s[i] + out
 		c += 1
 		if c % 3 == 0 and i > 0:
-			out = "," + out
+			out = sep + out
+	if n < 0:
+		out = "-" + out
 	return out
 
 
@@ -141,7 +167,14 @@ func _on_new_career() -> void:
 
 
 func _on_continue() -> void:
-	_app.load_career(1)
+	var slot := _continue_slot
+	if slot <= 0:
+		for s in SaveSystem.list_slots(8):
+			if bool(s.get("exists", false)):
+				slot = int(s.get("slot", 0))
+				break
+	if slot > 0:
+		_app.load_career(slot)
 
 
 func _on_settings() -> void:
@@ -161,25 +194,62 @@ func _on_toggle_load() -> void:
 		return
 	for c in _load_box.get_children():
 		c.queue_free()
+	_load_error_label = null
+
 	var slots: Array = SaveSystem.list_slots(8)
-	var any := false
+	var existing: Array = []
 	for s in slots:
-		if not s["exists"]:
-			continue
-		any = true
-		var meta: Dictionary = s["meta"]
-		var text := "Slot %d  ·  %s  ·  %s  ·  %s" % [int(s["slot"]), str(meta.get("manager", "?")), str(meta.get("club", "?")), str(meta.get("date", ""))]
-		_load_box.add_child(UI.small_button(text, Callable(self, "_on_load_slot").bind(int(s["slot"]))))
-	if not any:
+		if bool(s.get("exists", false)):
+			existing.append(s)
+
+	if existing.is_empty():
 		_load_box.add_child(UI.label(I18N.tr2("No saved careers yet.", "Henüz kayıtlı kariyer yok."), 14, UI.MUTED))
+		_load_box.visible = true
+		return
+
+	var list := UI.vbox(8)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var first_slot_btn: Button = null
+	for s in existing:
+		var meta: Dictionary = s.get("meta", {})
+		var text := I18N.tr2("Slot %d  ·  %s  ·  %s  ·  %s", "Yuva %d  ·  %s  ·  %s  ·  %s") % [int(s.get("slot", 0)), str(meta.get("manager", "?")), str(meta.get("club", "?")), str(meta.get("date", ""))]
+		var slot_btn := UI.small_button(text, Callable(self, "_on_load_slot").bind(int(s.get("slot", 0))))
+		slot_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if first_slot_btn == null:
+			first_slot_btn = slot_btn
+		list.add_child(slot_btn)
+
+	if existing.size() > 4:
+		var scroll := ScrollContainer.new()
+		scroll.custom_minimum_size = Vector2(0, 220)
+		scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.add_child(list)
+		_load_box.add_child(scroll)
+	else:
+		_load_box.add_child(list)
+
 	_load_box.visible = true
+	if first_slot_btn != null and is_instance_valid(first_slot_btn):
+		first_slot_btn.call_deferred("grab_focus")
+
+
+func _show_load_error(msg: String) -> void:
+	if _load_error_label != null and is_instance_valid(_load_error_label):
+		_load_error_label.text = msg
+		_load_error_label.visible = true
+		return
+	_load_error_label = UI.label(msg, 14, UI.RED)
+	_load_box.add_child(_load_error_label)
 
 
 func _on_load_slot(slot: int) -> void:
 	if not _app.load_career(slot):
-		var lbl := UI.label(I18N.tr2("That save could not be loaded.", "Bu kayıt yüklenemedi."), 14, UI.RED)
-		_load_box.add_child(lbl)
+		_show_load_error(I18N.tr2("That save could not be loaded.", "Bu kayıt yüklenemedi."))
 
 
 func _on_quit() -> void:
+	if OS.has_feature("web"):
+		return
 	get_tree().quit()

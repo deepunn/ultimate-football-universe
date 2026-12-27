@@ -253,6 +253,10 @@ func _add_nav(nav: VBoxContainer, key: String, text: String) -> void:
 	_nav_buttons[key] = b
 
 
+func _refresh_sidebar() -> void:
+	_refresh_nav()
+
+
 func _refresh_nav() -> void:
 	for key in _nav_buttons.keys():
 		var b: Button = _nav_buttons[key]
@@ -262,31 +266,46 @@ func _refresh_nav() -> void:
 		var pos: int = _career.user_position()
 		_status_lbl.text = I18N.tr2("Season complete  ·  finished %s" % _ordinal(pos), "Sezon tamamlandı  ·  bitiriş %s" % _ordinal(pos))
 		_continue_btn.text = I18N.tr2("START NEW SEASON", "YENİ SEZONA BAŞLA")
+		_continue_btn.disabled = false
 	else:
 		var fx = _career.next_match()
-		if fx.is_empty():
+		if fx == null or not (fx is Dictionary) or fx.is_empty():
 			_status_lbl.text = I18N.tr2("No fixtures scheduled.", "Planlanmış fikstür yok.")
+			_continue_btn.text = I18N.tr2("NO FIXTURE", "FİKSTÜR YOK")
+			_continue_btn.disabled = true
 		else:
-			var home = fx["home"]
-			var away = fx["away"]
-			var comp: String = str(_career.current_league().name)
-			if str(fx.get("kind", "league")) == "cup":
-				comp = I18N.tr2("Cup", "Kupa")
-			elif str(fx.get("kind", "league")) == "continental":
-				comp = str(Continental.user_comp_name(_career))
-			var venue := I18N.tr2("Home", "İç saha") if str(home.id) == str(_career.club_id) else I18N.tr2("Away", "Deplasman")
-			var opp = away.short_name if str(home.id) == str(_career.club_id) else home.short_name
-			if str(fx.get("kind", "league")) == "league":
-				_status_lbl.text = I18N.tr2("Next: %s (%s)  ·  %s  ·  Round %d" % [opp, venue, comp, int(fx["round"]) + 1], "Sıradaki: %s (%s)  ·  %s  ·  Hafta %d" % [opp, venue, comp, int(fx["round"]) + 1])
+			var home = fx.get("home", null)
+			var away = fx.get("away", null)
+			if home == null or away == null:
+				_status_lbl.text = I18N.tr2("Next fixture is unavailable.", "Sıradaki fikstür kullanılamıyor.")
+				_continue_btn.text = I18N.tr2("NO FIXTURE", "FİKSTÜR YOK")
+				_continue_btn.disabled = true
 			else:
-				_status_lbl.text = I18N.tr2("Next: %s (%s)  ·  %s" % [opp, venue, comp], "Sıradaki: %s (%s)  ·  %s" % [opp, venue, comp])
-		_continue_btn.text = I18N.tr2("PLAY NEXT MATCH", "SONRAKİ MAÇI OYNA")
+				var comp: String = str(_career.current_league().name)
+				var kind: String = str(fx.get("kind", "league"))
+				if kind == "cup":
+					comp = I18N.tr2("Cup", "Kupa")
+				elif kind == "continental":
+					comp = str(Continental.user_comp_name(_career))
+				var home_id := str(home.id)
+				var is_home := home_id == str(_career.club_id)
+				var venue := I18N.tr2("Home", "İç saha") if is_home else I18N.tr2("Away", "Deplasman")
+				var opp_obj = away if is_home else home
+				var opp = str(opp_obj.short_name) if opp_obj != null else "-"
+				var round_num := int(fx.get("round", 0)) + 1
+				if kind == "league":
+					_status_lbl.text = I18N.tr2("Next: %s (%s)  ·  %s  ·  Round %d" % [opp, venue, comp, round_num], "Sıradaki: %s (%s)  ·  %s  ·  Hafta %d" % [opp, venue, comp, round_num])
+				else:
+					_status_lbl.text = I18N.tr2("Next: %s (%s)  ·  %s" % [opp, venue, comp], "Sıradaki: %s (%s)  ·  %s" % [opp, venue, comp])
+				_continue_btn.text = I18N.tr2("PLAY NEXT MATCH", "SONRAKİ MAÇI OYNA")
+				_continue_btn.disabled = false
 
 
 func _show_tab(key: String) -> void:
 	if _tab != key:
 		_player_notice = ""
 		_player_notice_pid = ""
+		_transfer_notice = ""
 		if key != "boardroom" and _tab == "boardroom":
 			_board_notice = ""
 		if key != "staff" and _tab == "staff":
@@ -329,8 +348,15 @@ func _show_tab(key: String) -> void:
 func _on_continue() -> void:
 	if _career.season_over():
 		_app.start_next_season()
-	else:
-		_app.play_next_match()
+		return
+	var fx = _career.next_match()
+	if fx == null or not (fx is Dictionary) or fx.is_empty():
+		_toast.text = I18N.tr2("No fixtures scheduled.", "Planlanmış fikstür yok.")
+		_toast.add_theme_color_override("font_color", UI.GOLD)
+		_toast_time = 2.0
+		_refresh_nav()
+		return
+	_app.play_next_match()
 
 
 func _on_advance_day() -> void:
@@ -413,20 +439,25 @@ func _build_dashboard() -> void:
 		season_actions.add_child(UI.button(I18N.tr2("BOARD REVIEW", "YÖNETİM RAPORU"), Callable(self, "_show_tab").bind("boardroom"), false, 44))
 	else:
 		var fx = _career.next_match()
-		if fx.is_empty():
+		var home = null
+		var away = null
+		if fx != null and fx is Dictionary and not fx.is_empty():
+			home = fx.get("home", null)
+			away = fx.get("away", null)
+		if fx == null or not (fx is Dictionary) or fx.is_empty() or home == null or away == null:
 			hero_v.add_child(UI.label(I18N.tr2("No fixtures scheduled", "Planlanmış fikstür yok"), 24, UI.TEXT, true))
 			hero_v.add_child(UI.wrapped_label(I18N.tr2("The calendar is clear. Use the time to check your squad, training and transfer plans.", "Takvim boş. Bu zamanı kadronu, antrenmanı ve transfer planlarını kontrol etmek için kullan."), 14, UI.MUTED))
 		else:
-			var home = fx["home"]
-			var away = fx["away"]
 			var comp_name: String = str(_career.current_league().name)
-			var round_text: String = I18N.tr2("Round %d" % (int(fx["round"]) + 1), "Hafta %d" % (int(fx["round"]) + 1))
-			if str(fx.get("kind", "league")) == "cup":
+			var round_num := int(fx.get("round", 0)) + 1
+			var round_text: String = I18N.tr2("Round %d" % round_num, "Hafta %d" % round_num)
+			var kind: String = str(fx.get("kind", "league"))
+			if kind == "cup":
 				comp_name = str(_career.cup.get("name", "National Cup"))
-				round_text = I18N.tr2("Cup round %d" % (int(fx.get("round", 0)) + 1), "Kupa turu %d" % (int(fx.get("round", 0)) + 1))
-			elif str(fx.get("kind", "league")) == "continental":
+				round_text = I18N.tr2("Cup round %d" % round_num, "Kupa turu %d" % round_num)
+			elif kind == "continental":
 				comp_name = Continental.user_comp_name(_career)
-				round_text = I18N.tr2("Matchday %d" % (int(fx.get("round", 0)) + 1), "Maç günü %d" % (int(fx.get("round", 0)) + 1))
+				round_text = I18N.tr2("Matchday %d" % round_num, "Maç günü %d" % round_num)
 
 			var is_home := str(home.id) == str(_career.club_id)
 			var venue_text := I18N.tr2("Home", "İç saha") if is_home else I18N.tr2("Away", "Deplasman")
@@ -445,7 +476,7 @@ func _build_dashboard() -> void:
 			var crest_size := Vector2(42, 46) if _layout_mode != "phone" else Vector2(34, 38)
 			var matchup := UI.hbox(10)
 			hero_v.add_child(matchup)
-			var home_lbl := UI.label(home.name, name_font, UI.TEXT, true)
+			var home_lbl := UI.label(str(home.name), name_font, UI.TEXT, true)
 			home_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			home_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			home_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -462,7 +493,7 @@ func _build_dashboard() -> void:
 			away_crest.custom_minimum_size = crest_size
 			away_crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			matchup.add_child(away_crest)
-			var away_lbl := UI.label(away.name, name_font, UI.TEXT, true)
+			var away_lbl := UI.label(str(away.name), name_font, UI.TEXT, true)
 			away_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			away_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			away_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -537,10 +568,15 @@ func _build_dashboard() -> void:
 	var media_text := I18N.tr2("Season complete — no pre-match press conference.", "Sezon tamamlandı — maç önü basın toplantısı yok.")
 	if not _career.season_over():
 		var fx_m = _career.next_fixture()
-		if fx_m.is_empty():
+		var fxm_home = null
+		var fxm_away = null
+		if fx_m != null and fx_m is Dictionary and not fx_m.is_empty():
+			fxm_home = fx_m.get("home", null)
+			fxm_away = fx_m.get("away", null)
+		if fx_m == null or not (fx_m is Dictionary) or fx_m.is_empty() or fxm_home == null or fxm_away == null:
 			media_text = I18N.tr2("No upcoming fixture.", "Yaklaşan fikstür yok.")
 		elif press_can["ok"]:
-			media_text = I18N.tr2("Press conference available before %s vs %s. Board target: top %d." % [fx_m["home"].short_name, fx_m["away"].short_name, int(board_exp["target_pos"])], "%s - %s öncesi basın toplantısı hazır. Yönetim hedefi: ilk %d." % [fx_m["home"].short_name, fx_m["away"].short_name, int(board_exp["target_pos"])])
+			media_text = I18N.tr2("Press conference available before %s vs %s. Board target: top %d." % [str(fxm_home.short_name), str(fxm_away.short_name), int(board_exp["target_pos"])], "%s - %s öncesi basın toplantısı hazır. Yönetim hedefi: ilk %d." % [str(fxm_home.short_name), str(fxm_away.short_name), int(board_exp["target_pos"])])
 		else:
 			media_text = I18N.tr2("Press duties handled for now. Check back before the next fixture.", "Basın işleri şimdilik tamam. Bir sonraki fikstürden önce tekrar kontrol et.")
 	var media_lbl := UI.wrapped_label(media_text, 14, UI.TEXT)
@@ -569,14 +605,16 @@ func _build_dashboard() -> void:
 	var shown_news: int = mini(_career.news.size(), 8)
 	for i in range(shown_news):
 		var item = _career.news[i]
+		if item == null or not (item is Dictionary):
+			continue
 		var row := UI.panel(UI.SURFACE2, 8, 10)
 		nv.add_child(row)
 		var rh := UI.hbox(10)
 		row.add_child(rh)
-		var d := UI.label(str(item["date"]), 12, UI.GOLD, true)
+		var d := UI.label(str(item.get("date", "")), 12, UI.GOLD, true)
 		d.custom_minimum_size = Vector2(110, 0)
 		rh.add_child(d)
-		var t := UI.wrapped_label(str(item["text"]), 14, UI.TEXT)
+		var t := UI.wrapped_label(str(item.get("text", "")), 14, UI.TEXT)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rh.add_child(t)
 	if shown_news == 0:
@@ -801,12 +839,20 @@ func _show_player(player_id: String) -> void:
 	top.add_child(UI.button(I18N.tr2("BACK TO SQUAD", "KADROYA DÖN"), Callable(self, "_show_tab").bind("squad"), false, 42))
 	top.add_child(UI.label(I18N.tr2("PLAYER PROFILE", "OYUNCU PROFİLİ"), 22, UI.GOLD, true))
 	top.add_child(UI.spacer())
-	if p.club_id == _career.club_id and not _career.loans.has(p.id):
+	if p.club_id == _career.club_id:
 		var sell_info: Dictionary = Transfers.can_sell(_career.world, _career.current_club(), p.id)
-		var sell_btn := UI.button(I18N.tr2("SELL · %s" % UI.money(int(sell_info.get("fee", Transfers.sell_fee(p)))), "SAT · %s" % UI.money(int(sell_info.get("fee", Transfers.sell_fee(p))))), Callable(self, "_on_sell_player").bind(p.id), false, 42)
-		sell_btn.disabled = not sell_info["ok"]
-		if not sell_info["ok"]:
-			sell_btn.tooltip_text = str(sell_info["reason"])
+		var sell_fee: int = int(sell_info.get("fee", Transfers.sell_fee(p)))
+		var sell_btn := UI.button(I18N.tr2("SELL · %s" % UI.money(sell_fee), "SAT · %s" % UI.money(sell_fee)), Callable(self, "_on_sell_player").bind(p.id), false, 42)
+		var sell_reason := ""
+		if _career.loans.has(p.id):
+			sell_reason = I18N.tr2("On loan: player returns at the end of the season and cannot be sold.", "Kiralık: oyuncu sezon sonunda döner ve satılamaz.")
+		elif not Transfers.window_open(_career.date_month):
+			sell_reason = I18N.tr2("Transfer window is closed.", "Transfer penceresi kapalı.")
+		elif not bool(sell_info.get("ok", false)):
+			sell_reason = str(sell_info.get("reason", I18N.tr2("Cannot sell this player right now.", "Bu oyuncu şu anda satılamaz.")))
+		sell_btn.disabled = sell_reason != ""
+		if sell_reason != "":
+			sell_btn.tooltip_text = sell_reason
 		top.add_child(sell_btn)
 
 	var head_panel := UI.panel(UI.SURFACE, 14, 20, UI.OUTLINE)
@@ -1161,10 +1207,18 @@ func _on_sell_player(player_id: String) -> void:
 		return
 	if _career.loans.has(player_id):
 		_transfer_notice = "On loan: %s returns to his parent club at the end of the season and cannot be sold." % p.full_name()
+		_toast.text = _transfer_notice
+		_toast.add_theme_color_override("font_color", UI.GOLD)
+		_toast_time = 2.5
+		_refresh_sidebar()
 		_show_tab("squad")
 		return
 	if not Transfers.window_open(_career.date_month):
-		_transfer_notice = "The transfer window is closed. It opens again in January."
+		_transfer_notice = "The transfer window is closed. It opens again in January (and July-August in summer)."
+		_toast.text = _transfer_notice
+		_toast.add_theme_color_override("font_color", UI.GOLD)
+		_toast_time = 2.5
+		_refresh_sidebar()
 		_show_tab("squad")
 		return
 	var res: Dictionary = Transfers.sell_player(_career.world, club, player_id)
@@ -1174,6 +1228,12 @@ func _on_sell_player(player_id: String) -> void:
 		_toast.text = I18N.tr2("Player sold", "Oyuncu satıldı")
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 		_toast_time = 2.5
+	else:
+		_transfer_notice = "Sale failed: %s" % str(res.get("reason", "unknown reason"))
+		_toast.text = _transfer_notice
+		_toast.add_theme_color_override("font_color", UI.GOLD)
+		_toast_time = 2.5
+	_refresh_sidebar()
 	_show_tab("squad")
 
 
@@ -1870,11 +1930,9 @@ func _build_analytics() -> void:
 	var hshots: Array = analytics.get("shots_home", {}).get("shots", [])
 	var ashots: Array = analytics.get("shots_away", {}).get("shots", [])
 	for s in hshots:
-		shot_text += "· Home %s %.2f xG at (%.0f, %.0f) %s
-" % [s["player"], float(s["xg"]), float(s["x"]), float(s["z"]), s["type"]]
+		shot_text += "· Home %s %.2f xG at (%.0f, %.0f) %s\n" % [s["player"], float(s["xg"]), float(s["x"]), float(s["z"]), s["type"]]
 	for s in ashots:
-		shot_text += "· Away %s %.2f xG at (%.0f, %.0f) %s
-" % [s["player"], float(s["xg"]), float(s["x"]), float(s["z"]), s["type"]]
+		shot_text += "· Away %s %.2f xG at (%.0f, %.0f) %s\n" % [s["player"], float(s["xg"]), float(s["x"]), float(s["z"]), s["type"]]
 	if shot_text == "":
 		shot_text = "No shot events recorded."
 	sp.add_child(UI.wrapped_label(shot_text, 13, UI.MUTED))
@@ -1887,11 +1945,9 @@ func _build_analytics() -> void:
 	wp.add_child(UI.label("OPPONENT WEAKNESS AREAS (shot locations)", 12, UI.MUTED, true))
 	var weak_text := ""
 	for s in home_weak.get("shots", []):
-		weak_text += "· vs Away %.2f xG shot at (%.0f, %.0f)
-" % [float(s["xg"]), float(s["x"]), float(s["z"])]
+		weak_text += "· vs Away %.2f xG shot at (%.0f, %.0f)\n" % [float(s["xg"]), float(s["x"]), float(s["z"])]
 	for s in away_weak.get("shots", []):
-		weak_text += "· vs Home %.2f xG shot at (%.0f, %.0f)
-" % [float(s["xg"]), float(s["x"]), float(s["z"])]
+		weak_text += "· vs Home %.2f xG shot at (%.0f, %.0f)\n" % [float(s["xg"]), float(s["x"]), float(s["z"])]
 	if weak_text == "":
 		weak_text = "No zone data available yet."
 	wp.add_child(UI.wrapped_label(weak_text, 13, UI.MUTED))
@@ -1992,12 +2048,23 @@ func _build_table() -> void:
 			h.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		grid.add_child(h)
 	for row in _career.league_table():
-		var is_user: bool = row["is_user"]
+		if row == null or not (row is Dictionary):
+			continue
+		var is_user: bool = bool(row.get("is_user", false))
 		var color: Color = UI.GOLD if is_user else UI.TEXT
-		var club_cell: String = str(row["club_name"]) + ("   ◀" if is_user else "")
+		var club_cell: String = str(row.get("club_name", "-")) + ("   ◀" if is_user else "")
+		var gd_val := int(row.get("gd", 0))
 		var cells := [
-			str(row["pos"]), club_cell, str(row["played"]), str(row["won"]), str(row["drawn"]),
-			str(row["lost"]), str(row["gf"]), str(row["ga"]), ("+%d" % int(row["gd"])) if int(row["gd"]) >= 0 else str(row["gd"]), str(row["pts"]),
+			str(row.get("pos", "-")),
+			club_cell,
+			str(row.get("played", 0)),
+			str(row.get("won", 0)),
+			str(row.get("drawn", 0)),
+			str(row.get("lost", 0)),
+			str(row.get("gf", 0)),
+			str(row.get("ga", 0)),
+			("+%d" % gd_val) if gd_val >= 0 else str(gd_val),
+			str(row.get("pts", 0)),
 		]
 		for i in range(cells.size()):
 			var l := UI.label(cells[i], 15, color, is_user or i == 9)
@@ -2031,11 +2098,15 @@ func _build_table() -> void:
 		for tie in cup.get("ties", []):
 			if shown_ties >= 8:
 				break
-			var th = _career.world.clubs.get(str(tie[0]))
-			var ta = _career.world.clubs.get(str(tie[1]))
+			if tie == null or not (tie is Array) or tie.size() < 2:
+				continue
+			var home_id := str(tie[0])
+			var away_id := str(tie[1])
+			var th = _career.world.clubs.get(home_id)
+			var ta = _career.world.clubs.get(away_id)
 			if th == null and ta == null:
 				continue
-			var is_user: bool = str(tie[0]) == _career.club_id or str(tie[1]) == _career.club_id
+			var is_user: bool = home_id == _career.club_id or away_id == _career.club_id
 			cv.add_child(UI.label("%s  vs  %s" % [th.name if th != null else "BYE", ta.name if ta != null else "BYE"], 14, UI.GOLD if is_user else UI.TEXT, is_user))
 			shown_ties += 1
 		if not _career.cup_history.is_empty():
@@ -2066,10 +2137,20 @@ func _build_table() -> void:
 		if gi >= 0:
 			var gtable: Array = Continental.group_table(_career, uck, gi)
 			for row in gtable:
-				var gcl = _career.world.clubs.get(str(row["club_id"]))
-				var is_user: bool = str(row["club_id"]) == _career.club_id
-				ev.add_child(UI.label("%d. %s  P%d  GD %+d  %d pts" % [int(row["pos"]), gcl.short_name if gcl != null else str(row["club_id"]),
-					int(row["played"]), int(row["gf"]) - int(row["ga"]), int(row["pts"])], 14, UI.GOLD if is_user else UI.TEXT, is_user))
+				if row == null or not (row is Dictionary):
+					continue
+				var club_id := str(row.get("club_id", ""))
+				var gcl = _career.world.clubs.get(club_id)
+				var is_user: bool = club_id != "" and club_id == _career.club_id
+				var gf := int(row.get("gf", 0))
+				var ga := int(row.get("ga", 0))
+				ev.add_child(UI.label("%d. %s  P%d  GD %+d  %d pts" % [
+					int(row.get("pos", 0)),
+					gcl.short_name if gcl != null else club_id,
+					int(row.get("played", 0)),
+					gf - ga,
+					int(row.get("pts", 0))
+				], 14, UI.GOLD if is_user else UI.TEXT, is_user))
 		if not _career.continental_history.is_empty():
 			var lastc: Dictionary = _career.continental_history[_career.continental_history.size() - 1]
 			var parts: Array = []
@@ -2504,10 +2585,26 @@ func _build_youth() -> void:
 			if col != "CLUB":
 				hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			yl_head.add_child(hl)
+		var sorted_yl: Array = yl_table.duplicate(true)
+		sorted_yl.sort_custom(func(a, b):
+			var da: Dictionary = a if a is Dictionary else {}
+			var db: Dictionary = b if b is Dictionary else {}
+			var pa := int(da.get("pts", 0))
+			var pb := int(db.get("pts", 0))
+			if pa != pb:
+				return pa > pb
+			var gda := int(da.get("gd", 0))
+			var gdb := int(db.get("gd", 0))
+			if gda != gdb:
+				return gda > gdb
+			return int(da.get("gf", 0)) > int(db.get("gf", 0))
+		)
 		var shown_rows := 0
-		for row in YouthCompetitions.sorted_table(yl_table):
+		for row in sorted_yl:
 			if shown_rows >= 8:
 				break
+			if not (row is Dictionary):
+				continue
 			shown_rows += 1
 			var rc = _career.world.clubs.get(str(row["club_id"]))
 			var rl := UI.hbox(10)

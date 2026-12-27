@@ -27,24 +27,31 @@ static func choose_formation(world, club) -> String:
 	## Keeps the current shape when alternatives are only marginally better,
 	## so AI clubs show tactical identity instead of flipping every week.
 	var best_f := "4-3-3"
+	if world == null or club == null:
+		return best_f
+	var players: Dictionary = world.players if world.players is Dictionary else {}
+	var club_slots: Dictionary = club.FORMATION_SLOTS if club.FORMATION_SLOTS is Dictionary else FORMATION_NEEDS
+	var current_f: String = str(club.formation)
+	if not club_slots.has(current_f):
+		current_f = "4-3-3"
 	var best_score := -1.0
-	var current_f: String = str(club.formation) if club.FORMATION_SLOTS.has(str(club.formation)) else "4-3-3"
 	var current_score := -1.0
+	var player_ids: Array = club.player_ids if club.player_ids is Array else []
 	for f in ["4-3-3", "4-4-2", "4-2-3-1", "3-5-2"]:
-		var slots: Array = club.FORMATION_SLOTS[f]
+		var slots: Array = club_slots.get(f, FORMATION_NEEDS.get(f, []))
 		var used := {}
 		var score := 0.0
 		for slot in slots:
 			var best_p = null
 			var best_v := -1.0
-			for pid in club.player_ids:
+			for pid in player_ids:
 				if used.has(pid):
 					continue
-				var p = world.players.get(pid)
-				if p == null or p.injury_days > 0:
+				var p = players.get(pid)
+				if p == null or int(p.injury_days) > 0:
 					continue
-				var fit: float = p.fit_for(slot)
-				if slot == "GK" and p.position != "GK":
+				var fit: float = p.fit_for(slot) if p.has_method("fit_for") else 0.5
+				if slot == "GK" and str(p.position) != "GK":
 					fit *= 0.5
 				var v: float = float(p.overall) * fit
 				if v > best_v:
@@ -67,9 +74,20 @@ static func choose_formation(world, club) -> String:
 static func choose_tactics(world, club, opponent = null, is_home: bool = false) -> Dictionary:
 	## Pre-match instructions from reputation gap, squad profile and a stable
 	## per-club personality seed.
-	var opp_rep: float = float(opponent.reputation) if opponent != null else _league_avg_rep(world, club.league_id)
+	if club == null:
+		return {
+			"mentality": 3,
+			"pressing": 3,
+			"tempo": 3,
+			"width": 3,
+			"passing_risk": 3,
+		}
+	var league_id: String = str(club.league_id) if club.league_id != null else ""
+	var opp_rep: float = float(opponent.reputation) if opponent != null else _league_avg_rep(world, league_id)
 	var diff: float = float(club.reputation) - opp_rep + (2.0 if is_home else 0.0)
-	var seed_hash: int = absi(hash(club.id + "|" + str(world.season)))
+	var season_tag: String = str(world.season) if world != null else "0"
+	var club_id: String = str(club.id)
+	var seed_hash: int = absi(hash(club_id + "|" + season_tag))
 	var jitter: int = (seed_hash % 3) - 1  # -1, 0, +1
 	var style_bias: int = seed_hash % 5 # stable club personality (0..4)
 
@@ -77,12 +95,18 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 	var athletic := 0.0
 	var technical := 0.0
 	var n := 0
-	for pid in club.player_ids:
-		var p = world.players.get(pid)
+	var players: Dictionary = world.players if world != null and world.players is Dictionary else {}
+	var player_ids: Array = club.player_ids if club.player_ids is Array else []
+	for pid in player_ids:
+		var p = players.get(pid)
 		if p == null or str(p.position) == "GK":
 			continue
-		athletic += float(p.attr("stamina")) * 0.5 + float(p.attr("work_rate")) * 0.3 + float(p.attr("natural_fitness")) * 0.2
-		technical += float(p.attr("passing")) * 0.4 + float(p.attr("first_touch")) * 0.3 + float(p.attr("composure")) * 0.3
+		if p.has_method("attr"):
+			athletic += float(p.attr("stamina")) * 0.5 + float(p.attr("work_rate")) * 0.3 + float(p.attr("natural_fitness")) * 0.2
+			technical += float(p.attr("passing")) * 0.4 + float(p.attr("first_touch")) * 0.3 + float(p.attr("composure")) * 0.3
+		else:
+			athletic += float(p.overall)
+			technical += float(p.overall)
 		n += 1
 	var ath_avg: float = athletic / maxf(1.0, float(n))
 	var tech_avg: float = technical / maxf(1.0, float(n))
@@ -162,21 +186,28 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 
 
 static func _league_avg_rep(world, league_id: String) -> float:
-	var key := "avgrep:" + league_id
-	if world.strength_cache.has(key):
-		return float(world.strength_cache[key])
-	var l = world.leagues.get(league_id)
-	if l == null or l.club_ids.is_empty():
+	if world == null:
 		return 60.0
+	var key := "avgrep:" + str(league_id)
+	var cache = world.strength_cache if world.strength_cache is Dictionary else null
+	if cache != null and cache.has(key):
+		return float(cache[key])
+	var leagues = world.leagues if world.leagues is Dictionary else {}
+	var l = leagues.get(league_id)
+	var club_ids: Array = l.club_ids if l != null and l.club_ids is Array else []
+	if club_ids.is_empty():
+		return 60.0
+	var clubs = world.clubs if world.clubs is Dictionary else {}
 	var total := 0.0
 	var n := 0
-	for cid in l.club_ids:
-		var c = world.clubs.get(cid)
+	for cid in club_ids:
+		var c = clubs.get(cid)
 		if c != null:
 			total += float(c.reputation)
 			n += 1
 	var avg: float = total / maxf(1.0, float(n))
-	world.strength_cache[key] = avg
+	if cache != null:
+		cache[key] = avg
 	return avg
 
 
@@ -184,12 +215,15 @@ static func _instruction_for(slot: String, p, tactics: Dictionary) -> String:
 	## One player's duty from his slot, the manager's team instructions and his
 	## own profile. Every branch returns a catalogue instruction, so the AI's
 	## choices flow through the same bounded factors as the user's.
-	var mentality: int = clampi(int(tactics.get("mentality", 3)), 1, 5)
-	var pressing: int = clampi(int(tactics.get("pressing", 3)), 1, 5)
-	var tempo: int = clampi(int(tactics.get("tempo", 3)), 1, 5)
-	var width: int = clampi(int(tactics.get("width", 3)), 1, 5)
-	var risk: int = clampi(int(tactics.get("passing_risk", 3)), 1, 5)
-	var fit_slot: String = slot
+	if p == null:
+		return Instructions.DEFAULT
+	var tac: Dictionary = tactics if tactics is Dictionary else {}
+	var mentality: int = clampi(int(tac.get("mentality", 3)), 1, 5)
+	var pressing: int = clampi(int(tac.get("pressing", 3)), 1, 5)
+	var tempo: int = clampi(int(tac.get("tempo", 3)), 1, 5)
+	var width: int = clampi(int(tac.get("width", 3)), 1, 5)
+	var risk: int = clampi(int(tac.get("passing_risk", 3)), 1, 5)
+	var fit_slot: String = str(slot)
 	if fit_slot == "":
 		fit_slot = str(p.position)
 	match fit_slot:
@@ -203,7 +237,8 @@ static func _instruction_for(slot: String, p, tactics: Dictionary) -> String:
 			if mentality <= 2:
 				return "defend"
 			if pressing >= 4:
-				return "tight" if int(p.attr("anticipation")) >= 55 else "defend"
+				var anticipation: int = int(p.attr("anticipation")) if p.has_method("attr") else int(p.overall)
+				return "tight" if anticipation >= 55 else "defend"
 			if tempo <= 2 and risk <= 2:
 				return "zonal"
 			return Instructions.DEFAULT
@@ -278,12 +313,18 @@ static func instructions_for(world, lineup: Array, slots: Array, tactics: Dictio
 	## defender and a winger like a winger. Reused for the pre-match plan and
 	## for the half-time refresh when the AI changes shape or tactics.
 	var out := {}
+	if world == null or lineup == null or slots == null:
+		return out
+	var players: Dictionary = world.players if world.players is Dictionary else {}
+	var tac: Dictionary = tactics if tactics is Dictionary else {}
 	for i in range(mini(lineup.size(), slots.size())):
 		var pid: String = str(lineup[i])
-		var p = world.players.get(pid)
+		if pid == "":
+			continue
+		var p = players.get(pid)
 		if p == null:
 			continue
-		var iid: String = _instruction_for(str(slots[i]), p, tactics)
+		var iid: String = _instruction_for(str(slots[i]), p, tac)
 		if iid != Instructions.DEFAULT:
 			out[pid] = iid
 	return out
@@ -295,42 +336,56 @@ static func choose_instructions(world, club, opponent = null, is_home: bool = fa
 	## sensible duty by position so substitutes carry their own instruction.
 	## Deterministic.
 	var out := {}
-	if club == null:
+	if world == null or club == null:
 		return out
-	var slots: Array = club.slot_list()
-	var xi: Array = club.best_xi(world.players)
+	var players: Dictionary = world.players if world.players is Dictionary else {}
+	var slots: Array = club.slot_list() if club.has_method("slot_list") else []
+	if not (slots is Array):
+		slots = []
+	var xi: Array = club.best_xi(players) if club.has_method("best_xi") else []
+	if not (xi is Array):
+		xi = []
 	var on_pitch := {}
-	var tac: Dictionary = club.tactics
+	var tac_raw = club.tactics if club.tactics != null else {}
+	var tac: Dictionary = tac_raw if tac_raw is Dictionary else {}
 	for i in range(mini(xi.size(), slots.size())):
 		var pid: String = str(xi[i])
+		if pid == "":
+			continue
 		on_pitch[pid] = true
-		var p = world.players.get(pid)
+		var p = players.get(pid)
 		if p == null:
 			continue
 		var iid: String = _instruction_for(str(slots[i]), p, tac)
 		if iid != Instructions.DEFAULT:
 			out[pid] = iid
-	for pid in club.player_ids:
-		if on_pitch.has(pid):
+	var player_ids: Array = club.player_ids if club.player_ids is Array else []
+	for pid in player_ids:
+		var sid: String = str(pid)
+		if sid == "" or on_pitch.has(sid):
 			continue
-		var pb = world.players.get(pid)
+		var pb = players.get(sid)
 		if pb == null or int(pb.injury_days) > 0:
 			continue
 		var iid_b: String = _instruction_for(str(pb.position), pb, tac)
 		if iid_b != Instructions.DEFAULT:
-			out[pid] = iid_b
+			out[sid] = iid_b
 	return out
 
 
 static func prepare_club(world, club, opponent = null, is_home: bool = false) -> Dictionary:
 	## AI manager sets formation, team instructions and individual duties before
 	## a match. Returns the individual instruction plan for the match plan.
+	if world == null or club == null:
+		return {}
 	club.formation = choose_formation(world, club)
 	club.tactics = choose_tactics(world, club, opponent, is_home)
 	return choose_instructions(world, club, opponent, is_home)
 
 
 static func manager_quality(club) -> float:
+	if club == null:
+		return 0.65
 	return clampf(0.62 + float(club.reputation) / 260.0, 0.65, 1.0)
 
 
@@ -355,12 +410,20 @@ static func adaptation_multipliers(score_diff: int, minute: int, quality: float)
 
 static func weekly_tactics(world, rng, user_club_id: String = "") -> void:
 	## Refresh AI formations/tactics for every league (cheap heuristic).
-	for lid in world.league_order:
-		var l = world.leagues[lid]
-		for cid in l.club_ids:
-			if cid == user_club_id:
+	if world == null:
+		return
+	var league_order: Array = world.league_order if world.league_order is Array else []
+	var leagues: Dictionary = world.leagues if world.leagues is Dictionary else {}
+	var clubs: Dictionary = world.clubs if world.clubs is Dictionary else {}
+	for lid in league_order:
+		var l = leagues.get(lid)
+		if l == null:
+			continue
+		var club_ids: Array = l.club_ids if l.club_ids is Array else []
+		for cid in club_ids:
+			if str(cid) == user_club_id:
 				continue
-			var c = world.clubs.get(cid)
+			var c = clubs.get(cid)
 			if c == null:
 				continue
 			c.formation = choose_formation(world, c)
@@ -373,7 +436,8 @@ static func adapt_tactics_in_match(tactics: Dictionary, score_diff: int, minute:
 	## the score, time remaining, man advantage/disadvantage and squad fatigue.
 	## Returns a NEW tactics dict (the base is never mutated). Quality scales
 	## how strongly a good manager reacts; weak managers change little.
-	var out: Dictionary = tactics.duplicate()
+	var base: Dictionary = tactics if tactics is Dictionary else {}
+	var out: Dictionary = base.duplicate()
 	var m: int = clampi(int(out.get("mentality", 3)), 1, 5)
 	var pr: int = clampi(int(out.get("pressing", 3)), 1, 5)
 	var te: int = clampi(int(out.get("tempo", 3)), 1, 5)
@@ -431,81 +495,115 @@ static func adapt_tactics_in_match(tactics: Dictionary, score_diff: int, minute:
 
 
 static func _club_rep(world, club_id: String) -> float:
-	var c = world.clubs.get(club_id)
+	if world == null:
+		return 60.0
+	var clubs = world.clubs if world.clubs is Dictionary else {}
+	var c = clubs.get(club_id)
 	return float(c.reputation) if c != null else 60.0
 
 
 # ------------------------------------------------------------------ AI transfer market
 
 static func _group_of(pos: String) -> String:
-	if pos == "GK":
-		return "GK"
-	if pos in ["DC", "DL", "DR"]:
-		return "DEF"
-	if pos in ["DM", "MC", "ML", "MR"]:
-		return "MID"
-	return "ATT"
+	match str(pos):
+		"GK":
+			return "GK"
+		"DC", "DL", "DR":
+			return "DEF"
+		"DM", "MC", "ML", "MR":
+			return "MID"
+		_:
+			return "ATT"
 
 
 static func _group_needs(world, club) -> Array:
 	## Position groups ranked from weakest to strongest (by count and quality).
+	var groups: Array = ["GK", "DEF", "MID", "ATT"]
+	if world == null or club == null:
+		return groups
 	var counts := {"GK": 0, "DEF": 0, "MID": 0, "ATT": 0}
 	var quality := {"GK": 0.0, "DEF": 0.0, "MID": 0.0, "ATT": 0.0}
-	for pid in club.player_ids:
-		var p = world.players.get(pid)
+	var players: Dictionary = world.players if world.players is Dictionary else {}
+	var player_ids: Array = club.player_ids if club.player_ids is Array else []
+	for pid in player_ids:
+		var p = players.get(pid)
 		if p == null:
 			continue
-		var g := _group_of(p.position)
+		var g := _group_of(str(p.position))
 		counts[g] += 1
 		quality[g] += float(p.overall)
-	for g in ["GK", "DEF", "MID", "ATT"]:
-		if counts[g] > 0:
-			quality[g] /= float(counts[g])
+	for g in groups:
+		if int(counts[g]) > 0:
+			quality[g] = float(quality[g]) / float(counts[g])
 	# Ideal minimum counts: GK 2, DEF 6, MID 6, ATT 4
 	var need := {}
-	for g in ["GK", "DEF", "MID", "ATT"]:
+	var rep: float = float(club.reputation)
+	for g in groups:
 		var ideal: int = {"GK": 2, "DEF": 6, "MID": 6, "ATT": 4}[g]
-		need[g] = float(ideal - counts[g]) * 4.0 + (float(club.reputation) * 0.55 - quality[g]) * 0.6 + counts[g] * 0.15
-	var groups: Array = ["GK", "DEF", "MID", "ATT"]
-	groups.sort_custom(func(a, b): return float(need[a]) > float(need[b]))
+		var c: int = int(counts[g])
+		need[g] = float(ideal - c) * 4.0 + (rep * 0.55 - float(quality[g])) * 0.6 + float(c) * 0.15
+	groups.sort_custom(func(a, b):
+		var na: float = float(need.get(a, 0.0))
+		var nb: float = float(need.get(b, 0.0))
+		if is_equal_approx(na, nb):
+			return str(a) < str(b)
+		return na > nb)
 	return groups
 
 
 static func _ai_fee(world, player, seller) -> int:
 	## Slightly simpler/faster asking price for AI-to-AI deals.
+	if player == null:
+		return 0
 	var mult := 1.15
 	if int(player.potential) - int(player.overall) >= 8:
 		mult += 0.12
 	if int(player.age) <= 23:
 		mult += 0.10
-	if seller != null and seller.reputation >= int(player.overall):
+	if seller != null and float(seller.reputation) >= float(player.overall):
 		mult += 0.15
 	return int(float(player.value) * mult / 1000.0) * 1000
 
 
 static func _pick_seller_player(world, buyer, group: String, max_fee: int, rng, user_club_id: String):
 	## Samples clubs and returns {player, seller, fee} or {}.
-	var club_ids: Array = world.clubs.keys()
+	if world == null or buyer == null or rng == null:
+		return {}
+	var clubs: Dictionary = world.clubs if world.clubs is Dictionary else {}
+	var players: Dictionary = world.players if world.players is Dictionary else {}
+	var club_ids: Array = clubs.keys()
+	club_ids.sort() # deterministic sampling order
+	if club_ids.is_empty():
+		return {}
 	var best = null
-	var best_fee := 0
+	var _best_fee := 0
 	for _try in range(26):
-		var sid: String = club_ids[rng.range_i(0, club_ids.size() - 1)]
-		if sid == buyer.id or sid == user_club_id:
+		var sid: String = str(club_ids[rng.range_i(0, club_ids.size() - 1)])
+		if sid == str(buyer.id) or sid == user_club_id:
 			continue
-		var seller = world.clubs[sid]
-		if seller.player_ids.size() <= 18:
+		var seller = clubs.get(sid)
+		if seller == null:
 			continue
-		if _group_needs(world, seller).find(group) == 0 and seller.player_ids.size() < 24:
+		var seller_ids: Array = seller.player_ids if seller.player_ids is Array else []
+		if seller_ids.size() <= 18:
+			continue
+		var seller_needs: Array = _group_needs(world, seller)
+		if not seller_needs.is_empty() and str(seller_needs[0]) == group and seller_ids.size() < 24:
 			continue
 		var cands: Array = []
-		for pid in seller.player_ids:
-			var p = world.players[pid]
-			if _group_of(p.position) != group:
+		for pid in seller_ids:
+			var p = players.get(pid)
+			if p == null:
 				continue
-			if p.age >= 34:
+			if _group_of(str(p.position)) != group:
+				continue
+			if int(p.age) >= 34:
 				continue
 			var fee := _ai_fee(world, p, seller)
-			if fee > max_fee or fee > seller.budget / 3 + 1_500_000 and fee > 12_000_000:
+			if fee <= 0 or fee > max_fee:
+				continue
+			# Avoid draining small sellers unless the fee is modest.
+			if fee > int(seller.budget) / 3 + 1_500_000 and fee > 12_000_000:
 				continue
 			cands.append([p, fee])
 		if cands.is_empty():
@@ -513,15 +611,22 @@ static func _pick_seller_player(world, buyer, group: String, max_fee: int, rng, 
 		var pick: Array = cands[rng.range_i(0, cands.size() - 1)]
 		# Prefer players close to the buyer's level but affordable.
 		var target_ovr: float = float(buyer.reputation) * 0.82
-		var best_local = pick
+		var best_local: Array = pick
 		var best_diff: float = absf(float(pick[0].overall) - target_ovr)
 		for c in cands:
-			var d: float = absf(float(c[0].overall) - target_ovr) + float(c[1]) / 120_000_000.0
-			if d < best_diff:
+			var cand_player = c[0]
+			if cand_player == null:
+				continue
+			var d: float = absf(float(cand_player.overall) - target_ovr) + float(c[1]) / 120_000_000.0
+			var best_player = best_local[0] if best_local.size() > 0 else null
+			var best_id: String = str(best_player.id) if best_player != null else ""
+			if d < best_diff or (is_equal_approx(d, best_diff) and best_player != null and str(cand_player.id) < best_id):
 				best_diff = d
 				best_local = c
+		if best_local.is_empty() or best_local[0] == null:
+			continue
 		best = {"player": best_local[0], "seller": seller, "fee": int(best_local[1])}
-		best_fee = int(best_local[1])
+		_best_fee = int(best_local[1])
 		break
 	if best == null:
 		return {}
@@ -530,66 +635,110 @@ static func _pick_seller_player(world, buyer, group: String, max_fee: int, rng, 
 
 static func ai_transfer(world, buyer, seller, player, fee: int) -> bool:
 	## Executes an AI-to-AI move with budget and squad-size checks.
-	if buyer == null or seller == null or player == null:
+	if world == null or buyer == null or seller == null or player == null:
 		return false
-	if buyer.id == seller.id or buyer.id == player.club_id:
+	var buyer_id: String = str(buyer.id)
+	var seller_id: String = str(seller.id)
+	var player_id: String = str(player.id)
+	if buyer_id == "" or seller_id == "" or player_id == "":
 		return false
-	if buyer.player_ids.size() >= Transfers.MAX_AI_SQUAD:
+	if buyer_id == seller_id:
 		return false
-	if seller.player_ids.size() <= Transfers.MIN_SQUAD + 1:
+	# Ownership/squad integrity checks prevent corrupt cross-club moves.
+	if str(player.club_id) != seller_id:
 		return false
-	if fee > buyer.budget or fee < 0:
+	var buyer_ids: Array = buyer.player_ids if buyer.player_ids is Array else []
+	var seller_ids: Array = seller.player_ids if seller.player_ids is Array else []
+	if not seller_ids.has(player_id):
 		return false
-	buyer.budget -= fee
-	seller.budget += fee
-	seller.player_ids.erase(player.id)
-	player.club_id = buyer.id
+	if buyer_ids.has(player_id):
+		return false
+	if buyer_ids.size() >= Transfers.MAX_AI_SQUAD:
+		return false
+	if seller_ids.size() <= Transfers.MIN_SQUAD + 1:
+		return false
+	var safe_fee: int = maxi(0, int(fee))
+	if int(buyer.budget) < safe_fee:
+		return false
+	buyer.budget = int(buyer.budget) - safe_fee
+	seller.budget = int(seller.budget) + safe_fee
+	seller_ids.erase(player_id)
+	buyer_ids.append(player_id)
+	player.club_id = buyer_id
 	player.squad_number = Transfers._free_number(world, buyer)
-	player.morale = mini(100, int(player.morale) + 6)
-	player.contract_years = maxi(player.contract_years, 3)
-	buyer.player_ids.append(player.id)
-	world.invalidate_strength(buyer.id)
-	world.invalidate_strength(seller.id)
+	player.morale = clampi(int(player.morale) + 6, 1, 100)
+	player.contract_years = maxi(int(player.contract_years), 3)
+	# Clear stale market/installment state so post-transfer accounting stays safe.
+	Transfers._clear_listing(player)
+	Transfers._clear_installment_plan(player)
+	if world.has_method("invalidate_strength"):
+		world.invalidate_strength(buyer_id)
+		world.invalidate_strength(seller_id)
 	return true
 
 
 static func run_transfer_window(world, rng, user_club_id: String, max_deals: int, season_tag: String = "") -> Array:
 	## Simulates an AI transfer window (preseason or weekly). Returns news lines.
 	var news: Array = []
+	if world == null or rng == null:
+		return news
+	var target_deals: int = maxi(0, int(max_deals))
+	if target_deals == 0:
+		# Still allow bidding wars for already-listed/release-clause players.
+		pass
+	var clubs: Dictionary = world.clubs if world.clubs is Dictionary else {}
+	var club_ids: Array = clubs.keys()
+	club_ids.sort() # deterministic buyer sampling
+	if club_ids.is_empty():
+		return news
 	var deals := 0
 	var attempts := 0
-	var club_ids: Array = world.clubs.keys()
-	var max_attempts: int = max_deals * 14 + 20
-	while deals < max_deals and attempts < max_attempts:
+	var max_attempts: int = target_deals * 14 + 20
+	while deals < target_deals and attempts < max_attempts:
 		attempts += 1
-		var buyer = world.clubs[club_ids[rng.range_i(0, club_ids.size() - 1)]]
-		if buyer.id == user_club_id:
+		var buyer = clubs.get(str(club_ids[rng.range_i(0, club_ids.size() - 1)]))
+		if buyer == null:
 			continue
-		if buyer.player_ids.size() >= 27:
+		if str(buyer.id) == user_club_id:
 			continue
-		if buyer.budget < 1_500_000:
+		var buyer_ids: Array = buyer.player_ids if buyer.player_ids is Array else []
+		if buyer_ids.size() >= 27:
+			continue
+		if int(buyer.budget) < 1_500_000:
 			continue
 		var groups: Array = _group_needs(world, buyer)
-		var group: String = groups[0]
-		var max_fee: int = mini(buyer.budget, int(float(buyer.budget) * 0.45) + 1_000_000)
+		var group: String = str(groups[0]) if not groups.is_empty() else "MID"
+		var max_fee: int = mini(int(buyer.budget), int(float(buyer.budget) * 0.45) + 1_000_000)
+		if max_fee <= 0:
+			continue
 		var deal: Dictionary = _pick_seller_player(world, buyer, group, max_fee, rng, user_club_id)
 		if deal.is_empty():
 			continue
-		var player = deal["player"]
-		var seller = deal["seller"]
-		var fee: int = int(deal["fee"])
+		var player = deal.get("player")
+		var seller = deal.get("seller")
+		var fee: int = int(deal.get("fee", 0))
+		if player == null or seller == null:
+			continue
 		if not ai_transfer(world, buyer, seller, player, fee):
 			continue
 		deals += 1
-		if fee >= 6_000_000 or buyer.reputation >= 78 or seller.reputation >= 78:
+		if fee >= 6_000_000 or float(buyer.reputation) >= 78.0 or float(seller.reputation) >= 78.0:
 			news.append("Transfer: %s joins %s from %s for %s." % [player.full_name(), buyer.name, seller.name, Transfers._short_money(fee)])
 	# AI bidding war: clubs compete for listed players and release-clause players.
-	for pid in world.players.keys():
-		var p = world.players[pid]
-		if p == null or not p.transfer_listed and not Transfers.release_clause_active(p):
+	var players: Dictionary = world.players if world.players is Dictionary else {}
+	var player_ids: Array = players.keys()
+	player_ids.sort() # deterministic bidding-war scan (RNG consumption)
+	for pid in player_ids:
+		var p = players.get(pid)
+		if p == null:
 			continue
-		var war_news: Array = ai_bidding_war(world, rng, p.id, user_club_id)
-		news.append_array(war_news)
+		var listed: bool = bool(p.transfer_listed)
+		var clause_active: bool = Transfers.release_clause_active(p)
+		if not listed and not clause_active:
+			continue
+		var war_news: Array = ai_bidding_war(world, rng, str(p.id), user_club_id)
+		if not war_news.is_empty():
+			news.append_array(war_news)
 	return news
 
 
@@ -597,38 +746,59 @@ static func ensure_squad_valid(world, rng, user_club_id: String = "") -> Array:
 	## Fills AI squads that are short (or missing a goalkeeper) with academy
 	## players. Returns news lines for notable call-ups.
 	var news: Array = []
-	for cid in world.clubs.keys():
-		if cid == user_club_id:
+	if world == null or rng == null:
+		return news
+	var clubs: Dictionary = world.clubs if world.clubs is Dictionary else {}
+	var players: Dictionary = world.players if world.players is Dictionary else {}
+	var club_ids: Array = clubs.keys()
+	club_ids.sort() # deterministic repair order (RNG consumption)
+	for cid in club_ids:
+		var club_id: String = str(cid)
+		if club_id == user_club_id:
 			continue
-		var club = world.clubs[cid]
+		var club = clubs.get(club_id)
+		if club == null:
+			continue
+		var squad_ids: Array = club.player_ids if club.player_ids is Array else []
 		var has_gk := false
-		for pid in club.player_ids:
-			var p = world.players.get(pid)
-			if p != null and p.position == "GK":
+		for pid in squad_ids:
+			var p = players.get(pid)
+			if p != null and str(p.position) == "GK":
 				has_gk = true
 				break
-		if club.player_ids.size() >= Transfers.MIN_SQUAD + 1 and has_gk:
+		if squad_ids.size() >= Transfers.MIN_SQUAD + 1 and has_gk:
 			continue
 		if not has_gk:
 			_add_academy_player(world, club, "GK", rng)
-		while club.player_ids.size() < Transfers.MIN_SQUAD + 2:
+			squad_ids = club.player_ids if club.player_ids is Array else squad_ids
+		var guard := 0
+		while squad_ids.size() < Transfers.MIN_SQUAD + 2 and guard < 40:
+			guard += 1
 			var pos: String = ["DC", "DL", "DR", "MC", "DM", "AML", "AMR", "ST"][rng.range_i(0, 7)]
-			_add_academy_player(world, club, pos, rng)
-		world.invalidate_strength(cid)
+			var created = _add_academy_player(world, club, pos, rng)
+			if created == null:
+				break
+			squad_ids = club.player_ids if club.player_ids is Array else squad_ids
+		if world.has_method("invalidate_strength"):
+			world.invalidate_strength(club_id)
 	return news
 
 
 static func _add_academy_player(world, club, pos: String, rng) -> PlayerData:
+	if world == null or club == null or rng == null:
+		return null
+	if not world.has_method("next_player_id"):
+		return null
 	var p = PlayerData.new()
-	p.id = world.next_player_id()
+	p.id = str(world.next_player_id())
 	var first_pool: Array = ["Luca", "Mateo", "Noah", "Elias", "Emre", "Can", "Liam", "Oscar", "Hugo", "Adam", "Leo", "Marco", "Ivan", "Diego", "Yusuf", "Kaan"]
 	var last_pool: Array = ["Silva", "Costa", "Yılmaz", "Demir", "Rossi", "Müller", "García", "Martin", "Dubois", "Bakker", "Novak", "Horvat", "King", "Walker", "Cruz", "Sato"]
 	p.first_name = first_pool[rng.range_i(0, first_pool.size() - 1)]
 	p.last_name = last_pool[rng.range_i(0, last_pool.size() - 1)]
-	p.country = club.country
-	p.position = pos
+	p.country = str(club.country)
+	p.position = str(pos)
 	p.age = rng.range_i(17, 20)
-	p.club_id = club.id
+	p.club_id = str(club.id)
 	p.foot = "Left" if rng.chance(0.22) else "Right"
 	p.squad_number = Transfers._free_number(world, club)
 	p.personality = {"ambition": rng.range_i(40, 85), "loyalty": rng.range_i(45, 85), "temperament": rng.range_i(35, 75), "professionalism": rng.range_i(40, 85)}
@@ -637,7 +807,7 @@ static func _add_academy_player(world, club, pos: String, rng) -> PlayerData:
 	for i in range(PlayerData.ATTR_KEYS.size()):
 		var key: String = PlayerData.ATTR_KEYS[i]
 		var v: float = target + rng.range_f(-7.0, 7.0)
-		if key in PlayerData.GK_KEYS and pos != "GK":
+		if key in PlayerData.GK_KEYS and str(pos) != "GK":
 			v = target - 45.0 + rng.range_f(-6.0, 6.0)
 		elif key in PlayerData.GK_KEYS:
 			v = target - 4.0 + rng.range_f(-5.0, 5.0)
@@ -649,7 +819,11 @@ static func _add_academy_player(world, club, pos: String, rng) -> PlayerData:
 	p.morale = 75
 	p.form = 60
 	p.fitness = 100
+	if not (world.players is Dictionary):
+		world.players = {}
 	world.players[p.id] = p
+	if not (club.player_ids is Array):
+		club.player_ids = []
 	club.player_ids.append(p.id)
 	return p
 
@@ -660,50 +834,78 @@ static func ai_bidding_war(world, rng, player_id: String, user_club_id: String =
 	## Multiple AI clubs compete for a player on the transfer list or with a
 	## release clause. Returns news lines about the bidding war.
 	var lines: Array = []
-	var player = world.players.get(player_id)
+	if world == null or rng == null:
+		return lines
+	var players: Dictionary = world.players if world.players is Dictionary else {}
+	var clubs: Dictionary = world.clubs if world.clubs is Dictionary else {}
+	var player = players.get(str(player_id))
 	if player == null:
 		return lines
-	var club = world.clubs.get(player.club_id)
-	if club == null:
+	var seller_id: String = str(player.club_id)
+	if seller_id == "" or seller_id == user_club_id:
 		return lines
-	if not player.transfer_listed and not Transfers.release_clause_active(player):
+	var seller = clubs.get(seller_id)
+	if seller == null:
 		return lines
-	var asking: int = Transfers.asking_price(world, player)
+	var seller_ids: Array = seller.player_ids if seller.player_ids is Array else []
+	if not seller_ids.has(str(player.id)):
+		return lines
+	var listed: bool = bool(player.transfer_listed)
+	var clause_active: bool = Transfers.release_clause_active(player)
+	if not listed and not clause_active:
+		return lines
+	var asking: int = maxi(0, int(Transfers.asking_price(world, player)))
+	if asking <= 0:
+		return lines
 	var interested: Array = []
-	for cid in world.clubs.keys():
-		if cid == player.club_id or cid == user_club_id:
+	var club_ids: Array = clubs.keys()
+	club_ids.sort() # deterministic RNG consumption order
+	for cid in club_ids:
+		var bidder_id: String = str(cid)
+		if bidder_id == seller_id or bidder_id == user_club_id:
 			continue
-		var c = world.clubs[cid]
-		if c == null or int(c.player_ids.size()) >= Transfers.MAX_AI_SQUAD:
+		var c = clubs.get(bidder_id)
+		if c == null:
 			continue
-		if int(c.budget) < asking * 0.5:
+		var bidder_ids: Array = c.player_ids if c.player_ids is Array else []
+		if bidder_ids.size() >= Transfers.MAX_AI_SQUAD:
+			continue
+		if int(c.budget) < int(float(asking) * 0.5):
 			continue
 		# Club interest based on squad need.
-		var group = _group_of(player.position)
+		var group = _group_of(str(player.position))
 		var needs = _group_needs(world, c)
 		var want: float = 1.0
-		if needs.find(group) == 0:
+		if not needs.is_empty() and str(needs[0]) == group:
 			want = 2.0  # urgent need
-		elif needs.find(group) == 1:
+		elif needs.size() > 1 and str(needs[1]) == group:
 			want = 1.25
 		# Random element: some clubs are more aggressive.
 		var roll: float = rng.randf()
-		if roll < 0.25 * want:
+		if roll < 0.40 * want:
 			interested.append(c)
-	interested.sort_custom(func(a, b): return int(b.budget) > int(a.budget))
 	if interested.size() < 2:
 		return lines  # No war needs fewer than 2 bidders.
+	interested.sort_custom(func(a, b):
+		var ba: int = int(a.budget)
+		var bb: int = int(b.budget)
+		if ba == bb:
+			return str(a.id) < str(b.id)
+		return bb < ba)
 	# The highest-budget club wins at a price above asking.
 	var winner = interested[0]
+	if winner == null:
+		return lines
 	var winning_fee: int = int(float(asking) * (1.0 + 0.10 * float(interested.size() - 1)))
-	winning_fee = int(winning_fee / 1000.0) * 1000
-	if int(winner.budget) < winning_fee:
+	winning_fee = maxi(asking, int(winning_fee / 1000.0) * 1000)
+	var agent_fee: int = maxi(0, int(Transfers.agent_fee_on_transfer(winning_fee, player)))
+	# Transfer-window safety: require budget room for both transfer fee and agent fee.
+	if int(winner.budget) < winning_fee + agent_fee:
 		return lines
 	# Execute the transfer.
-	var result = ai_transfer(world, winner, club, player, winning_fee)
+	var result = ai_transfer(world, winner, seller, player, winning_fee)
 	if result:
-		var agent_fee: int = Transfers.agent_fee_on_transfer(winning_fee, player)
-		winner.budget -= agent_fee
-		lines.append("%s won the bidding war for %s, paying %s to %s." % [winner.id, player.short_name(), Transfers._short_money(winning_fee), club.id])
-		lines.append("%s beat %d other clubs in the auction." % [winner.id, interested.size() - 1])
+		winner.budget = int(winner.budget) - agent_fee
+		lines.append("%s won the bidding war for %s, paying %s to %s." % [str(winner.id), player.short_name(), Transfers._short_money(winning_fee), str(seller.id)])
+		lines.append("%s beat %d other clubs in the auction." % [str(winner.id), interested.size() - 1])
 	return lines

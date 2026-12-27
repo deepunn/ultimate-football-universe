@@ -49,6 +49,7 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"GOOOL! %s affetmiyor, skor %s! (%d')" % [who, score, minute],
 					"GOOOL! %s vuruşuyla fileleri havalandırıyor! %s (%d')" % [who, score, minute],
 					"GOOOL! %s takımını öne taşıyan golü atıyor: %s (%d')" % [who, score, minute],
+					"GOOOL! %s soğukkanlı bir vuruşla ağları buluyor! %s (%d')" % [who, score, minute],
 				]
 			else:
 				goals = [
@@ -57,6 +58,7 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"GOAL! %s finishes it clinically. %s (%d')" % [who, score, minute],
 					"GOAL! %s puts it away for %s. %s (%d')" % [who, team_name, score, minute],
 					"GOAL! %s makes no mistake. The score is now %s. (%d')" % [who, score, minute],
+					"GOAL! %s tucks it home with real composure. %s (%d')" % [who, score, minute],
 				]
 			return _pick(goals, pick)
 		"save":
@@ -64,9 +66,10 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 			if tr:
 				saves = [
 					"%d' Harika kurtarış! %s gole izin vermiyor." % [minute, who],
-					"%d' %s çok kritik bir pozisyonda devleşiyor." % [minute, who],
+					"%d' %s kritik bir pozisyonda devleşiyor." % [minute, who],
 					"%d' %s son anda müdahale ediyor, tehlike geçiyor." % [minute, who],
-					"%d' %s vuruşu çıkarmayı başarıyor." % [minute, who],
+					"%d' %s güçlü vuruşu çıkarmayı başarıyor." % [minute, who],
+					"%d' Müthiş refleks! %s topu uzaklaştırıyor." % [minute, who],
 				]
 			else:
 				saves = [
@@ -74,6 +77,7 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"%d' %s reacts brilliantly and denies the chance." % [minute, who],
 					"%d' %s gets down well to make the stop." % [minute, who],
 					"%d' Denied by %s, a crucial intervention." % [minute, who],
+					"%d' What a save from %s, that was heading in." % [minute, who],
 				]
 			return _pick(saves, pick)
 		"miss":
@@ -82,8 +86,9 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 				misses = [
 					"%d' %s için net fırsat, ama isabet yok." % [minute, who],
 					"%d' %s vuruşunu çerçeveye gönderemiyor." % [minute, who],
-					"%d' %s bu pozisyonda topu dışarı atıyor." % [minute, who],
-					"%d' %s'den gelen vuruş hedefi bulmuyor." % [minute, who],
+					"%d' %s bu pozisyonda topu dışarı yolluyor." % [minute, who],
+					"%d' %s vuruşunda isabet yok." % [minute, who],
+					"%d' %s vuruşu az farkla dışarıda kalıyor." % [minute, who],
 				]
 			else:
 				misses = [
@@ -91,6 +96,7 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"%d' A real chance for %s, dragged just wide." % [minute, who],
 					"%d' %s can't keep the effort on target." % [minute, who],
 					"%d' Off target from %s after a promising move." % [minute, who],
+					"%d' %s lets fly, but it drifts wide." % [minute, who],
 				]
 			return _pick(misses, pick)
 		"yellow":
@@ -98,7 +104,7 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 			if tr:
 				yellows = [
 					"%d' %s sarı kart görüyor." % [minute, who],
-					"%d' Hakem %s'e ihtar kartını gösteriyor." % [minute, who],
+					"%d' Hakem %s için sarı kartı çıkarıyor." % [minute, who],
 					"%d' %s bu faulün ardından sarı kartla cezalandırılıyor." % [minute, who],
 					"%d' Sert müdahale: %s sarı kartla uyarılıyor." % [minute, who],
 				]
@@ -116,7 +122,7 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 				reds = [
 					"%d' KIRMIZI KART! %s oyun dışı kalıyor." % [minute, who],
 					"%d' %s kırmızı kart görüyor, %s 10 kişi kalıyor." % [minute, who, team_name],
-					"%d' Hakem %s'e kırmızıyı gösteriyor!" % [minute, who],
+					"%d' Hakem %s için kırmızı kartı gösteriyor!" % [minute, who],
 					"%d' %s atılıyor, maçın dengesi değişiyor." % [minute, who],
 				]
 			else:
@@ -131,10 +137,11 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 			var offs: Array = []
 			if tr:
 				offs = [
-					"%d' Ofsayt kararı. Hücumun önü kesiliyor." % minute,
+					"%d' Ofsayt kararı. Hücum yarıda kalıyor." % minute,
 					"%d' Yan hakem bayrağını kaldırıyor: ofsayt." % minute,
 					"%d' %s atağında ofsayt bayrağı çıkıyor." % [minute, team_name],
 					"%d' Pozisyon ofsayt nedeniyle geçersiz sayılıyor." % minute,
+					"%d' Erken koşu var, ofsayt düdüğü çalıyor." % minute,
 				]
 			else:
 				offs = [
@@ -142,14 +149,15 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"%d' The flag goes up for offside." % minute,
 					"%d' %s are caught offside as the move develops." % [minute, team_name],
 					"%d' Offside called, and play is brought back." % minute,
+					"%d' Too early with the run, and it's offside." % minute,
 				]
 			return _pick(offs, pick)
 		"corner":
 			var corners: Array = []
 			if tr:
 				corners = [
-					"%d' %s için korner." % [minute, team_name],
-					"%d' Top auta gidiyor, köşe vuruşu: %s." % [minute, team_name],
+					"%d' %s için korner kazandı." % [minute, team_name],
+					"%d' Top son çizgiden çıktı, korner: %s." % [minute, team_name],
 					"%d' %s korneri kullanacak." % [minute, who],
 					"%d' %s savunması topu korneye gönderiyor." % [minute, opp_name],
 				]
@@ -159,6 +167,7 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"%d' %s will take the corner." % [minute, who],
 					"%d' Deflected behind for a %s corner." % [minute, team_name],
 					"%d' %s force a corner kick." % [minute, team_name],
+					"%d' %s win a corner after sustained pressure." % [minute, team_name],
 				]
 			return _pick(corners, pick)
 		"freekick":
@@ -169,6 +178,7 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"%d' Faul sonrası topun başına %s geçiyor." % [minute, who],
 					"%d' %s lehine serbest vuruş verildi." % [minute, team_name],
 					"%d' %s serbest vuruşu kullanacak." % [minute, who],
+					"%d' Bu pozisyonda %s için iyi bir duran top fırsatı." % [minute, team_name],
 				]
 			else:
 				fks = [
@@ -176,6 +186,7 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"%d' %s stands over the free kick." % [minute, who],
 					"%d' A free kick in a promising area for %s." % [minute, team_name],
 					"%d' %s will take the set piece." % [minute, who],
+					"%d' A handy free kick for %s in a dangerous spot." % [minute, team_name],
 				]
 			return _pick(fks, pick)
 		"penalty":
@@ -186,6 +197,7 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"%d' Penaltı kararı! %s için büyük fırsat." % [minute, team_name],
 					"%d' PENALTI! %s topun başına geliyor." % [minute, who],
 					"%d' Hakem penaltı noktasını gösteriyor, %s atışı kullanacak." % [minute, who],
+					"%d' PENALTI! %s bu golden dönen fırsatı değerlendirmek isteyecek." % [minute, who],
 				]
 			else:
 				pens = [
@@ -193,16 +205,18 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"%d' Penalty awarded to %s. A massive chance." % [minute, team_name],
 					"%d' PENALTY! %s has the opportunity from twelve yards." % [minute, who],
 					"%d' Spot kick for %s, and %s will take it." % [minute, team_name, who],
+					"%d' PENALTY! A golden chance here for %s." % [minute, team_name],
 				]
 			return _pick(pens, pick)
 		"injury":
 			var inj: Array = []
 			if tr:
 				inj = [
-					"%d' %s sakatlık geçiriyor, oyun durdu." % [minute, who],
+					"%d' %s sakatlanıyor, oyun durdu." % [minute, who],
 					"%d' %s yerde kaldı, sağlık ekibi sahada." % [minute, who],
 					"%d' %s devam edemeyecek gibi görünüyor." % [minute, who],
 					"%d' %s için endişe verici bir an, müdahale gerekiyor." % [minute, who],
+					"%d' Sert temas sonrası %s tedavi için kenara alınıyor." % [minute, who],
 				]
 			else:
 				inj = [
@@ -210,25 +224,52 @@ static func line(ev: Dictionary, world, home_name: String = "Home", away_name: S
 					"%d' Concern for %s as play stops for an injury." % [minute, who],
 					"%d' %s looks unable to continue after that knock." % [minute, who],
 					"%d' Injury break here, with %s receiving attention." % [minute, who],
+					"%d' %s takes a knock and the physios are called on." % [minute, who],
 				]
 			return _pick(inj, pick)
 		"sub":
 			var sub_text: String = str(ev.get("text", "")).strip_edges()
 			if sub_text == "" or sub_text.to_lower() == "substitution":
+				var subs: Array = []
 				if tr:
-					return "%d' %s oyuncu değişikliğine gidiyor." % [minute, team_name]
-				return "%d' Substitution for %s." % [minute, team_name]
+					subs = [
+						"%d' %s oyuncu değişikliğine gidiyor." % [minute, team_name],
+						"%d' %s teknik ekibinden hamle: oyuncu değişikliği." % [minute, team_name],
+					]
+				else:
+					subs = [
+						"%d' Substitution for %s." % [minute, team_name],
+						"%d' %s make a change." % [minute, team_name],
+					]
+				return _pick(subs, pick)
 			if tr:
-				return "%d' Oyuncu değişikliği: %s." % [minute, sub_text]
-			return "%d' Substitution: %s." % [minute, sub_text]
+				var named_subs: Array = [
+					"%d' Oyuncu değişikliği: %s." % [minute, sub_text],
+					"%d' %s takımında değişiklik: %s." % [minute, team_name, sub_text],
+				]
+				return _pick(named_subs, pick)
+			var named_subs_en: Array = [
+				"%d' Substitution: %s." % [minute, sub_text],
+				"%d' Change for %s: %s." % [minute, team_name, sub_text],
+			]
+			return _pick(named_subs_en, pick)
 		"half":
+			var halves: Array = []
 			if tr:
-				return "İlk yarı sona erdi."
-			return "Half-time."
+				halves = [
+					"İlk yarı sona erdi.",
+					"İlk devrenin son düdüğü geldi.",
+				]
+			else:
+				halves = [
+					"Half-time.",
+					"That's the end of the first half.",
+				]
+			return _pick(halves, pick)
 		_:
 			var fallback: String = str(ev.get("text", "")).strip_edges()
 			if fallback == "":
 				if tr:
-					return "%d' Oyun devam ediyor." % minute
-				return "%d' Play continues." % minute
-			return "%d'  %s" % [minute, fallback]
+					return "%d' Oyun sürüyor." % minute
+				return "%d' Play goes on." % minute
+			return "%d' %s" % [minute, fallback]

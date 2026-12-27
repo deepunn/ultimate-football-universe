@@ -6,6 +6,7 @@ extends Node3D
 
 signal finished
 signal halted
+signal event_applied(ev: Dictionary)
 
 const PITCH_LENGTH := 105.0
 const PITCH_WIDTH := 68.0
@@ -97,7 +98,55 @@ var last_event_minute := 0
 var last_event_team := ""
 
 
+func _reset_runtime_state() -> void:
+	_events = []
+	_event_index = 0
+	_minute = 0.0
+	_speed = 90.0 / MATCH_DURATION
+	_time = 0.0
+	_finished = false
+	_pause_at = -1.0
+	_paused = false
+	_halted_sent = false
+	_home_goals = 0
+	_away_goals = 0
+	_celebrate_timer = 0.0
+	_last_goal_minute = -1.0
+	_replay_active = false
+	_replay_until = 0.0
+	_replay_return_minute = 0.0
+	_replay_return_speed = 0.0
+	_replay_pending = 0.0
+	_scorer_rig = null
+	_last_event_side = ""
+	_frame_accum = 0.0
+	_frame_count = 0
+	_quality_checked = false
+	_last_ball_frame = 0
+	_home_rigs = []
+	_away_rigs = []
+	_home_base = []
+	_away_base = []
+	_crowd_xforms = []
+	_tl_players = PackedFloat32Array()
+	_tl_ball = PackedFloat32Array()
+	_tl_record = 5
+	_tl_frames = 0
+	_tl_ball_frames = 0
+	_home_lineup = []
+	_away_lineup = []
+	_rig_pos = []
+	_rig_speed = PackedFloat32Array()
+	_rig_phase = PackedFloat32Array()
+	_ball_smooth = Vector3.ZERO
+	_ball_pos = Vector3.ZERO
+	last_event_text = "Kick-off"
+	last_event_minute = 0
+	last_event_team = ""
+
+
 func setup(world, result: Dictionary) -> void:
+	_reset_runtime_state()
 	_world = world
 	_result = result
 	_events = result.get("events", []).duplicate(true)
@@ -996,9 +1045,20 @@ func _process(delta: float) -> void:
 	_adapt_quality(delta)
 	_time += delta
 	if _replay_active:
-		_minute = minf(_replay_until, _minute + delta * _speed)
+		var replay_target: float = _replay_until
+		if _pause_at > 0.0 and _pause_at < 90.0:
+			replay_target = minf(replay_target, _pause_at)
+		_minute = minf(replay_target, _minute + delta * _speed)
 		_update_from_timeline(delta)
 		_update_camera(delta)
+		if _pause_at > 0.0 and _minute >= _pause_at:
+			_minute = _pause_at
+			_cancel_replay()
+			_paused = true
+			if not _halted_sent:
+				_halted_sent = true
+				halted.emit()
+			return
 		if _minute >= _replay_until:
 			_replay_active = false
 			_minute = _replay_return_minute
@@ -1023,6 +1083,8 @@ func _process(delta: float) -> void:
 	_update_from_timeline(delta)
 	_update_camera(delta)
 	if _pause_at > 0.0 and _minute >= _pause_at:
+		_minute = _pause_at
+		_cancel_replay()
 		_paused = true
 		if not _halted_sent:
 			_halted_sent = true
@@ -1060,6 +1122,7 @@ func _apply_event(ev: Dictionary) -> void:
 			if li >= 0 and in_id != "":
 				line[li] = in_id
 	last_event_text = Commentary.line(ev, _world, str(_result.get("home_name", "Home")), str(_result.get("away_name", "Away")), _home_goals, _away_goals)
+	event_applied.emit(ev)
 
 
 func _rig_for_player(player_id: String, team: String):
@@ -1121,23 +1184,25 @@ func _update_from_timeline(delta: float) -> void:
 		var mt_speed: float = a.distance_to(b) / float(maxi(1, _tl_record))
 		_rig_speed[k] = lerpf(_rig_speed[k], clampf(mt_speed, 0.0, 10.0), smooth)
 		_rig_pos[k] = (_rig_pos[k] as Vector2).lerp(target, smooth)
-	# Ball follows the recorded physical trajectory.
-	if _tl_ball_frames <= 0 or _tl_ball.size() < 3:
-		return
-	var bi: int = clampi(int(tick), 0, _tl_ball_frames - 1)
-	var bj: int = mini(bi + 1, _tl_ball_frames - 1)
-	var bt: float = clampf(tick - float(bi), 0.0, 1.0)
-	var bp0 := Vector3(_tl_ball[bi * 3], _tl_ball[bi * 3 + 1], _tl_ball[bi * 3 + 2])
-	var bp1 := Vector3(_tl_ball[bj * 3], _tl_ball[bj * 3 + 1], _tl_ball[bj * 3 + 2])
-	_ball_smooth = _ball_smooth.lerp(bp0.lerp(bp1, bt), smooth)
-	var ball_speed: float = bp0.distance_to(bp1)
+	# Ball follows the recorded physical trajectory (optional).
+	var has_ball := _tl_ball_frames > 0 and _tl_ball.size() >= 3
+	var ball_speed: float = 0.0
+	if has_ball:
+		var bi: int = clampi(int(tick), 0, _tl_ball_frames - 1)
+		var bj: int = mini(bi + 1, _tl_ball_frames - 1)
+		var bt: float = clampf(tick - float(bi), 0.0, 1.0)
+		var bp0 := Vector3(_tl_ball[bi * 3], _tl_ball[bi * 3 + 1], _tl_ball[bi * 3 + 2])
+		var bp1 := Vector3(_tl_ball[bj * 3], _tl_ball[bj * 3 + 1], _tl_ball[bj * 3 + 2])
+		_ball_smooth = _ball_smooth.lerp(bp0.lerp(bp1, bt), smooth)
+		ball_speed = bp0.distance_to(bp1)
 	var carrier := -1
-	var best := 1.6
-	for k in range(22):
-		var d: float = (_rig_pos[k] as Vector2).distance_to(Vector2(_ball_smooth.x, _ball_smooth.z))
-		if d < best:
-			best = d
-			carrier = k
+	if has_ball:
+		var best := 1.6
+		for k in range(22):
+			var d: float = (_rig_pos[k] as Vector2).distance_to(Vector2(_ball_smooth.x, _ball_smooth.z))
+			if d < best:
+				best = d
+				carrier = k
 	for k in range(22):
 		var rig: Dictionary = _home_rigs[k] if k < 11 else _away_rigs[k - 11]
 		var node: Node3D = rig["node"]
@@ -1149,10 +1214,10 @@ func _update_from_timeline(delta: float) -> void:
 		if move.length() > 0.02:
 			node.rotation.y = lerp_angle(node.rotation.y, atan2(move.x, move.y), clampf(delta * 8.0, 0.0, 1.0))
 		_animate_rig(rig, delta, _rig_speed[k], k == carrier, ball_speed, k)
-	if _ball != null:
+	if _ball != null and has_ball:
 		_ball.position = _ball_smooth
 		_ball.rotation.x += delta * 8.0
-	if _ball_shadow != null:
+	if _ball_shadow != null and has_ball:
 		_ball_shadow.position = Vector3(_ball_smooth.x, 0.03, _ball_smooth.z)
 		var sc: float = clampf(1.0 - (_ball_smooth.y - 0.11) * 0.3, 0.35, 1.0)
 		_ball_shadow.scale = Vector3(sc, 1.0, sc)
@@ -1198,12 +1263,14 @@ func set_hero_camera(on: bool = true, pos: Vector3 = Vector3(33.0, 13.0, 47.0), 
 
 
 func _update_camera(delta: float) -> void:
-	if _hero_mode:
+	if _hero_mode or _camera == null:
 		return
 	var focus := Vector3(_ball_smooth.x * 0.55, 1.1, _ball_smooth.z * 0.9)
 	if _celebrate_timer > 0.0 and _scorer_rig != null:
-		var sp: Vector3 = _scorer_rig["node"].position
-		focus = Vector3(sp.x, 0.8, sp.z)
+		var scorer_node: Node3D = _scorer_rig.get("node", null) as Node3D
+		if scorer_node != null and is_instance_valid(scorer_node):
+			var sp: Vector3 = scorer_node.position
+			focus = Vector3(sp.x, 0.8, sp.z)
 	var desired: Vector3
 	if _celebrate_timer > 0.0:
 		desired = focus + Vector3(18.0, 9.0, 18.0)
@@ -1251,7 +1318,7 @@ func has_replay() -> bool:
 func replay_last_goal() -> bool:
 	## Rewinds to just before the last goal, plays it in slow motion and
 	## returns to the live minute. Purely presentational: the result does not change.
-	if _last_goal_minute < 0.0 or _finished or _replay_active:
+	if _last_goal_minute < 0.0 or _finished or _paused or _replay_active:
 		return false
 	_replay_pending = 0.0
 	_replay_active = true
@@ -1270,14 +1337,42 @@ func resume_with(result: Dictionary) -> void:
 	_replay_active = false
 	_events = result.get("events", []).duplicate(true)
 	_event_index = 0
-	# First-half goals were fast-forwarded, so remember the last one for replay.
+	# Reconstruct score/lineups minimally from the merged result up to half time.
+	var lineups: Dictionary = result.get("lineups", {})
+	if not lineups.is_empty():
+		var h: Array = lineups.get("home", [])
+		var a: Array = lineups.get("away", [])
+		if not h.is_empty():
+			_home_lineup = h.duplicate()
+		if not a.is_empty():
+			_away_lineup = a.duplicate()
+	_home_goals = 0
+	_away_goals = 0
+	_last_goal_minute = -1.0
+	_scorer_rig = null
+	_celebrate_timer = 0.0
 	var at1r: int = int(_result.get("added_time_1", _result.get("added_time", _result.get("halftime", {}).get("added_time", 0))))
 	var ht_min: float = 45.99 if at1r > 0 else 45.0
 	for ev in _events:
 		var evd: Dictionary = ev as Dictionary
 		var m: float = float(evd.get("minute", 0))
-		if m <= ht_min and str(evd.get("type", "")) == "goal":
+		if m > ht_min:
+			break
+		var tname: String = str(evd.get("type", ""))
+		var team: String = str(evd.get("team", "home"))
+		if tname == "goal":
+			if team == "home":
+				_home_goals += 1
+			else:
+				_away_goals += 1
 			_last_goal_minute = m
+		elif tname == "sub":
+			var out_id := str(evd.get("out", ""))
+			var in_id := str(evd.get("player", ""))
+			var line: Array = _home_lineup if team == "home" else _away_lineup
+			var li: int = line.find(out_id)
+			if li >= 0 and in_id != "":
+				line[li] = in_id
 	while _event_index < _events.size() and float((_events[_event_index] as Dictionary).get("minute", 0)) <= ht_min:
 		_event_index += 1
 	var tl: Dictionary = result.get("timeline", {})
@@ -1293,6 +1388,8 @@ func resume_with(result: Dictionary) -> void:
 	_finished = false
 	_minute = 46.0
 	last_event_text = "Second half"
+	last_event_minute = 45
+	last_event_team = ""
 
 
 func skip() -> void:
@@ -1323,6 +1420,14 @@ func skip() -> void:
 
 func get_minute() -> int:
 	return clampi(int(_minute), 0, 90)
+
+
+func home_goals() -> int:
+	return _home_goals
+
+
+func away_goals() -> int:
+	return _away_goals
 
 
 func is_finished() -> bool:

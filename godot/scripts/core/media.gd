@@ -57,7 +57,7 @@ static func _star_player(world, club):
 
 static func _journalist(rng) -> Dictionary:
 	var names := ["Mert Aksoy", "Sofia Bianchi", "James Carter", "Léa Martin", "Daniel Ortega", "Hanna Weiss", "Omar Haddad", "Yuki Tanaka", "Emma Clarke", "Lucas Pereira", "Aisha Diallo", "Tomáš Novák"]
-	var outlets := ["UFU Sport", "Matchday Live", "The Football Desk", "Global Goal", "Press Box", "Club Weekly"]
+	var outlets := ["Matchday Live", "The Football Desk", "Global Goal", "Press Box", "Club Weekly", "Touchline Report"]
 	return {"name": str(names[rng.range_i(0, names.size() - 1)]), "outlet": str(outlets[rng.range_i(0, outlets.size() - 1)])}
 
 
@@ -80,61 +80,62 @@ static func conference(career) -> Dictionary:
 		if str(row["club_id"]) == str(opp.id):
 			opp_pos = int(row["pos"])
 			break
-	var opp_rank := _ordinal(opp_pos) if opp_pos > 0 else "unknown"
+	var opp_rank := _ordinal(opp_pos) if opp_pos > 0 else "mid-table"
 	var star = _star_player(world, club)
-	var star_name: String = star.short_name() if star != null else "our captain"
+	var star_name: String = star.short_name() if star != null else "the captain"
+	var venue_line := "at home" if is_home else "on the road"
 	var q1_templates: Array = [
-		("%s visit us this week. How do you approach the match?" if is_home else "You travel to %s this week. What is the plan?") % opp.name,
-		"Next up: %s, currently %s. What kind of performance do you expect?" % [opp.name, opp_rank],
-		"How important is the match against %s for your season?" % opp.name,
+		("%s come to your ground this week. How are you setting up for it?" if is_home else "A trip to %s is next. How are you preparing for it?") % opp.name,
+		"Next up is %s, currently %s in the table. What do you expect from this match?" % [opp.name, opp_rank],
+		"%s are the next test %s. How much does this fixture matter right now?" % [opp.name, venue_line],
 	]
 	var questions: Array = []
 	questions.append({
 		"q": str(q1_templates[rng.range_i(0, q1_templates.size() - 1)]),
 		"options": [
-			_opt("We are here to win. Our quality will show.", "confident", {"morale": 2, "fans": 1, "board": 0, "rep": 1}),
-			_opt("%s are a strong side, but we have a plan." % opp.name, "measured", {"morale": 0, "fans": 0, "board": 1, "rep": 0}),
-			_opt("Anything less than three points will be a failure.", "defiant", {"morale": 1, "fans": 2, "board": -1, "rep": 1}),
+			_opt("We respect them, but we are preparing to win this match.", "confident", {"morale": 2, "fans": 1, "board": 0, "rep": 1}),
+			_opt("%s have quality, so we need to be disciplined and clear in our plan." % opp.name, "measured", {"morale": 0, "fans": 0, "board": 1, "rep": 0}),
+			_opt("Only three points will do. The players know the standard.", "defiant", {"morale": 1, "fans": 2, "board": -1, "rep": 1}),
 		],
 	})
 	var q2_templates: Array = [
-		"%s has been your key man. What does he mean to this team?" % star_name,
-		"Opponents are paying close attention to %s. How do you get the best out of him?" % star_name,
-		"There is talk about %s's future. What is your message to the fans?" % star_name,
+		"%s has been one of your standout players. How important is he to your plans?" % star_name,
+		"Opponents are focusing on %s. How do you keep getting the best from him?" % star_name,
+		"Supporters keep asking about %s. What is your view on his role?" % star_name,
 	]
 	questions.append({
 		"q": str(q2_templates[rng.range_i(0, q2_templates.size() - 1)]),
 		"options": [
-			_opt("He is central to everything we do.", "supportive", {"morale": 1, "fans": 1, "board": 0, "rep": 0}),
-			_opt("Great players have to deliver every week.", "demanding", {"morale": -1, "fans": 0, "board": 1, "rep": 1}),
-			_opt("I only talk about the team, not individuals.", "deflect", {"morale": 1, "fans": 0, "board": 0, "rep": 0}),
+			_opt("He is important for us, and the team is built to bring out his strengths.", "supportive", {"morale": 1, "fans": 1, "board": 0, "rep": 0}),
+			_opt("He has real quality, but he needs to keep delivering every week.", "demanding", {"morale": -1, "fans": 0, "board": 1, "rep": 1}),
+			_opt("My focus is the whole squad. Performances come from the group, not one name.", "deflect", {"morale": 1, "fans": 0, "board": 0, "rep": 0}),
 		],
 	})
 	if user_pos <= 3:
 		questions.append({
-			"q": "The fans are dreaming of the title. Is that realistic?",
+			"q": "You are near the top of the table. Are supporters right to talk about a title push?",
 			"options": [
-				_opt("We take it one game at a time.", "measured", {"morale": 1, "fans": 0, "board": 1, "rep": 0}),
-				_opt("We are aiming for the title.", "confident", {"morale": 1, "fans": 2, "board": 0, "rep": 2}),
-				_opt("Our target is the top half.", "cautious", {"morale": 0, "fans": -1, "board": 2, "rep": 0}),
+				_opt("We stay focused on the next match. That is what keeps us consistent.", "measured", {"morale": 1, "fans": 0, "board": 1, "rep": 0}),
+				_opt("We believe in this squad and we are aiming as high as possible.", "confident", {"morale": 1, "fans": 2, "board": 0, "rep": 2}),
+				_opt("It is too early for big promises. We need to keep our feet on the ground.", "cautious", {"morale": 0, "fans": -1, "board": 2, "rep": 0}),
 			],
 		})
 	elif user_pos >= n - 2:
 		questions.append({
-			"q": "Pressure is building. Are you worried about the table?",
+			"q": "Results have left you under pressure near the bottom. How do you respond?",
 			"options": [
-				_opt("We will not be dragged into a relegation fight.", "defiant", {"morale": 2, "fans": 1, "board": -1, "rep": 0}),
-				_opt("We have to work harder on the training ground.", "measured", {"morale": 1, "fans": 0, "board": 1, "rep": 0}),
-				_opt("The table does not lie. We must improve.", "honest", {"morale": 0, "fans": -1, "board": 1, "rep": 0}),
+				_opt("We know the situation, but I trust this group to fight its way out.", "defiant", {"morale": 2, "fans": 1, "board": -1, "rep": 0}),
+				_opt("We need to be sharper in training and calmer in matches. That is the only route up.", "measured", {"morale": 1, "fans": 0, "board": 1, "rep": 0}),
+				_opt("The position is uncomfortable and we have to improve quickly. There is no hiding from it.", "honest", {"morale": 0, "fans": -1, "board": 1, "rep": 0}),
 			],
 		})
 	else:
 		questions.append({
-			"q": "What is the target for the rest of the season?",
+			"q": "From this position, what is a realistic target for the rest of the season?",
 			"options": [
-				_opt("We want to push for a European place.", "confident", {"morale": 1, "fans": 2, "board": 0, "rep": 1}),
-				_opt("Stability is the priority this year.", "cautious", {"morale": 0, "fans": -1, "board": 2, "rep": 0}),
-				_opt("We fear nobody on our day.", "defiant", {"morale": 1, "fans": 1, "board": -1, "rep": 1}),
+				_opt("If we keep building momentum, we can push toward the upper places.", "confident", {"morale": 1, "fans": 2, "board": 0, "rep": 1}),
+				_opt("The priority is stability: steady performances and a strong finish.", "cautious", {"morale": 0, "fans": -1, "board": 2, "rep": 0}),
+				_opt("We can compete with anyone in this league when we play at our level.", "defiant", {"morale": 1, "fans": 1, "board": -1, "rep": 1}),
 			],
 		})
 	for i in range(questions.size()):
@@ -156,8 +157,8 @@ static func _effect_sentence(total: Dictionary) -> String:
 	if int(total.get("rep", 0)) != 0:
 		parts.append("manager reputation %+d" % int(total["rep"]))
 	if parts.is_empty():
-		return "a calm exchange with the media."
-	return ", ".join(parts) + "."
+		return "a calm press conference with no major fallout."
+	return "reaction around the club shifted: " + ", ".join(parts) + "."
 
 
 static func hold(career, picks: Array) -> Dictionary:
@@ -199,7 +200,8 @@ static func hold(career, picks: Array) -> Dictionary:
 	career.press_history.push_front(entry)
 	if career.press_history.size() > 20:
 		career.press_history.resize(20)
-	var summary := "Press conference before %s: %s" % [conf["opponent"], _effect_sentence(total)]
+	var venue := "home" if bool(conf.get("is_home", false)) else "away"
+	var summary := "Press conference before the %s match against %s: %s" % [venue, conf["opponent"], _effect_sentence(total)]
 	career.add_news(summary)
 	return {"ok": true, "entry": entry, "effects": total, "summary": summary, "reason": ""}
 
@@ -216,10 +218,10 @@ static func board_expectation(career) -> Dictionary:
 	var label: String
 	if rep_rank <= 4:
 		target_pos = mini(4, n)
-		label = "Qualify for the continental places (top %d)" % target_pos
+		label = "Challenge for continental qualification (finish top %d)" % target_pos
 	elif rep_rank <= maxi(6, int(n / 2)):
 		target_pos = int((n + 1) / 2)
-		label = "Finish in the top half (top %d)" % target_pos
+		label = "Secure a top-half finish (top %d)" % target_pos
 	else:
 		target_pos = maxi(1, n - 2)
 		label = "Avoid relegation (finish %s or higher)" % _ordinal(target_pos)
@@ -239,8 +241,9 @@ static func review_objective(career, final_table: Array, user_pos: int) -> Dicti
 	var club = career.current_club()
 	club.board_confidence = clampi(int(club.board_confidence) + (5 if met else -5), 0, 100)
 	career.manager_reputation = clampi(int(career.manager_reputation) + (4 if met else -2), 1, 100)
-	var text := "Board review: target %s — finished %s. Objective %s." % [
-		str(exp["label"]), _ordinal(user_pos), ("met" if met else "missed")]
+	var verdict := "met" if met else "missed"
+	var text := "Board review: the objective was \"%s\". The team finished %s, so the target was %s." % [
+		str(exp["label"]), _ordinal(user_pos), verdict]
 	return {"text": text, "met": met, "target_pos": target, "user_pos": user_pos}
 
 
@@ -275,9 +278,22 @@ static func generate_rumour(world, career, rng) -> Dictionary:
 	if target == null:
 		return {}
 	var from_club = world.clubs.get(target.club_id)
-	var from_name: String = str(from_club.name) if from_club != null else "an unnamed club"
+	var from_name: String = str(from_club.name) if from_club != null else "another club"
 	var fee: int = maxi(0, Transfers.asking_price(world, target))
-	var line := "Transfer rumour: %s (%s) is being linked with %s, with reports suggesting a valuation around %s." % [target.short_name(), from_name, club.name, _short_money(fee)]
+	var templates: Array = [
+		"Transfer rumour: %s of %s has been linked with a move to %s, with a likely fee around %s.",
+		"Transfer rumour: %s are said to be monitoring %s (%s), who is valued at roughly %s.",
+		"Transfer rumour: Speculation around %s continues, with %s linked and %s reportedly valuing him near %s.",
+	]
+	var t_idx: int = rng.range_i(0, templates.size() - 1)
+	var line := ""
+	match t_idx:
+		1:
+			line = templates[1] % [club.name, target.short_name(), from_name, _short_money(fee)]
+		2:
+			line = templates[2] % [club.name, target.short_name(), from_name, _short_money(fee)]
+		_:
+			line = templates[0] % [target.short_name(), from_name, club.name, _short_money(fee)]
 	return {
 		"type": "rumour",
 		"player": target_id,
@@ -291,23 +307,23 @@ static func generate_rumour(world, career, rng) -> Dictionary:
 
 
 static func manager_statement(career, tone: String, rng) -> Dictionary:
-	## Manager statement/social media post affecting morale, fans, board.
+	## Manager statement affecting morale, fans and board confidence.
 	var statements: Dictionary = {
 		"confident": [
-			{"text": "We trust the work being done and believe this squad can compete at the top end of the table.", "effects": {"morale": 2, "fans": 1, "board": 1, "rep": 1}},
-			{"text": "The standards in training are high and the group has the quality to deliver.", "effects": {"morale": 1, "fans": 2, "board": 0, "rep": 0}},
+			{"text": "We trust the work we are doing, and I believe this squad has the quality to keep pushing up the table.", "effects": {"morale": 2, "fans": 1, "board": 1, "rep": 1}},
+			{"text": "Training standards have been strong this week, and the group looks ready to turn that into performances.", "effects": {"morale": 1, "fans": 2, "board": 0, "rep": 0}},
 		],
 		"defiant": [
-			{"text": "Outside noise will not distract us. We will answer on the pitch.", "effects": {"morale": 1, "fans": 1, "board": -1, "rep": 0}},
-			{"text": "This group has character and we intend to prove people wrong with performances.", "effects": {"morale": 2, "fans": 0, "board": -1, "rep": 1}},
+			{"text": "There is noise around us, but the focus inside the club is clear: we answer it with our football.", "effects": {"morale": 1, "fans": 1, "board": -1, "rep": 0}},
+			{"text": "This squad has character. We will stick together and show our level when it matters.", "effects": {"morale": 2, "fans": 0, "board": -1, "rep": 1}},
 		],
 		"measured": [
-			{"text": "Our focus is on preparation and taking the next match on its own terms.", "effects": {"morale": 0, "fans": 0, "board": 1, "rep": 0}},
-			{"text": "There is still work to do. The priority is consistency and clear decisions.", "effects": {"morale": 0, "fans": 0, "board": 1, "rep": 0}},
+			{"text": "Our focus is on preparation. The next match deserves our full attention, nothing else.", "effects": {"morale": 0, "fans": 0, "board": 1, "rep": 0}},
+			{"text": "There is still work to do. The priority is consistency, clear decisions and steady improvement.", "effects": {"morale": 0, "fans": 0, "board": 1, "rep": 0}},
 		],
 		"apologetic": [
-			{"text": "Recent results have not been good enough and the supporters deserve a better response.", "effects": {"morale": -1, "fans": 1, "board": 1, "rep": -1}},
-			{"text": "We have to take responsibility and work harder to restore confidence.", "effects": {"morale": 0, "fans": 1, "board": 1, "rep": 0}},
+			{"text": "Recent results have not been good enough, and the supporters deserve a better response from us.", "effects": {"morale": -1, "fans": 1, "board": 1, "rep": -1}},
+			{"text": "We have to take responsibility for this spell and work harder to restore confidence.", "effects": {"morale": 0, "fans": 1, "board": 1, "rep": 0}},
 		],
 	}
 	var safe_tone: String = str(tone) if statements.has(str(tone)) else "measured"
@@ -363,17 +379,32 @@ static func supporter_reaction(career, hg: int, ag: int, user_home: Variant = nu
 		reaction = "Celebration"
 		morale_delta = 2
 		fans_delta = 2
-		text = "Supporters responded positively to the %d-%d win, with confidence lifting around the club." % [ours, theirs]
+		var margin: int = ours - theirs
+		if margin >= 3:
+			text = "Supporters were delighted by the %d-%d win, with the margin giving the club a real lift." % [ours, theirs]
+		elif margin == 1:
+			text = "Supporters celebrated the %d-%d win, relieved to see the team get over the line." % [ours, theirs]
+		else:
+			text = "Supporters responded warmly to the %d-%d win, and confidence around the club grew." % [ours, theirs]
 	elif ours == theirs:
 		reaction = "Mixed"
 		morale_delta = 0
 		fans_delta = 0
-		text = "Supporters gave a mixed response to the %d-%d draw, expecting a clearer performance." % [ours, theirs]
+		if ours == 0:
+			text = "Supporters gave a mixed response to the 0-0 draw, wanting more attacking threat."
+		else:
+			text = "Supporters were split after the %d-%d draw, feeling the team left room for a better result." % [ours, theirs]
 	else:
 		reaction = "Concern"
 		morale_delta = -1
 		fans_delta = -2
-		text = "Supporters voiced concern after the %d-%d defeat and called for a reaction." % [ours, theirs]
+		var margin: int = theirs - ours
+		if margin >= 3:
+			text = "Supporters were frustrated by the heavy %d-%d defeat and expect a strong response." % [ours, theirs]
+		elif margin == 1:
+			text = "Supporters voiced concern after the narrow %d-%d defeat, but still want to see a quick reaction." % [ours, theirs]
+		else:
+			text = "Supporters were unhappy with the %d-%d defeat and called for a clear improvement." % [ours, theirs]
 	club.fan_confidence = clampi(int(club.fan_confidence) + fans_delta, 0, 100)
 	for pid in club.player_ids:
 		var p = world.players.get(pid)
@@ -396,10 +427,13 @@ static func derby_event(home_name: String, away_name: String, hg: int, ag: int) 
 		winner = str(home_name)
 	elif int(ag) > int(hg):
 		winner = str(away_name)
-	var text := "Derby day: %s %d-%d %s. The result adds extra edge to the rivalry%s." % [
-		str(home_name), int(hg), int(ag), str(away_name),
-		"" if winner == "a draw" else ", with bragging rights for %s" % winner
-	]
+	var text := ""
+	if winner == "a draw":
+		text = "Derby day ended level: %s %d-%d %s. Neither side claimed the bragging rights." % [
+			str(home_name), int(hg), int(ag), str(away_name)]
+	else:
+		text = "Derby day: %s %d-%d %s. %s took the bragging rights in a fixture that always carries extra edge." % [
+			str(home_name), int(hg), int(ag), str(away_name), winner]
 	return {"derby": true, "text": text, "winner": winner}
 
 
@@ -411,9 +445,14 @@ static func _is_derby_match(home_name: String, away_name: String) -> bool:
 		return false
 	var derbies: Array = [
 		["Galatasaray", "Fenerbahçe"],
+		["Galatasaray", "Fenerbahce"],
 		["Galatasaray", "Beşiktaş"],
+		["Galatasaray", "Besiktas"],
 		["Fenerbahçe", "Beşiktaş"],
+		["Fenerbahce", "Besiktas"],
+		["Beşiktaş", "Trabzonspor"],
 		["Besiktas", "Trabzonspor"],
+		["Fenerbahçe", "Trabzonspor"],
 		["Fenerbahce", "Trabzonspor"],
 		["Galatasaray", "Trabzonspor"],
 		["Arsenal", "Tottenham Hotspur"],

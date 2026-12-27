@@ -704,6 +704,8 @@ func _refresh_score_now() -> void:
 
 
 func _on_match_event(ev: Dictionary) -> void:
+	if _match_finished:
+		return
 	var etype := str(ev.get("type", ""))
 	if etype == "goal":
 		_score_dirty = true
@@ -766,11 +768,11 @@ func _is_interactive() -> bool:
 
 
 func _supports_live() -> bool:
-	return _match_interactive and not _match_finished and not _live_busy and not (_ht_panel != null and _ht_panel.visible)
+	return _match_interactive and not _match_finished and not _live_busy and _match != null and not (_ht_panel != null and _ht_panel.visible)
 
 
 func _on_toggle_pause() -> void:
-	if _match_finished:
+	if _match_finished or (_ht_panel != null and _ht_panel.visible):
 		return
 	if _speed_mult <= 0.01:
 		_speed_mult = _resume_speed if _resume_speed > 0.01 else 1.0
@@ -793,6 +795,8 @@ func _speed_label(v: float) -> String:
 
 
 func _on_cycle_speed() -> void:
+	if _match_finished or (_ht_panel != null and _ht_panel.visible):
+		return
 	var idx := 1
 	if _speed_mult > 0.01:
 		for i in range(SPEED_STEPS.size()):
@@ -830,8 +834,15 @@ func _sync_status_badge() -> void:
 
 
 func _on_skip() -> void:
-	if _match != null and not _match.is_finished():
-		_match.skip()
+	if _match_finished or _match == null:
+		return
+	if _ht_panel != null and _ht_panel.visible:
+		return
+	if _ht_busy:
+		return
+	if _match.has_method("is_finished") and _match.is_finished():
+		return
+	_match.skip()
 
 
 # ------------------------------------------------------------ live touchline
@@ -864,6 +875,9 @@ func _apply_live_change(changes: Array) -> bool:
 	## half once, then refreshes the 2.5D timeline and HUD in place.
 	if not _supports_live() or changes.is_empty():
 		return false
+	if _app == null or not _app.has_method("apply_live_changes"):
+		_show_live_notice(I18N.t("LIVE CHANGE FAILED"), UI.RED)
+		return false
 	_live_busy = true
 	_update_live_controls()
 	var payload: Dictionary = _app.apply_live_changes(changes)
@@ -882,6 +896,10 @@ func _apply_live_change(changes: Array) -> bool:
 			if bool(_match._paused) and float(_match._minute) < new_pause and not bool(_match._finished):
 				_match._paused = false
 				_match._halted_sent = false
+	# Resync audio/goal trackers to the refreshed timeline to avoid spurious SFX/banner drift.
+	_last_audio_text = str(_match.last_event_text) if _match != null else _last_audio_text
+	var _sc_now := _score_at(float(_match._minute) if _match != null else 0.0)
+	_last_goal_count = _sc_now.x + _sc_now.y
 	_score_dirty = true
 	_refresh_score_now()
 	if _result.has("stamina"):
@@ -937,7 +955,7 @@ func _bench_players() -> Array:
 	## unavailable/injured players.
 	if _user_club == null or _app == null:
 		return []
-	var world = _app.career.world
+	var world = _app.career.world if _app != null and _app.career != null else null
 	var initial: Array = []
 	var lu: Dictionary = _result.get("lineups", {})
 	if lu.has(_user_side):
@@ -962,7 +980,7 @@ func _bench_players() -> Array:
 		var pid_s := str(pid)
 		if unavailable.has(pid_s):
 			continue
-		var p = world.players.get(pid_s)
+		var p = world.players.get(pid_s) if world != null else null
 		if p == null or int(p.injury_days) > 0:
 			continue
 		out.append(pid_s)
@@ -1045,8 +1063,8 @@ func _refresh_xi_strip() -> void:
 
 
 func _build_xi_chip(pid: String) -> Button:
-	var world = _app.career.world
-	var p = world.players.get(pid)
+	var world = _app.career.world if _app != null and _app.career != null else null
+	var p = world.players.get(pid) if world != null else null
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(92, 44)
@@ -1223,7 +1241,7 @@ func _refresh_sheet() -> void:
 	_sheet_holder.add_child(card)
 	var root := UI.vbox(8)
 	card.add_child(root)
-	var world = _app.career.world
+	var world = _app.career.world if _app != null and _app.career != null else null
 	match _sheet_mode:
 		"talk":
 			_sheet_build_talk(root)
@@ -1257,7 +1275,7 @@ func _sheet_notice_row(root: VBoxContainer, fallback: String = "") -> void:
 
 
 func _sheet_build_actions(root: VBoxContainer, world) -> void:
-	var p = world.players.get(_sheet_pid)
+	var p = world.players.get(_sheet_pid) if world != null else null
 	if p == null:
 		_sheet_header(root, I18N.t("PLAYER ACTIONS"))
 		root.add_child(UI.label("?", 16, UI.TEXT))
@@ -1325,7 +1343,8 @@ func _sheet_build_actions(root: VBoxContainer, world) -> void:
 func _sheet_build_talk(root: VBoxContainer) -> void:
 	var subtitle := ""
 	if _sheet_pid != "":
-		var p = _app.career.world.players.get(_sheet_pid)
+		var world = _app.career.world if _app != null and _app.career != null else null
+		var p = world.players.get(_sheet_pid) if world != null else null
 		if p != null:
 			subtitle = p.short_name()
 	_sheet_header(root, I18N.t("SHOUT AT PLAYERS"), subtitle)
@@ -1349,7 +1368,7 @@ func _sheet_build_talk(root: VBoxContainer) -> void:
 
 
 func _sheet_build_sub(root: VBoxContainer, world) -> void:
-	var out_p = world.players.get(_sheet_pid)
+	var out_p = world.players.get(_sheet_pid) if world != null else null
 	var out_name: String = out_p.short_name() if out_p != null else "?"
 	_sheet_header(root, I18N.t("CHOOSE BENCH PLAYER"), "%s: #%d %s (%s)" % [I18N.tr2("OUT", "ÇIKAN"), int(out_p.squad_number) if out_p != null else 0, out_name, str(out_p.position) if out_p != null else ""])
 	var used: int = _live_subs_used()
@@ -1366,7 +1385,7 @@ func _sheet_build_sub(root: VBoxContainer, world) -> void:
 		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sc.add_child(rows)
 		for pid in bench_now:
-			var bp = world.players.get(pid)
+			var bp = world.players.get(pid) if world != null else null
 			if bp == null:
 				continue
 			var gk_block: bool = out_p != null and str(out_p.position) == "GK" and str(bp.position) != "GK"
@@ -1411,7 +1430,8 @@ func _on_sheet_sub() -> void:
 		return
 	_sheet_mode = "sub"
 	_sheet_notice = ""
-	var p = _app.career.world.players.get(_sheet_pid)
+	var world = _app.career.world if _app != null and _app.career != null else null
+	var p = world.players.get(_sheet_pid) if world != null else null
 	if p != null and _is_player_sent_off(_sheet_pid):
 		_sheet_notice = I18N.tr2("Sent-off players cannot be substituted.", "Oyun dışı kalan oyuncu değiştirilemez.")
 	_refresh_sheet()
@@ -1447,9 +1467,9 @@ func _validate_live_sub(out_id: String, in_id: String) -> String:
 		return I18N.tr2("All %d substitutions have been used.", "Tüm oyuncu değişiklikleri kullanıldı.") % _ht_max_subs
 	if not _bench_players().has(in_id):
 		return I18N.tr2("That substitute is no longer available.", "Bu yedek oyuncu artık kullanılamaz.")
-	var world = _app.career.world
-	var out_p = world.players.get(out_id)
-	var in_p = world.players.get(in_id)
+	var world = _app.career.world if _app != null and _app.career != null else null
+	var out_p = world.players.get(out_id) if world != null else null
+	var in_p = world.players.get(in_id) if world != null else null
 	if out_p == null or in_p == null:
 		return I18N.t("LIVE CHANGE FAILED")
 	if str(out_p.position) == "GK" and str(in_p.position) != "GK":
@@ -1472,9 +1492,9 @@ func _sheet_apply_sub(in_id: String) -> void:
 		_sheet_notice = I18N.t("LIVE CHANGE FAILED")
 		_refresh_sheet()
 		return
-	var world = _app.career.world
-	var out_p = world.players.get(out_id)
-	var in_p = world.players.get(in_id)
+	var world = _app.career.world if _app != null and _app.career != null else null
+	var out_p = world.players.get(out_id) if world != null else null
+	var in_p = world.players.get(in_id) if world != null else null
 	var on_name: String = in_p.short_name() if in_p != null else "?"
 	var off_name: String = out_p.short_name() if out_p != null else "?"
 	_close_sheet()
@@ -1533,8 +1553,9 @@ func _open_tactics_modal() -> void:
 	_close_sheet()
 	_ensure_tactics_modal()
 	if _live_formation == "":
-		_live_formation = str(_user_club.formation)
-		if not ClubData.FORMATION_SLOTS.has(_live_formation):
+		if _user_club != null:
+			_live_formation = str(_user_club.formation)
+		if _live_formation == "" or not ClubData.FORMATION_SLOTS.has(_live_formation):
 			_live_formation = "4-3-3"
 	_tac_formation = _live_formation
 	_tac_tactics = _live_tactics.duplicate()
@@ -1665,7 +1686,7 @@ func _on_tac_apply() -> void:
 
 func _on_match_halted() -> void:
 	## The view stopped at 45': show the half-time decisions panel.
-	if _second_half_started or _ht_busy:
+	if _second_half_started or _ht_busy or _match_finished:
 		return
 	_close_sheet()
 	_close_tactics_modal()
@@ -1674,6 +1695,10 @@ func _on_match_halted() -> void:
 		_xi_ht_stamina = (_result["halftime"].get("stamina", {}) as Dictionary).duplicate()
 	if _ht_panel == null:
 		_build_halftime_panel()
+	else:
+		# Re-opening a built panel: clear stale notice from previous interactions.
+		_ht_notice = ""
+		_refresh_halftime()
 	_ht_panel.visible = true
 	_update_live_controls()
 	_sync_status_badge()
@@ -1691,11 +1716,26 @@ func _build_halftime_panel() -> void:
 	_ht_ratings = ht.get("ratings", {})
 	_ht_sent_off = ht.get("sent_off", []).duplicate()
 	_ht_injured = ht.get("injured", []).duplicate()
-	var user_club = _app.career.current_club()
-	_ht_formation = _live_formation if _live_formation != "" else str(user_club.formation)
+	_ht_notice = ""
+	_ht_talk_id = "none"
+	_ht_subs = []
+	_ht_sel_out = ""
+	_ht_sel_in = ""
+	_ht_busy = false
+	var user_club = _app.career.current_club() if _app != null and _app.career != null else null
+	if user_club == null:
+		user_club = _user_club
+	_ht_formation = _live_formation if _live_formation != "" else (str(user_club.formation) if user_club != null else "4-3-3")
 	if not ClubData.FORMATION_SLOTS.has(_ht_formation):
 		_ht_formation = "4-3-3"
-	_ht_tactics = _live_tactics.duplicate() if not _live_tactics.is_empty() else user_club.tactics.duplicate()
+	if not _live_tactics.is_empty():
+		_ht_tactics = _live_tactics.duplicate()
+	elif user_club != null:
+		_ht_tactics = user_club.tactics.duplicate()
+	else:
+		_ht_tactics = {}
+		for k in LIVE_TACTIC_KEYS:
+			_ht_tactics[k] = 3
 	_ht_panel = Control.new()
 	_ht_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ht_panel.visible = false
@@ -1718,7 +1758,7 @@ func _refresh_halftime() -> void:
 	for c in _ht_holder.get_children():
 		_ht_holder.remove_child(c)
 		c.queue_free()
-	var world = _app.career.world
+	var world = _app.career.world if _app != null and _app.career != null else null
 	var card := UI.panel(Color(0.06, 0.08, 0.10, 0.98), 14, 18, UI.OUTLINE)
 	_ht_holder.add_child(card)
 	var root := UI.vbox(8)
@@ -1741,13 +1781,13 @@ func _refresh_halftime() -> void:
 	if not _ht_sent_off.is_empty():
 		var names: Array = []
 		for pid in _ht_sent_off:
-			var rp = world.players.get(str(pid))
+			var rp = world.players.get(str(pid)) if world != null else null
 			names.append(rp.short_name() if rp != null else str(pid))
 		root.add_child(UI.wrapped_label(I18N.tr2("RED CARD — %s sent off. They cannot play or be substituted in the second half; your team plays with %d men.", "KIRMIZI KART — %s oyundan atıldı. İkinci yarıda oynayamaz veya değiştirilemez; takımınız %d kişi oynar.") % [", ".join(names), maxi(0, 11 - _ht_sent_off.size())], 13, UI.RED))
 	if not _ht_injured.is_empty():
 		var inames: Array = []
 		for pid in _ht_injured:
-			var ip = world.players.get(str(pid))
+			var ip = world.players.get(str(pid)) if world != null else null
 			inames.append(ip.short_name() if ip != null else str(pid))
 		root.add_child(UI.wrapped_label(I18N.tr2("INJURY — %s cannot continue. Substitute them or they will not play the second half.", "SAKATLIK — %s devam edemiyor. Değiştirin ya da ikinci yarıda oynamayacak.") % ", ".join(inames), 13, UI.GOLD))
 
@@ -1859,8 +1899,8 @@ func _refresh_halftime() -> void:
 	if not _ht_subs.is_empty():
 		var lines: Array = []
 		for sb in _ht_subs:
-			var op = world.players.get(str(sb["out"]))
-			var ip = world.players.get(str(sb["in"]))
+			var op = world.players.get(str(sb["out"])) if world != null else null
+			var ip = world.players.get(str(sb["in"])) if world != null else null
 			lines.append("%s for %s" % [ip.short_name() if ip != null else "?", op.short_name() if op != null else "?"])
 		right.add_child(UI.wrapped_label(I18N.tr2("Ready at the restart: ", "İkinci yarı başlarken hazır: ") + "  ·  ".join(lines), 12, UI.GOLD))
 	var ctl := UI.hbox(10)
@@ -1913,8 +1953,8 @@ func _ht_row_style(bg: Color, border: Color) -> StyleBoxFlat:
 
 
 func _ht_player_row(pid: String, on_pitch: bool) -> Button:
-	var world = _app.career.world
-	var p = world.players.get(pid)
+	var world = _app.career.world if _app != null and _app.career != null else null
+	var p = world.players.get(pid) if world != null else null
 	if p == null:
 		var blank := Button.new()
 		blank.custom_minimum_size = Vector2(0, 28)
@@ -2042,7 +2082,11 @@ func _on_ht_select_in(pid: String) -> void:
 func _on_ht_make_sub() -> void:
 	if _ht_busy or _ht_sel_out == "" or _ht_sel_in == "":
 		return
-	var world = _app.career.world
+	var world = _app.career.world if _app != null and _app.career != null else null
+	if world == null:
+		_ht_notice = I18N.tr2("That substitution is no longer available.", "Bu değişiklik artık geçerli değil.")
+		_refresh_halftime()
+		return
 	var used_total: int = _ht_subs_used + _ht_subs.size()
 	if used_total >= _ht_max_subs:
 		_ht_notice = I18N.tr2("All %d substitutions have been used.", "Tüm %d oyuncu değişikliği kullanıldı.") % _ht_max_subs
@@ -2051,7 +2095,7 @@ func _on_ht_make_sub() -> void:
 	var idx: int = _ht_lineup.find(_ht_sel_out)
 	var bench_idx: int = _ht_bench.find(_ht_sel_in)
 	if _ht_sent_off.has(_ht_sel_out):
-		_ht_notice = "Sent-off players cannot be substituted."
+		_ht_notice = I18N.tr2("Sent-off players cannot be substituted.", "Kırmızı kart gören oyuncular oyuna alınamaz.")
 		_ht_sel_out = ""
 		_ht_sel_in = ""
 		_refresh_halftime()
@@ -2062,8 +2106,8 @@ func _on_ht_make_sub() -> void:
 		_ht_sel_in = ""
 		_refresh_halftime()
 		return
-	var out_p = world.players.get(_ht_sel_out)
-	var in_p = world.players.get(_ht_sel_in)
+	var out_p = world.players.get(_ht_sel_out) if world != null else null
+	var in_p = world.players.get(_ht_sel_in) if world != null else null
 	if out_p == null or in_p == null:
 		return
 	if str(out_p.position) == "GK" and str(in_p.position) != "GK":
@@ -2100,12 +2144,20 @@ func _on_ht_undo_sub() -> void:
 func _on_start_second_half() -> void:
 	if _second_half_started or _ht_busy:
 		return
+	if _app == null or not _app.has_method("start_second_half"):
+		_ht_notice = I18N.tr2("Could not start the second half.", "İkinci yarı başlatılamadı.")
+		_refresh_halftime()
+		return
 	_ht_busy = true
+	_ht_notice = ""
 	if _ht_start_btn != null:
 		_ht_start_btn.disabled = true
 	if _ht_status_lbl != null:
 		_ht_status_lbl.text = I18N.tr2("SECOND HALF...", "İKİNCİ YARI...")
 	await get_tree().process_frame
+	if not is_inside_tree() or _match_finished or _second_half_started:
+		_ht_busy = false
+		return
 	var subs: Array = []
 	for sb in _ht_subs:
 		subs.append({"out": str(sb["out"]), "in": str(sb["in"])})
@@ -2125,6 +2177,7 @@ func _on_start_second_half() -> void:
 	_second_half_started = true
 	_finalized = false
 	_ht_busy = false
+	_ht_notice = ""
 	_result = full
 	_live_formation = _ht_formation
 	_live_tactics = _ht_tactics.duplicate()
@@ -2155,8 +2208,12 @@ func _on_finished() -> void:
 	if _match_finished:
 		return
 	_match_finished = true
+	_ht_busy = false
+	_live_busy = false
 	_close_sheet()
 	_close_tactics_modal()
+	if _ht_panel != null:
+		_ht_panel.visible = false
 	if _ambience != null:
 		_ambience.stop()
 	if _chant != null:
@@ -2165,17 +2222,23 @@ func _on_finished() -> void:
 		_rain.stop()
 	if _second_half_started and not _finalized and _app != null:
 		_finalized = true
-		_app.finalize_match()
-	_skip_btn.visible = false
-	_continue_btn.visible = true
+		if _app.has_method("finalize_match"):
+			_app.finalize_match()
+	if _skip_btn != null:
+		_skip_btn.visible = false
+	if _continue_btn != null:
+		_continue_btn.visible = true
 	_goal_banner_time = 0.0
-	_goal_banner.modulate.a = 0.0
+	if _goal_banner != null:
+		_goal_banner.modulate.a = 0.0
+		_goal_banner.visible = false
 	if _xi_panel != null:
 		_xi_panel.visible = false
 	_sync_status_badge()
 	_update_live_controls()
 	var has_ratings: bool = not _result.get("player_ratings", []).is_empty()
-	_ratings_btn.visible = has_ratings
+	if _ratings_btn != null:
+		_ratings_btn.visible = has_ratings
 	var st: Dictionary = _result.get("stats", {})
 	if not st.is_empty():
 		_stats_lbl.visible = true
@@ -2330,7 +2393,7 @@ func _populate_ft_key_events() -> void:
 	var talk_txt := I18N.tr2("TEAM TALK", "TAKIM KONUŞMASI")
 	var half_txt := I18N.t("HALF TIME")
 	var count := 0
-	var world = _app.career.world
+	var world = _app.career.world if _app != null and _app.career != null else null
 	for ev in _result.get("events", []):
 		var etype := str(ev.get("type", ""))
 		var minute: int = int(ev.get("minute", 0))
@@ -2338,24 +2401,24 @@ func _populate_ft_key_events() -> void:
 		var text := ""
 		var col := UI.TEXT
 		if etype == "goal":
-			var p = world.players.get(str(ev.get("player", "")))
+			var p = world.players.get(str(ev.get("player", ""))) if world != null else null
 			var pname: String = p.short_name() if p != null else str(ev.get("player", ""))
 			text = "%d'  %s  %s  (%s)" % [minute, goals_txt, pname, _team_name_for(team)]
 			col = UI.GOLD
 		elif etype == "penalty":
-			var p2 = world.players.get(str(ev.get("player", "")))
+			var p2 = world.players.get(str(ev.get("player", ""))) if world != null else null
 			text = "%d'  %s  %s  (%s)" % [minute, pen_txt, p2.short_name() if p2 != null else "?", _team_name_for(team)]
 			col = _accent
 		elif etype == "yellow":
-			var p3 = world.players.get(str(ev.get("player", "")))
+			var p3 = world.players.get(str(ev.get("player", ""))) if world != null else null
 			text = "%d'  %s  %s  (%s)" % [minute, yellow_txt, p3.short_name() if p3 != null else "?", _team_name_for(team)]
 			col = UI.GOLD
 		elif etype == "red":
-			var p4 = world.players.get(str(ev.get("player", "")))
+			var p4 = world.players.get(str(ev.get("player", ""))) if world != null else null
 			text = "%d'  %s  %s  (%s)" % [minute, red_txt, p4.short_name() if p4 != null else "?", _team_name_for(team)]
 			col = UI.RED
 		elif etype == "injury":
-			var p5 = world.players.get(str(ev.get("player", "")))
+			var p5 = world.players.get(str(ev.get("player", ""))) if world != null else null
 			text = "%d'  %s  %s  (%s)" % [minute, injury_txt, p5.short_name() if p5 != null else "?", _team_name_for(team)]
 			col = UI.GOLD
 		elif etype == "talk" and team == _user_side:
@@ -2643,7 +2706,11 @@ func _build_ratings_panel() -> void:
 
 
 func _on_continue() -> void:
-	if _second_half_started and not _finalized and _app != null:
+	if _app == null:
+		return
+	if _second_half_started and not _finalized:
 		_finalized = true
-		_app.finalize_match()
-	_app.finish_match()
+		if _app.has_method("finalize_match"):
+			_app.finalize_match()
+	if _app.has_method("finish_match"):
+		_app.finish_match()

@@ -401,7 +401,7 @@ static func start_season(world, career, standings: Dictionary = {}) -> Array:
 	var league = career.current_league()
 	var rounds_left: int = maxi(1, int(league.fixtures.size()) - FIRST_ROUND_AT - 2)
 	var md_total := GROUP_ROUNDS + (ko_rounds(max_size) - 1) * 2 + 1
-	var step := clampi(rounds_left / maxi(1, md_total), 1, 2)
+	var step := clampi(rounds_left / maxi(1, md_total), 1, 6)
 	career.continental = {
 		"season": int(world.season), "size": max_size, "matchday": 0, "version": 3,
 		"next_round_at": FIRST_ROUND_AT, "step": step, "confs": confs,
@@ -450,7 +450,11 @@ static func round_due(career) -> bool:
 	if int(cont.get("matchday", 0)) >= total_matchdays(cont):
 		return false
 	if career.season_over():
-		return false
+		# The league calendar is finished but continental matchdays remain. Only
+		# report due when the user still has a match to play; if the user is out
+		# (or not entered), rollover() will finish the remaining matchdays and
+		# the career loop must not resolve one matchday and then dead-end.
+		return not user_fixture(career).is_empty()
 	return int(career.current_league().round_index) >= int(cont.get("next_round_at", FIRST_ROUND_AT))
 
 
@@ -522,8 +526,6 @@ static func all_comps(career) -> Array:
 
 static func user_fixture(career) -> Dictionary:
 	## The user's continental match for the next matchday, or {}.
-	if career.season_over():
-		return {}
 	var uc := user_competition(career)
 	if uc.is_empty():
 		return {}
@@ -533,29 +535,40 @@ static func user_fixture(career) -> Dictionary:
 		return {}
 	var user := str(career.club_id)
 	var md := int(comp.get("group_md", 0))
+	var groups: Array = comp.get("groups", [])
 	if md < GROUP_ROUNDS:
-		for gi in range(comp["groups"].size()):
-			if not comp["groups"][gi].has(user):
+		for gi in range(groups.size()):
+			var group: Array = groups[gi]
+			if not group.has(user):
 				continue
-			for pair in comp["group_fixtures"][gi][md]:
+			var group_fixtures: Array = comp.get("group_fixtures", [])
+			if gi >= group_fixtures.size():
+				return {}
+			var md_rounds: Array = group_fixtures[gi]
+			if md < 0 or md >= md_rounds.size():
+				return {}
+			for pair in md_rounds[md]:
 				if str(pair[0]) == user or str(pair[1]) == user:
 					return {"comp": key, "name": comp["name"], "home": str(pair[0]), "away": str(pair[1]),
 						"stage": "Group stage, matchday %d" % (md + 1)}
 		return {}
-	if comp["ko"].is_empty():
+	var ko: Array = comp.get("ko", [])
+	if ko.is_empty():
 		_seed_knockout(career, comp)
-	if int(comp["ko_index"]) >= comp["ko"].size():
+		ko = comp.get("ko", [])
+	var ki := int(comp.get("ko_index", 0))
+	if ki < 0 or ki >= ko.size():
 		return {}
-	var ki := int(comp["ko_index"])
 	var leg := int(comp.get("ko_leg", 0))
-	var legs := legs_for_round(int(comp["groups"].size() * 4), ki)
-	for tie in comp["ko"][ki]:
-		var home_id := str(tie["home"])
-		var away_id := str(tie["away"])
+	var legs := legs_for_round(groups.size() * 4, ki)
+	var round_ties: Array = ko[ki]
+	for tie in round_ties:
+		var home_id := str(tie.get("home", ""))
+		var away_id := str(tie.get("away", ""))
 		if home_id == user or away_id == user:
 			var leg_home := home_id if leg == 0 else away_id
 			var leg_away := away_id if leg == 0 else home_id
-			var stage := ko_round_name(int(comp["groups"].size() * 4), ki)
+			var stage := ko_round_name(groups.size() * 4, ki)
 			if legs > 1:
 				stage += " (1st leg)" if leg == 0 else " (2nd leg)"
 			return {"comp": key, "name": comp["name"], "home": leg_home, "away": leg_away, "stage": stage}
@@ -915,33 +928,25 @@ static func _play_ko_leg(world, career, comp: Dictionary, rng, user_result: Dict
 			var aname: String = str(world.clubs[away_id].name) if world.clubs.has(away_id) else away_id
 			var score_txt := "%s %d-%d %s" % [hname, int(agg[0]), int(agg[1]), aname] if agg.size() >= 2 else "%s vs %s" % [hname, aname]
 			if decided_on_pens:
-				score_txt += " (after penalties, %d-%d)" % [int(pens[0]), int(pens[1])]
+				var pens_note := "no extra time, penalties %d-%d" % [int(pens[0]), int(pens[1])]
+				if is_final:
+					score_txt += " (level after 90 minutes, %s)" % pens_note
+				else:
+					score_txt += " (level on aggregate, %s)" % pens_note
 			if winner == user:
 				if is_final:
 					# Trophy/champion line is appended below; keep this as the decisive result.
-					if decided_on_pens:
-						lines.append("Continental: %s won the %s final after penalties: %s." % [career.current_club().name, comp["name"], score_txt])
-					else:
-						lines.append("Continental: %s won the %s final: %s." % [career.current_club().name, comp["name"], score_txt])
+					lines.append("Continental: %s won the %s final: %s." % [career.current_club().name, comp["name"], score_txt])
 				else:
 					career.current_club().board_confidence = mini(100, int(career.current_club().board_confidence) + 2)
-					if decided_on_pens:
-						lines.append("Continental: %s advanced from the %s on penalties: %s." % [career.current_club().name, round_name, score_txt])
-					else:
-						lines.append("Continental: %s advanced from the %s (%s, %s)." % [career.current_club().name, round_name, comp["name"], score_txt])
+					lines.append("Continental: %s advanced from the %s (%s, %s)." % [career.current_club().name, round_name, comp["name"], score_txt])
 			else:
 				comp["user_out"] = true
 				career.current_club().board_confidence = maxi(0, int(career.current_club().board_confidence) - 2)
 				if is_final:
-					if decided_on_pens:
-						lines.append("Continental: %s lost the %s final after penalties: %s." % [career.current_club().name, comp["name"], score_txt])
-					else:
-						lines.append("Continental: %s lost the %s final: %s." % [career.current_club().name, comp["name"], score_txt])
+					lines.append("Continental: %s lost the %s final: %s." % [career.current_club().name, comp["name"], score_txt])
 				else:
-					if decided_on_pens:
-						lines.append("Continental: %s were eliminated from the %s on penalties: %s." % [career.current_club().name, round_name, score_txt])
-					else:
-						lines.append("Continental: %s were eliminated from the %s (%s, %s)." % [career.current_club().name, round_name, comp["name"], score_txt])
+					lines.append("Continental: %s were eliminated from the %s (%s, %s)." % [career.current_club().name, round_name, comp["name"], score_txt])
 	comp["ko_index"] = ki + 1
 	comp["ko_leg"] = 0
 	if winners.size() == 1:

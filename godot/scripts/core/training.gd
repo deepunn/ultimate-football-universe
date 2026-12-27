@@ -20,72 +20,109 @@ const FOCUSES := {
 const FOCUS_ORDER := ["balanced", "attacking", "defending", "physical", "technical", "tactical", "set_pieces", "rest"]
 
 
+static func normalize_focus(focus) -> String:
+	## Returns a known focus id, falling back to balanced for unknown/dirty values.
+	var key := str(focus).strip_edges().to_lower()
+	if FOCUSES.has(key):
+		return key
+	return "balanced"
+
+
 static func label_of(focus: String) -> String:
-	return str(FOCUSES.get(focus, FOCUSES["balanced"])["label"])
+	return str(FOCUSES.get(normalize_focus(focus), FOCUSES["balanced"])["label"])
 
 
 static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) -> Dictionary:
 	## Applies one training week to a club. Returns a report dictionary.
-	var def: Dictionary = FOCUSES.get(focus, FOCUSES["balanced"])
+	var focus_key: String = normalize_focus(focus)
+	var def: Dictionary = FOCUSES.get(focus_key, FOCUSES["balanced"])
 	# Only attributes that exist in the player data model can be trained.
 	var attrs: Array = []
 	for a in def["attrs"]:
 		if PlayerData.ATTR_INDEX.has(str(a)):
 			attrs.append(str(a))
 	var intensity: float = float(def["intensity"])
-	var report := {"focus": focus, "improved": [], "declined": [], "injuries": [], "morale": 0, "fitness": 0}
+	var report := {"focus": focus_key, "improved": [], "declined": [], "injuries": [], "morale": 0, "fitness": 0}
 	if club == null or world == null or rng == null:
 		return report
-	var coach: float = clampf(float(club.reputation) / 70.0, 0.55, 1.35) * clampf(facility_mult, 0.5, 2.5)
-	var xi: Array = club.best_xi(world.players)
+	if not (world.players is Dictionary):
+		return report
+	var fac: float = facility_mult
+	if not is_finite(fac):
+		fac = 1.0
+	var rep: float = float(club.reputation)
+	if not is_finite(rep):
+		rep = 50.0
+	var coach: float = clampf(rep / 70.0, 0.55, 1.35) * clampf(fac, 0.5, 2.5)
+	var xi_raw = club.best_xi(world.players)
+	var xi: Array = xi_raw if xi_raw is Array else []
 	var xi_set := {}
 	for pid in xi:
-		xi_set[pid] = true
-	for pid in club.player_ids:
-		if not world.players.has(pid):
+		xi_set[str(pid)] = true
+	var player_ids: Array = club.player_ids if club.player_ids is Array else []
+	var seen := {}
+	for pid in player_ids:
+		var pid_s := str(pid)
+		if pid_s == "" or seen.has(pid_s):
 			continue
-		var p = world.players[pid]
+		seen[pid_s] = true
+		if not world.players.has(pid_s):
+			continue
+		var p = world.players[pid_s]
 		if p == null:
 			continue
-		var playing: float = 1.2 if xi_set.has(pid) else 0.8
+		var playing: float = 1.2 if xi_set.has(pid_s) else 0.8
 		# Fitness: hard sessions tire, recovery restores.
-		if focus == "rest":
-			p.fitness = mini(100, int(p.fitness) + rng.range_i(6, 12))
-			p.morale = mini(100, int(p.morale) + 1)
-			report["fitness"] += 8
+		if focus_key == "rest":
+			var before_rest: int = int(p.fitness)
+			p.fitness = mini(100, before_rest + rng.range_i(6, 12))
+			report["fitness"] += int(p.fitness) - before_rest
 			# Recovery week: no training injury risk and no progression roll.
 			continue
-		p.fitness = maxi(35, int(p.fitness) - rng.range_i(2, int(3 + intensity * 4)))
-		report["fitness"] -= 3
+		# Injured players sit out: no training load, no progression.
+		if int(p.injury_days) > 0:
+			continue
+		var before_fit: int = int(p.fitness)
+		p.fitness = maxi(35, before_fit - rng.range_i(2, int(3 + intensity * 4)))
+		report["fitness"] += int(p.fitness) - before_fit
 		# Injury risk grows with intensity and low fitness.
 		var inj_risk: float = 0.004 * intensity * (1.6 - float(p.fitness) / 100.0) * (1.4 - float(p.attr("natural_fitness")) / 130.0)
-		if int(p.injury_days) <= 0 and rng.chance(clampf(inj_risk, 0.0, 0.05)):
+		if rng.chance(clampf(inj_risk, 0.0, 0.05)):
 			p.injury_days = rng.range_i(4, 21)
 			report["injuries"].append(p.id)
 			continue
-		if attrs.is_empty() or int(p.injury_days) > 0:
+		if attrs.is_empty():
 			continue
 		# Development chance.
+		var age_f: float = float(p.age)
+		var age: int = int(age_f) if is_finite(age_f) else 25
+		age = clampi(age, 14, 60)
 		var age_factor := 1.0
-		if p.age <= 20:
+		if age <= 20:
 			age_factor = 1.6
-		elif p.age <= 23:
+		elif age <= 23:
 			age_factor = 1.3
-		elif p.age <= 27:
+		elif age <= 27:
 			age_factor = 0.9
-		elif p.age <= 30:
+		elif age <= 30:
 			age_factor = 0.45
-		elif p.age <= 33:
+		elif age <= 33:
 			age_factor = 0.15
 		else:
 			age_factor = -0.35
 		var headroom: float = clampf(float(int(p.potential) - int(p.overall)) / 20.0, -0.2, 1.2)
-		var prof: float = float(p.personality.get("professionalism", 50)) / 70.0
+		var personality: Dictionary = p.personality if p.personality is Dictionary else {}
+		var prof: float = clampf(float(personality.get("professionalism", 50)) / 70.0, 0.3, 1.5)
 		var chance: float = 0.30 * age_factor * (0.5 + headroom) * prof * coach * playing
 		if age_factor > 0.0 and int(p.overall) < int(p.potential) and rng.chance(clampf(chance, 0.0, 0.9)):
-			var key: String = attrs[rng.range_i(0, attrs.size() - 1)]
-			var before: int = int(p.attr(key))
-			if before < 99 and before < int(p.potential):
+			var eligible: Array = []
+			for ak in attrs:
+				var av: int = int(p.attr(ak))
+				if av < 99 and av < int(p.potential):
+					eligible.append(ak)
+			if not eligible.is_empty():
+				var key: String = eligible[rng.range_i(0, eligible.size() - 1)]
+				var before: int = int(p.attr(key))
 				p.set_attr(key, before + 1)
 				var new_overall: int = p.compute_overall()
 				if new_overall <= int(p.potential) + 1:
@@ -96,25 +133,30 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 					# Safety: never let training push a player far beyond potential.
 					p.set_attr(key, before)
 					p.overall = p.compute_overall()
-		elif age_factor < 0.0 and rng.chance(0.12):
+		elif age_factor < 0.0 and rng.chance(clampf(0.08 + (-age_factor) * 0.12, 0.05, 0.2)):
 			var phys: Array = ["pace", "acceleration", "stamina", "agility", "jumping", "balance"]
 			var valid_phys: Array = []
 			for pk in phys:
-				if PlayerData.ATTR_INDEX.has(str(pk)):
-					valid_phys.append(str(pk))
+				var pk_s := str(pk)
+				if PlayerData.ATTR_INDEX.has(pk_s) and int(p.attr(pk_s)) > 20:
+					valid_phys.append(pk_s)
 			if not valid_phys.is_empty():
 				var key2: String = valid_phys[rng.range_i(0, valid_phys.size() - 1)]
 				var b2: int = int(p.attr(key2))
-				if b2 > 20:
-					p.set_attr(key2, b2 - 1)
-					p.overall = p.compute_overall()
-					p.recompute_value()
-					report["declined"].append([p.id, key2, b2, b2 - 1])
-	# Morale: recovery and wins help, brutal weeks hurt.
-	var morale_delta := 1 if focus == "rest" else 0
-	for pid in club.player_ids:
-		if world.players.has(pid):
-			var pl = world.players[pid]
+				p.set_attr(key2, b2 - 1)
+				p.overall = p.compute_overall()
+				p.recompute_value()
+				report["declined"].append([p.id, key2, b2, b2 - 1])
+	# Morale: recovery helps a little, normal weeks are neutral.
+	var morale_delta := 1 if focus_key == "rest" else 0
+	var seen_morale := {}
+	for pid in player_ids:
+		var pid_s := str(pid)
+		if pid_s == "" or seen_morale.has(pid_s):
+			continue
+		seen_morale[pid_s] = true
+		if world.players.has(pid_s):
+			var pl = world.players[pid_s]
 			if pl != null:
 				pl.morale = clampi(int(pl.morale) + morale_delta, 10, 100)
 	report["morale"] = morale_delta

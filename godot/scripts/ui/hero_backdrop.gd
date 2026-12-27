@@ -19,15 +19,35 @@ func _ready() -> void:
 
 
 func _load(path: String, max_w: int) -> Texture2D:
-	if not FileAccess.file_exists(path):
+	if path.is_empty() or not FileAccess.file_exists(path):
 		return null
 	var img := Image.new()
 	if img.load(path) != OK or img.is_empty():
 		return null
-	if max_w > 0 and img.get_width() > max_w:
-		var ratio: float = float(max_w) / float(img.get_width())
-		img.resize(max_w, int(round(float(img.get_height()) * ratio)), Image.INTERPOLATE_LANCZOS)
-	return ImageTexture.create_from_image(img)
+	var img_w := img.get_width()
+	var img_h := img.get_height()
+	if img_w <= 0 or img_h <= 0:
+		return null
+	var target_max_w := max_w
+	# Mobile/perf: cap decode size to the visible viewport when known, while
+	# keeping enough resolution for larger screens to preserve the existing look.
+	var vp := get_viewport()
+	if vp != null:
+		var vp_rect := vp.get_visible_rect()
+		var vp_w := int(ceil(vp_rect.size.x))
+		if vp_w > 0:
+			target_max_w = mini(target_max_w, maxi(vp_w, 960))
+	if target_max_w > 0 and img_w > target_max_w:
+		var ratio: float = float(target_max_w) / float(img_w)
+		var target_h := maxi(1, int(round(float(img_h) * ratio)))
+		img.resize(target_max_w, target_h, Image.INTERPOLATE_LANCZOS)
+	var tex := ImageTexture.create_from_image(img)
+	if tex == null:
+		return null
+	var tex_sz := tex.get_size()
+	if tex_sz.x <= 0.0 or tex_sz.y <= 0.0:
+		return null
+	return tex
 
 
 func _draw() -> void:
@@ -35,17 +55,18 @@ func _draw() -> void:
 	var h := size.y
 	if w <= 0.0 or h <= 0.0:
 		return
-	var bg: Color = UI.BG
+	var bg: Color = UI.BG if UI != null else Color("0C1015")
 	draw_rect(Rect2(0, 0, w, h), bg)
-	if _hero != null:
+	if _hero != null and is_instance_valid(_hero):
 		var tex_sz: Vector2 = _hero.get_size()
-		var sc: float = maxf(w / tex_sz.x, h / tex_sz.y)
-		var draw_sz: Vector2 = tex_sz * sc
-		# Anchor the key art to the right so the goalmouth and stands show.
-		var off := Vector2(w - draw_sz.x, (h - draw_sz.y) * 0.5)
-		draw_texture_rect(_hero, Rect2(off, draw_sz), false)
-		# Subtle cool grade to unify the photo with the UI palette.
-		draw_rect(Rect2(0, 0, w, h), Color(0.04, 0.07, 0.10, 0.10))
+		if tex_sz.x > 0.0 and tex_sz.y > 0.0:
+			var sc: float = maxf(w / tex_sz.x, h / tex_sz.y)
+			var draw_sz: Vector2 = tex_sz * sc
+			# Anchor the key art to the right so the goalmouth and stands show.
+			var off := Vector2(w - draw_sz.x, (h - draw_sz.y) * 0.5)
+			draw_texture_rect(_hero, Rect2(off, draw_sz), false)
+			# Subtle cool grade to unify the photo with the UI palette.
+			draw_rect(Rect2(0, 0, w, h), Color(0.04, 0.07, 0.10, 0.10))
 	else:
 		# Fallback: deep night gradient with a restrained pitch tint.
 		_gradient_quad(0, 0, w, h, Color(0.03, 0.06, 0.09, 1.0), Color(0.05, 0.11, 0.13, 1.0), false)
@@ -67,12 +88,16 @@ func _draw() -> void:
 	_gradient_quad(0, h * 0.82, w, h, Color(bg.r, bg.g, bg.b, bot_alpha * 0.35), Color(bg.r, bg.g, bg.b, bot_alpha), false)
 	# Subtle top fade so the floodlights feel part of the night sky.
 	_gradient_quad(0, 0, w, h * 0.14, Color(bg.r, bg.g, bg.b, 0.42), Color(bg.r, bg.g, bg.b, 0.0), false)
-	if _vignette != null:
+	if _vignette != null and is_instance_valid(_vignette):
 		draw_texture_rect(_vignette, Rect2(0, 0, w, h), false)
 
 
 func _gradient_quad(x0: float, y0: float, x1: float, y1: float,
 		c0: Color, c1: Color, horizontal: bool) -> void:
+	if is_nan(x0) or is_nan(x1) or is_nan(y0) or is_nan(y1):
+		return
+	if is_equal_approx(x0, x1) or is_equal_approx(y0, y1):
+		return
 	var pts := PackedVector2Array([Vector2(x0, y0), Vector2(x1, y0), Vector2(x1, y1), Vector2(x0, y1)])
 	if horizontal:
 		draw_polygon(pts, PackedColorArray([c0, c1, c1, c0]))

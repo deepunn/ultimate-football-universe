@@ -12,60 +12,148 @@ const Transfers = preload("res://scripts/core/transfers.gd")
 const MAX_LOANS := 5
 
 
+static func _sid(value) -> String:
+	## Normalize IDs from saves/calls defensively (null/int/String -> String).
+	if value == null:
+		return ""
+	var s := str(value)
+	if s == "<null>":
+		return ""
+	return s
+
+
 static func is_on_loan(career, player_id: String) -> bool:
-	return career.loans.has(player_id)
+	var pid := _sid(player_id)
+	return pid != "" and career != null and career.loans is Dictionary and career.loans.has(pid)
 
 
 static func parent_of(career, player_id: String) -> String:
-	var entry: Dictionary = career.loans.get(player_id, {})
-	return str(entry.get("parent_club_id", ""))
+	var pid := _sid(player_id)
+	if pid == "" or career == null or not (career.loans is Dictionary):
+		return ""
+	var entry = career.loans.get(pid, {})
+	if not (entry is Dictionary):
+		return ""
+	return _sid(entry.get("parent_club_id", ""))
+
+
+static func _has_outstanding_installments(player) -> bool:
+	## An active installment plan means the current owning club pays at rollover.
+	## Loaning such a player would wrongly charge the borrowing club.
+	if player == null:
+		return false
+	var total: int = int(player.fee_installments)
+	var paid: int = int(player.installments_paid)
+	var amount: int = int(player.installment_amount)
+	return total > 1 and paid < total and amount > 0
+
+
+static func _clear_stale_installment_plan(player) -> void:
+	## Clears only non-payable residue (fully paid / zero-amount leftovers).
+	## Never wipe an active plan here: that would erase a real debt.
+	if player == null:
+		return
+	if not _has_outstanding_installments(player):
+		# Keep historical counts if they are meaningful but clear payable state.
+		if int(player.installment_amount) != 0 or str(player.installment_payee_id) != "" or int(player.installment_due_month) != 0:
+			player.installment_amount = 0
+			player.installment_due_month = 0
+			player.installment_payee_id = ""
+		# Normalize impossible counter states defensively.
+		if int(player.fee_installments) < 1:
+			player.fee_installments = 1
+		if int(player.installments_paid) < 0:
+			player.installments_paid = 0
+		if int(player.installments_paid) > int(player.fee_installments):
+			player.installments_paid = int(player.fee_installments)
+
+
+static func _loans_dict(career) -> Dictionary:
+	if career == null or not (career.loans is Dictionary):
+		return {}
+	return career.loans
 
 
 static func can_loan(world, career, player_id: String) -> Dictionary:
 	## Validates a loan: window, squad/wage rules, parent-club willingness.
 	var base := {"ok": false, "reason": "", "wage": 0, "parent": null}
+	if world == null or career == null:
+		base["reason"] = "Loan data is unavailable."
+		return base
+	if not (world.players is Dictionary) or not (world.clubs is Dictionary):
+		base["reason"] = "Loan data is unavailable."
+		return base
+	var loans: Dictionary = _loans_dict(career)
 	var club = career.current_club()
-	var p = world.players.get(player_id)
+	if club == null:
+		base["reason"] = "No active club."
+		return base
+	var club_id := _sid(club.id)
+	if club_id == "":
+		base["reason"] = "No active club."
+		return base
+	var pid := _sid(player_id)
+	if pid == "":
+		base["reason"] = "Player not found."
+		return base
+	var p = world.players.get(pid)
 	if p == null:
 		base["reason"] = "Player not found."
 		return base
-	if p.club_id == club.id:
-		base["reason"] = "Already at your club."
+	var player_club_id := _sid(p.club_id)
+	if player_club_id == club_id:
+		base["reason"] = "%s is already at your club." % p.full_name()
 		return base
-	var parent = world.clubs.get(p.club_id)
+	var parent = world.clubs.get(player_club_id)
 	if parent == null:
-		base["reason"] = "Free agents cannot be loaned."
+		base["reason"] = "Free agents cannot be loaned in."
 		return base
-	if career.loans.has(player_id):
-		base["reason"] = "Already on loan."
+	if not (parent.player_ids is Array) or not parent.player_ids.has(pid):
+		base["reason"] = "%s is not available for loan." % p.full_name()
+		return base
+	if loans.has(pid):
+		base["reason"] = "%s is already on loan." % p.full_name()
+		return base
+	# Defensive consistency: a player already in our squad cannot be loaned in again.
+	if club.player_ids is Array and club.player_ids.has(pid):
+		base["reason"] = "%s is already in your squad." % p.full_name()
+		return base
+	if _has_outstanding_installments(p):
+		base["reason"] = "%s cannot be loaned in while an outstanding transfer installment plan is active." % p.full_name()
 		return base
 	if not Transfers.window_open(int(career.date_month)):
-		base["reason"] = "The loan window is closed (opens in January and July-August)."
+		base["reason"] = "The loan window is closed (open in January and July-August)."
 		return base
-	if career.loans.size() >= MAX_LOANS:
-		base["reason"] = "Maximum of %d loans per season reached." % MAX_LOANS
+	if loans.size() >= MAX_LOANS:
+		base["reason"] = "Loan limit reached (%d per season)." % MAX_LOANS
 		return base
-	if club.player_ids.size() >= Transfers.MAX_SQUAD:
+	if not (club.player_ids is Array):
+		base["reason"] = "Squad data is unavailable."
+		return base
+	if not (parent.player_ids is Array):
+		base["reason"] = "%s squad data is unavailable." % str(parent.name)
+		return base
+	var club_squad_size: int = club.player_ids.size()
+	var parent_squad_size: int = parent.player_ids.size()
+	if club_squad_size >= Transfers.MAX_SQUAD:
 		base["reason"] = "Squad limit reached (%d players)." % Transfers.MAX_SQUAD
 		return base
-	if parent.player_ids.size() <= Transfers.MIN_SQUAD:
-		base["reason"] = "%s cannot loan out: squad too small." % parent.name
+	if parent_squad_size <= Transfers.MIN_SQUAD:
+		base["reason"] = "%s cannot loan %s out: their squad is already at the minimum." % [parent.name, p.full_name()]
 		return base
-	var wage: int = int(p.wage)
+	var wage: int = maxi(0, int(p.wage))
 	base["wage"] = wage
 	base["parent"] = parent
 	if Transfers.wage_bill(world, club) + wage > int(club.wage_budget):
-		base["reason"] = "Wage budget exceeded (need %s/wk)." % Transfers._short_money(wage)
+		base["reason"] = "Wage budget exceeded (need %s/wk for %s)." % [Transfers._short_money(wage), p.full_name()]
 		return base
-	# The parent club keeps the players in its strongest XI unless it has a
-	# deep squad to cover the departure.
-	if parent.player_ids.size() < 24 and parent.best_xi(world.players).has(player_id):
-		base["reason"] = "%s consider him a key player and will not loan him out." % parent.name
+	# The parent club keeps players in its strongest XI unless it has enough depth.
+	if parent_squad_size < 24 and parent.best_xi(world.players).has(pid):
+		base["reason"] = "%s see %s as a key player and will not loan him out." % [parent.name, p.full_name()]
 		return base
-	# Unsettled players are less likely to be loaned out; very unhappy players may still be allowed.
-	# (No randomness: this is a deterministic realism guard based on morale.)
-	if int(p.morale) < 25 and parent.player_ids.size() < 26:
-		base["reason"] = "%s will not sanction a loan while the player is unsettled." % parent.name
+	# Players who are settled and playing regularly are harder to prise away on loan.
+	if int(p.morale) >= 70 and parent_squad_size < 26 and parent.best_xi(world.players).has(pid):
+		base["reason"] = "%s is settled at %s and not available for loan right now." % [p.full_name(), parent.name]
 		return base
 	base["ok"] = true
 	return base
@@ -74,24 +162,51 @@ static func can_loan(world, career, player_id: String) -> Dictionary:
 static func take(world, career, player_id: String) -> Dictionary:
 	## Completes a loan: moves the player into the user squad and records the
 	## parent club. Returns {ok, player, parent, wage, reason}.
-	var check: Dictionary = can_loan(world, career, player_id)
+	var pid := _sid(player_id)
+	var check: Dictionary = can_loan(world, career, pid)
 	if not check["ok"]:
 		return check
 	var club = career.current_club()
-	var p = world.players[player_id]
-	var parent = world.clubs[p.club_id]
-	parent.player_ids.erase(player_id)
-	club.player_ids.append(player_id)
-	p.club_id = club.id
+	if world == null or career == null or not (world.players is Dictionary) or not (world.clubs is Dictionary) or club == null:
+		return {"ok": false, "reason": "Loan could not be completed.", "wage": 0, "parent": null}
+	var p = world.players.get(pid)
+	if p == null:
+		return {"ok": false, "reason": "Loan could not be completed.", "wage": 0, "parent": null}
+	var parent = world.clubs.get(_sid(p.club_id))
+	if parent == null:
+		return {"ok": false, "reason": "Loan could not be completed.", "wage": 0, "parent": null}
+	# Prevent conflicting squad state if data changed mid-check.
+	if not (parent.player_ids is Array) or not parent.player_ids.has(pid):
+		return {"ok": false, "reason": "%s is no longer available for loan." % p.full_name(), "wage": 0, "parent": null}
+	if (club.player_ids is Array and club.player_ids.has(pid)) or (career.loans is Dictionary and career.loans.has(pid)):
+		return {"ok": false, "reason": "%s is already in your squad." % p.full_name(), "wage": 0, "parent": null}
+	# Clear only stale/non-payable installment residue. Active plans are blocked in can_loan().
+	_clear_stale_installment_plan(p)
+	parent.player_ids.erase(pid)
+	if not (club.player_ids is Array):
+		club.player_ids = []
+	if not club.player_ids.has(pid):
+		club.player_ids.append(pid)
+	p.club_id = _sid(club.id)
 	p.squad_number = Transfers._free_number(world, club)
-	p.morale = mini(100, int(p.morale) + 5)
+	p.morale = mini(100, maxi(0, int(p.morale)) + 5)
 	# A player on loan should not remain on the transfer market list.
 	p.transfer_listed = false
 	p.transfer_listed_price = 0
-	career.loans[player_id] = {"parent_club_id": parent.id, "season": int(world.season), "wage": int(p.wage)}
+	# Clear stale squad-management state from any previous spell at this club.
+	if career.player_promises is Dictionary:
+		career.player_promises.erase(pid)
+	if career.transfer_requests is Dictionary:
+		career.transfer_requests.erase(pid)
+	if career.free_agent_ids is Array:
+		career.free_agent_ids.erase(pid)
+	if not (career.loans is Dictionary):
+		career.loans = {}
+	career.loans[pid] = {"parent_club_id": _sid(parent.id), "season": int(world.season), "wage": maxi(0, int(p.wage))}
 	world.invalidate_strength(club.id)
 	world.invalidate_strength(parent.id)
-	return {"ok": true, "player": p, "parent": parent, "wage": int(p.wage), "reason": ""}
+	career.add_news("Loan: %s joins %s on loan from %s for the season." % [p.full_name(), club.name, parent.name])
+	return {"ok": true, "player": p, "parent": parent, "wage": maxi(0, int(p.wage)), "reason": ""}
 
 
 static func return_all(world, career) -> Array:
@@ -99,38 +214,79 @@ static func return_all(world, career) -> Array:
 	## Returns news lines. A player whose parent no longer exists becomes a
 	## free agent instead of leaking out of the world.
 	var lines: Array = []
+	if career == null or world == null or not (career.loans is Dictionary):
+		return lines
+	if not (world.players is Dictionary) or not (world.clubs is Dictionary):
+		# Can't safely resolve loan records; keep them for a later safe retry.
+		return lines
 	var loan_ids: Array = career.loans.keys()
 	loan_ids.sort() # deterministic
 	for pid in loan_ids:
-		var entry: Dictionary = career.loans[pid]
-		var p = world.players.get(pid)
-		if p == null:
+		var player_id := _sid(pid)
+		if player_id == "":
 			continue
-		var current = world.clubs.get(p.club_id)
-		if current != null:
-			current.player_ids.erase(pid)
+		var entry_raw = career.loans.get(pid, {})
+		var entry: Dictionary = entry_raw if entry_raw is Dictionary else {}
+		var p = world.players.get(player_id)
+		if p == null:
+			# Stale loan record with no player object; drop it on clear below.
+			lines.append("Loan ended: a missing player record (%s) was removed from loan tracking." % player_id)
+			continue
+		var current = world.clubs.get(_sid(p.club_id))
+		var parent_id := _sid(entry.get("parent_club_id", ""))
+		var parent = world.clubs.get(parent_id) if parent_id != "" else null
+		# Remove from the current club only when it is a real, different club.
+		if current != null and (parent == null or _sid(current.id) != _sid(parent.id)):
+			if current.player_ids is Array and current.player_ids.has(player_id):
+				current.player_ids.erase(player_id)
 			world.invalidate_strength(current.id)
-		var parent = world.clubs.get(str(entry.get("parent_club_id", "")))
+		# Defensive: if state was inconsistent, also remove from the user's club when it's not the parent.
+		var user_club = career.current_club()
+		if user_club != null and (parent == null or _sid(user_club.id) != _sid(parent.id)):
+			if user_club.player_ids is Array and user_club.player_ids.has(player_id) and (current == null or _sid(user_club.id) != _sid(current.id)):
+				user_club.player_ids.erase(player_id)
+				world.invalidate_strength(user_club.id)
+		# The player is leaving the user's squad context; clear stale squad-management state.
+		if career.player_promises is Dictionary:
+			career.player_promises.erase(player_id)
+		if career.transfer_requests is Dictionary:
+			career.transfer_requests.erase(player_id)
+		# A loanee should not stay marked as transfer-listed in stale state.
+		p.transfer_listed = false
+		p.transfer_listed_price = 0
 		if parent != null:
-			if parent.player_ids.size() >= Transfers.MAX_SQUAD and not parent.player_ids.has(pid):
+			if not (parent.player_ids is Array):
+				parent.player_ids = []
+			var parent_has_player: bool = parent.player_ids.has(player_id)
+			if parent.player_ids.size() >= Transfers.MAX_SQUAD and not parent_has_player:
 				# Defensive fallback: do not overflow the parent squad.
 				p.club_id = ""
 				p.squad_number = 0
-				if not career.free_agent_ids.has(pid):
-					career.free_agent_ids.append(pid)
+				if not (career.free_agent_ids is Array):
+					career.free_agent_ids = []
+				if not career.free_agent_ids.has(player_id):
+					career.free_agent_ids.append(player_id)
 				lines.append("Loan ended: %s could not return to %s (squad full) and became a free agent." % [p.full_name(), parent.name])
 			else:
-				p.club_id = parent.id
-				if not parent.player_ids.has(pid):
-					parent.player_ids.append(pid)
+				# If somehow already at parent (inconsistent state), keep a single squad entry.
+				if current != null and _sid(current.id) == _sid(parent.id):
+					# Ensure no duplicate entries; keep one.
+					while parent.player_ids.count(player_id) > 1:
+						parent.player_ids.erase(player_id)
+				if not parent.player_ids.has(player_id):
+					parent.player_ids.append(player_id)
+				p.club_id = _sid(parent.id)
 				p.squad_number = Transfers._free_number(world, parent)
+				p.morale = clampi(int(p.morale), 0, 100)
 				world.invalidate_strength(parent.id)
 				lines.append("Loan ended: %s returns to %s." % [p.full_name(), parent.name])
 		else:
 			p.club_id = ""
 			p.squad_number = 0
-			if not career.free_agent_ids.has(pid):
-				career.free_agent_ids.append(pid)
-			lines.append("Loan ended: %s is now a free agent." % p.full_name())
+			if not (career.free_agent_ids is Array):
+				career.free_agent_ids = []
+			if not career.free_agent_ids.has(player_id):
+				career.free_agent_ids.append(player_id)
+			lines.append("Loan ended: %s's parent club was not found; he is now a free agent." % p.full_name())
 	career.loans.clear()
 	return lines

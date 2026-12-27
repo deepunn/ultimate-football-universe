@@ -5,15 +5,16 @@ extends Control
 
 const UI = preload("res://scripts/ui/ui.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
+const I18N = preload("res://scripts/ui/i18n.gd")
 
 const APPS := [
 	{"id": "messages", "label": "Messages", "color": "43A047", "icon": "✉"},
 	{"id": "news", "label": "News", "color": "E53935", "icon": "≡"},
-	{"id": "bank", "label": "Bank", "color": "F9A825", "icon": "₺"},
+	{"id": "bank", "label": "Bank", "color": "F9A825", "icon": "€"},
 	{"id": "calendar", "label": "Calendar", "color": "1E88E5", "icon": "▦"},
 	{"id": "contacts", "label": "Contacts", "color": "8E24AA", "icon": "◉"},
 	{"id": "social", "label": "Social", "color": "0288D1", "icon": "@"},
-	{"id": "table", "label": "Table", "color": "546E7A", "icon": "#"},
+	{"id": "table", "label": "League Table", "color": "546E7A", "icon": "#"},
 	{"id": "settings", "label": "Settings", "color": "616161", "icon": "⚙"},
 ]
 
@@ -33,7 +34,7 @@ func build(app) -> Control:
 
 
 func _ready() -> void:
-	_career = _app.career
+	_career = _app.career if _app != null else null
 	var bg := ColorRect.new()
 	bg.color = Color("07090D")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -59,20 +60,21 @@ func _ready() -> void:
 	# Status bar.
 	var status := UI.hbox(8)
 	v.add_child(status)
-	status.add_child(UI.label(_career.date_string(), 12, UI.MUTED, true))
+	var date_text: String = str(_career.date_string()) if _career != null else ""
+	status.add_child(UI.label(date_text, 12, UI.MUTED, true))
 	status.add_child(UI.spacer())
 	status.add_child(UI.label("UFU", 12, UI.GOLD, true))
 	status.add_child(UI.label("▮▮▮", 12, UI.MUTED))
 	# Header with back button.
 	var header := UI.hbox(8)
 	v.add_child(header)
-	var back := UI.small_button("‹ HOME", Callable(self, "_go_home"))
+	var back := UI.small_button("‹ %s" % I18N.t("HOME"), Callable(self, "_go_home"))
 	back.custom_minimum_size = Vector2(92, 34)
 	header.add_child(back)
-	_title = UI.label("HOME", 16, UI.TEXT, true)
+	_title = UI.label(I18N.t("HOME"), 16, UI.TEXT, true)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title)
-	header.add_child(UI.small_button("EXIT", Callable(self, "_on_exit")))
+	header.add_child(UI.small_button(I18N.t("Exit"), Callable(self, "_on_exit")))
 	# Body.
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -85,6 +87,8 @@ func _ready() -> void:
 
 
 func _clear() -> void:
+	if _body == null:
+		return
 	for c in _body.get_children():
 		c.queue_free()
 
@@ -92,9 +96,9 @@ func _clear() -> void:
 func _go_home() -> void:
 	_current = "home"
 	if _title != null:
-		_title.text = "HOME"
+		_title.text = I18N.t("HOME")
 	_clear()
-	if _body == null:
+	if _body == null or _career == null:
 		return
 	_body.add_child(UI.label(_career.date_string(), 12, UI.MUTED))
 	var grid := GridContainer.new()
@@ -131,14 +135,14 @@ func _go_home() -> void:
 		icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		icon_bg.add_child(icon)
 
-		var lbl := UI.label(app["label"], 13, UI.TEXT, true)
+		var lbl := UI.label(I18N.t(str(app["label"])), 13, UI.TEXT, true)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(lbl)
 
 		if str(app["id"]) == "messages":
 			var unread := _unread_count()
 			if unread > 0:
-				var badge := UI.label("%d new" % unread, 10, UI.GOLD, true)
+				var badge := UI.label(I18N.tr2("%d new" % unread, "%d yeni" % unread), 10, UI.GOLD, true)
 				badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				cv.add_child(badge)
 
@@ -153,16 +157,17 @@ func _go_home() -> void:
 	_body.add_child(tip_panel)
 	var tip_v := UI.vbox(4)
 	tip_panel.add_child(tip_v)
-	tip_v.add_child(UI.label("MANAGER PHONE", 10, UI.MUTED, true))
-	tip_v.add_child(UI.wrapped_label("Live career data: messages and news from your season, bank from your salary, calendar from your fixtures.", 12, UI.MUTED))
+	tip_v.add_child(UI.label(I18N.tr2("MANAGER PHONE", "MENAJER TELEFONU"), 10, UI.MUTED, true))
+	tip_v.add_child(UI.wrapped_label(I18N.tr2("Live career data: messages and news from your season, bank from your salary, calendar from your fixtures.", "Canlı kariyer verileri: sezonundan mesajlar ve haberler, maaşından banka bakiyesi, fikstüründen takvim."), 12, UI.MUTED))
 
 
 func _open_thread(sender: String) -> void:
 	_thread_from = sender
 	_current = "messages"
 	_clear()
-	if _title != null:
-		_title.text = "MESSAGES"
+	if _title == null or _body == null or _career == null:
+		return
+	_title.text = I18N.t("MESSAGES")
 	_build_messages()
 
 
@@ -170,51 +175,70 @@ func _open_app(id: String) -> void:
 	_current = id
 	_thread_from = ""
 	_clear()
+	if _title == null or _body == null or _career == null:
+		return
 	match id:
 		"messages":
-			_title.text = "MESSAGES"
+			_title.text = I18N.t("MESSAGES")
 			_build_messages()
 		"news":
-			_title.text = "NEWS"
+			_title.text = I18N.t("NEWS")
 			_build_news()
 		"bank":
-			_title.text = "BANK"
+			_title.text = I18N.t("BANK")
 			_build_bank()
 		"calendar":
-			_title.text = "CALENDAR"
+			_title.text = I18N.t("CALENDAR")
 			_build_calendar()
 		"contacts":
-			_title.text = "CONTACTS"
+			_title.text = I18N.t("CONTACTS")
 			_build_contacts()
 		"social":
-			_title.text = "SOCIAL"
+			_title.text = I18N.t("SOCIAL")
 			_build_social()
 		"table":
-			_title.text = "LEAGUE TABLE"
+			_title.text = I18N.t("LEAGUE TABLE")
 			_build_table()
 		"settings":
-			_title.text = "SETTINGS"
+			_title.text = I18N.t("SETTINGS")
 			_build_settings()
 
 
 func _on_exit() -> void:
-	_app.show_career()
+	if _app != null and _app.has_method("show_career"):
+		_app.show_career()
 
 
 # ------------------------------------------------------------------ apps
 
+func _sender_display_name(sender: String) -> String:
+	match sender:
+		"Agent":
+			return I18N.tr2("Agent", "Menajer")
+		"Coaching staff":
+			return I18N.tr2("Coaching staff", "Teknik ekip")
+		"Board":
+			return I18N.tr2("Board", "Yönetim")
+		"Media":
+			return I18N.tr2("Media", "Medya")
+		"Club":
+			return I18N.tr2("Club", "Kulüp")
+		_:
+			return sender
+
+
 func _sender_meta(sender: String) -> Dictionary:
 	match sender:
 		"Agent":
-			return {"icon": "A", "color": "F9A825", "subtitle": "Transfers & contracts"}
+			return {"icon": "A", "color": "F9A825", "subtitle": I18N.tr2("Transfers & contracts", "Transferler ve sözleşmeler")}
 		"Coaching staff":
-			return {"icon": "C", "color": "43A047", "subtitle": "Training & squad"}
+			return {"icon": "C", "color": "43A047", "subtitle": I18N.tr2("Training & squad", "Antrenman ve kadro")}
 		"Board":
-			return {"icon": "B", "color": "8E24AA", "subtitle": "Club leadership"}
+			return {"icon": "B", "color": "8E24AA", "subtitle": I18N.tr2("Club leadership", "Kulüp yönetimi")}
 		"Media":
-			return {"icon": "M", "color": "E53935", "subtitle": "Press & coverage"}
+			return {"icon": "M", "color": "E53935", "subtitle": I18N.tr2("Press & coverage", "Basın ve haberler")}
 		_:
-			return {"icon": "C", "color": "1E88E5", "subtitle": "Club updates"}
+			return {"icon": "C", "color": "1E88E5", "subtitle": I18N.tr2("Club updates", "Kulüp güncellemeleri")}
 
 
 func _thread_message_count(sender: String, threads: Dictionary = {}) -> int:
@@ -292,7 +316,7 @@ func _make_unread_badge() -> PanelContainer:
 	style.content_margin_bottom = 2
 	panel.add_theme_stylebox_override("panel", style)
 	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	panel.add_child(UI.label("NEW", 9, UI.GOLD, true))
+	panel.add_child(UI.label(I18N.tr2("NEW", "YENİ"), 9, UI.GOLD, true))
 	return panel
 
 
@@ -315,8 +339,13 @@ func _empty_state(title: String, body: String, icon_text: String = "✉") -> Pan
 func _message_threads() -> Dictionary:
 	## Threads derived from the career news feed, grouped by a sender category.
 	var threads := {}
-	for item in _career.news:
-		var text: String = str(item["text"])
+	var news: Array = []
+	if _career != null and _career.news is Array:
+		news = _career.news
+	for item in news:
+		if not (item is Dictionary):
+			continue
+		var text: String = str(item.get("text", ""))
 		var sender := "Club"
 		if text.begins_with("Transfer"):
 			sender = "Agent"
@@ -328,7 +357,7 @@ func _message_threads() -> Dictionary:
 			sender = "Media"
 		if not threads.has(sender):
 			threads[sender] = []
-		threads[sender].append({"date": str(item["date"]), "text": text})
+		threads[sender].append({"date": str(item.get("date", "")), "text": text})
 	return threads
 
 
@@ -341,7 +370,7 @@ func _build_messages() -> void:
 
 		var top := UI.hbox(8)
 		_body.add_child(top)
-		var back_btn := UI.small_button("‹ Back to Inbox", Callable(self, "_open_app").bind("messages"))
+		var back_btn := UI.small_button(I18N.tr2("‹ Back to Inbox", "‹ Gelen Kutusuna Dön"), Callable(self, "_open_app").bind("messages"))
 		back_btn.custom_minimum_size = Vector2(140, 34)
 		top.add_child(back_btn)
 		top.add_child(UI.spacer())
@@ -355,14 +384,19 @@ func _build_messages() -> void:
 		var hcol := UI.vbox(2)
 		hcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hv.add_child(hcol)
-		hcol.add_child(UI.label(_thread_from, 18, UI.TEXT, true))
+		hcol.add_child(UI.label(_sender_display_name(_thread_from), 18, UI.TEXT, true))
 		hcol.add_child(UI.label(str(meta["subtitle"]), 12, UI.MUTED))
 
 		var msgs: Array = threads.get(_thread_from, [])
-		_body.add_child(UI.label("%d message%s" % [msgs.size(), "" if msgs.size() == 1 else "s"], 11, UI.MUTED, true))
+		var msg_count_text := I18N.tr2("%d message" % msgs.size(), "%d mesaj" % msgs.size())
+		if msgs.size() != 1:
+			# EN plural already handled by not adding 's' in TR; add 's' only for EN plural.
+			if I18N.lang != "tr":
+				msg_count_text = "%d messages" % msgs.size()
+		_body.add_child(UI.label(msg_count_text, 11, UI.MUTED, true))
 
 		if msgs.is_empty():
-			_body.add_child(_empty_state("No messages in this conversation yet.", "New updates from this contact will appear here."))
+			_body.add_child(_empty_state(I18N.tr2("No messages in this conversation yet.", "Bu sohbette henüz mesaj yok."), I18N.tr2("New updates from this contact will appear here.", "Bu kişiden yeni güncellemeler burada görünecek.")))
 		else:
 			for i in range(msgs.size()):
 				var msg: Dictionary = msgs[i]
@@ -374,7 +408,7 @@ func _build_messages() -> void:
 
 				var meta_row := UI.hbox(8)
 				pv.add_child(meta_row)
-				var from_lbl := UI.label(_thread_from, 11, Color(str(meta["color"])), true)
+				var from_lbl := UI.label(_sender_display_name(_thread_from), 11, Color(str(meta["color"])), true)
 				meta_row.add_child(from_lbl)
 				meta_row.add_child(UI.spacer())
 				meta_row.add_child(UI.label(str(msg.get("date", "")), 11, UI.MUTED))
@@ -382,7 +416,7 @@ func _build_messages() -> void:
 				pv.add_child(UI.wrapped_label(str(msg.get("text", "")), 14, UI.TEXT))
 
 				if is_latest:
-					var tag := UI.label("LATEST", 10, UI.GOLD, true)
+					var tag := UI.label(I18N.tr2("LATEST", "SON"), 10, UI.GOLD, true)
 					pv.add_child(tag)
 		return
 
@@ -390,15 +424,15 @@ func _build_messages() -> void:
 	var unread := _unread_count()
 	var title_row := UI.hbox(8)
 	_body.add_child(title_row)
-	title_row.add_child(UI.label("INBOX", 12, UI.MUTED, true))
+	title_row.add_child(UI.label(I18N.t("INBOX"), 12, UI.MUTED, true))
 	title_row.add_child(UI.spacer())
 	if unread > 0:
-		title_row.add_child(UI.label("%d unread" % unread, 12, UI.GOLD, true))
+		title_row.add_child(UI.label(I18N.tr2("%d unread" % unread, "%d okunmadı" % unread), 12, UI.GOLD, true))
 	else:
-		title_row.add_child(UI.label("All caught up", 12, UI.MUTED))
+		title_row.add_child(UI.label(I18N.tr2("All caught up", "Hepsi okundu"), 12, UI.MUTED))
 
 	if threads.is_empty():
-		_body.add_child(_empty_state("No messages yet", "When your season starts, messages from the board, staff, media, and agents will show up here."))
+		_body.add_child(_empty_state(I18N.tr2("No messages yet", "Henüz mesaj yok"), I18N.tr2("When your season starts, messages from the board, staff, media, and agents will show up here.", "Sezon başladığında yönetim, ekip, medya ve menajerlerden mesajlar burada görünecek.")))
 		return
 
 	# Show unread threads first, then read; preserve original order within groups.
@@ -434,7 +468,7 @@ func _build_messages() -> void:
 
 		var top_line := UI.hbox(6)
 		col.add_child(top_line)
-		var name_lbl := UI.label(sender_name, 15, UI.TEXT, true)
+		var name_lbl := UI.label(_sender_display_name(sender_name), 15, UI.TEXT, true)
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.clip_text = true
 		top_line.add_child(name_lbl)
@@ -467,12 +501,15 @@ func _build_messages() -> void:
 
 
 func _build_news() -> void:
-	_body.add_child(UI.label("LATEST UPDATES", 12, UI.MUTED, true))
-	if _career.news.is_empty():
-		_body.add_child(_empty_state("No news yet", "Match reports, board updates, and season headlines will appear here.", "≡"))
+	_body.add_child(UI.label(I18N.tr2("LATEST UPDATES", "SON GÜNCELLEMELER"), 12, UI.MUTED, true))
+	var news: Array = _career.news if _career.news is Array else []
+	if news.is_empty():
+		_body.add_child(_empty_state(I18N.tr2("No news yet", "Henüz haber yok"), I18N.tr2("Match reports, board updates, and season headlines will appear here.", "Maç raporları, yönetim güncellemeleri ve sezon manşetleri burada görünecek."), "≡"))
 		return
-	for i in range(mini(40, _career.news.size())):
-		var item: Dictionary = _career.news[i]
+	for i in range(mini(40, news.size())):
+		var item = news[i]
+		if not (item is Dictionary):
+			continue
 		var panel := UI.panel(UI.SURFACE2 if i == 0 else UI.SURFACE, 14, 10, UI.OUTLINE)
 		_body.add_child(panel)
 		var v := UI.vbox(4)
@@ -482,40 +519,55 @@ func _build_news() -> void:
 		top.add_child(UI.label(str(item.get("date", "")), 11, UI.GOLD, true))
 		if i == 0:
 			top.add_child(UI.spacer())
-			top.add_child(UI.label("LATEST", 10, UI.MUTED, true))
+			top.add_child(UI.label(I18N.tr2("LATEST", "SON"), 10, UI.MUTED, true))
 		v.add_child(UI.wrapped_label(str(item.get("text", "")), 14, UI.TEXT))
 
 
 func _build_bank() -> void:
-	var bank := int(_career.personal.get("bank", 0))
-	var salary := int(_career.personal.get("salary", 0))
+	var personal: Dictionary = _career.personal if _career.personal is Dictionary else {}
+	var history: Array = _career.personal_history if _career.personal_history is Array else []
+	var bank := int(personal.get("bank", 0))
+	var salary := int(personal.get("salary", 0))
 	var card := UI.panel(UI.SURFACE2, 16, 16, UI.GOLD)
 	_body.add_child(card)
 	var cv := UI.vbox(4)
 	card.add_child(cv)
-	cv.add_child(UI.label("PERSONAL BALANCE", 11, UI.MUTED, true))
+	cv.add_child(UI.label(I18N.t("PERSONAL BALANCE"), 11, UI.MUTED, true))
 	cv.add_child(UI.label(UI.money(bank), 30, UI.GOLD, true))
-	cv.add_child(UI.label("Salary %s / week" % UI.money(salary), 13, UI.MUTED))
-	_body.add_child(UI.label("TRANSACTIONS", 12, UI.MUTED, true))
-	if _career.personal_history.is_empty():
-		_body.add_child(UI.label("No transactions yet.", 14, UI.MUTED))
-	for entry in _career.personal_history.slice(0, 15):
+	cv.add_child(UI.label(I18N.tr2("Salary %s / week" % UI.money(salary), "Maaş %s / hafta" % UI.money(salary)), 13, UI.MUTED))
+	_body.add_child(UI.label(I18N.t("TRANSACTIONS"), 12, UI.MUTED, true))
+	if history.is_empty():
+		_body.add_child(UI.label(I18N.tr2("No transactions yet.", "Henüz işlem yok."), 14, UI.MUTED))
+	for entry in history.slice(0, 15):
+		if not (entry is Dictionary):
+			continue
 		var row := UI.hbox(8)
-		row.add_child(UI.label(str(entry["date"]), 12, UI.MUTED))
-		var amt := int(entry["amount"])
+		row.add_child(UI.label(str(entry.get("date", "")), 12, UI.MUTED))
+		var amt := int(entry.get("amount", 0))
 		row.add_child(UI.label(UI.money(amt), 14, UI.GREEN_LIGHT if amt >= 0 else UI.RED, true))
-		row.add_child(UI.label(str(entry["text"]), 12, UI.MUTED))
+		row.add_child(UI.label(str(entry.get("text", "")), 12, UI.MUTED))
 		_body.add_child(row)
 
 
 func _build_calendar() -> void:
-	var league = _career.current_league()
+	var league = _career.current_league() if _career != null else null
+	if league == null:
+		_body.add_child(_empty_state(I18N.tr2("Calendar not available", "Takvim mevcut değil"), I18N.tr2("Fixture information is not available right now.", "Fikstür bilgisi şu anda mevcut değil."), "▦"))
+		return
 	var shown := 0
-	_body.add_child(UI.label("NEXT FIXTURES  ·  %s" % league.name, 12, UI.MUTED, true))
-	for r in range(league.round_index, league.fixtures.size()):
+	var league_name := str(league.name)
+	_body.add_child(UI.label(I18N.tr2("NEXT FIXTURES  ·  %s" % league_name, "SIRADAKİ MAÇLAR  ·  %s" % league_name), 12, UI.MUTED, true))
+	var round_index: int = int(league.round_index)
+	var fixtures: Array = league.fixtures if league.fixtures is Array else []
+	for r in range(round_index, fixtures.size()):
 		if shown >= 10:
 			break
-		for pair in league.fixtures[r]:
+		var round_pairs = fixtures[r]
+		if not (round_pairs is Array):
+			continue
+		for pair in round_pairs:
+			if not (pair is Array) or pair.size() < 2:
+				continue
 			if pair[0] != _career.club_id and pair[1] != _career.club_id:
 				continue
 			var home = _career.world.clubs.get(pair[0])
@@ -526,28 +578,32 @@ func _build_calendar() -> void:
 			_body.add_child(panel)
 			var row := UI.hbox(8)
 			panel.add_child(row)
-			row.add_child(UI.label("R%d" % (r + 1), 12, UI.GOLD, true))
+			row.add_child(UI.label(I18N.tr2("R%d" % (r + 1), "H%d" % (r + 1)), 12, UI.GOLD, true))
 			row.add_child(UI.label("%s vs %s" % [home.short_name, away.short_name], 14, UI.TEXT, true))
 			row.add_child(UI.spacer())
 			row.add_child(UI.label(home.name if pair[0] == _career.club_id else away.name, 11, UI.MUTED))
 			shown += 1
 			break
+	if shown == 0:
+		_body.add_child(UI.label(I18N.tr2("No upcoming fixtures.", "Yaklaşan maç yok."), 14, UI.MUTED))
 	_body.add_child(UI.divider())
-	_body.add_child(UI.label("Today: %s" % _career.date_string(), 14, UI.TEXT))
+	_body.add_child(UI.label(I18N.tr2("Today: %s" % _career.date_string(), "Bugün: %s" % _career.date_string()), 14, UI.TEXT))
 
 
 func _contacts() -> Array:
-	var club = _career.current_club()
-	var seed_v: int = absi(hash(club.id))
+	var club = _career.current_club() if _career != null and _career.has_method("current_club") else null
+	var club_id := str(club.id) if club != null else "club"
+	var seed_v: int = absi(hash(club_id))
 	var firsts := ["Mehmet", "Ayşe", "John", "Elif", "Carlos", "Sofia", "Emre", "Lena"]
 	var lasts := ["Yılmaz", "Demir", "Smith", "Kaya", "García", "Rossi", "Şahin", "Müller"]
+	var manager_name := str(_career.manager_name) if _career != null else ""
 	return [
-		{"role": "Club president", "name": "%s %s" % [firsts[seed_v % 8], lasts[(seed_v / 8) % 8]]},
-		{"role": "Sporting director", "name": "%s %s" % [firsts[(seed_v / 3) % 8], lasts[(seed_v / 11) % 8]]},
-		{"role": "Head coach", "name": _career.manager_name},
-		{"role": "Player agent", "name": "%s %s" % [firsts[(seed_v / 5) % 8], lasts[(seed_v / 7) % 8]]},
-		{"role": "Journalist", "name": "%s %s" % [firsts[(seed_v / 13) % 8], lasts[(seed_v / 17) % 8]]},
-		{"role": "Supporter club leader", "name": "%s %s" % [firsts[(seed_v / 19) % 8], lasts[(seed_v / 23) % 8]]},
+		{"role": I18N.tr2("Club president", "Kulüp başkanı"), "name": "%s %s" % [firsts[seed_v % 8], lasts[(seed_v / 8) % 8]]},
+		{"role": I18N.tr2("Sporting director", "Sportif direktör"), "name": "%s %s" % [firsts[(seed_v / 3) % 8], lasts[(seed_v / 11) % 8]]},
+		{"role": I18N.tr2("Head coach", "Teknik direktör"), "name": manager_name},
+		{"role": I18N.tr2("Player agent", "Oyuncu menajeri"), "name": "%s %s" % [firsts[(seed_v / 5) % 8], lasts[(seed_v / 7) % 8]]},
+		{"role": I18N.tr2("Journalist", "Gazeteci"), "name": "%s %s" % [firsts[(seed_v / 13) % 8], lasts[(seed_v / 17) % 8]]},
+		{"role": I18N.tr2("Supporter club leader", "Taraftar grubu lideri"), "name": "%s %s" % [firsts[(seed_v / 19) % 8], lasts[(seed_v / 23) % 8]]},
 	]
 
 
@@ -567,60 +623,74 @@ func _build_contacts() -> void:
 
 
 func _build_social() -> void:
-	if _career.followers <= 0:
+	if int(_career.followers) <= 0:
 		_career.followers = maxi(120, int(_career.manager_reputation) * 950)
+	var posts: Array = _career.social_posts if _career.social_posts is Array else []
+	var news: Array = _career.news if _career.news is Array else []
+	var manager_name := str(_career.manager_name)
 	var card := UI.panel(UI.SURFACE2, 14, 12, UI.OUTLINE)
 	_body.add_child(card)
 	var cv := UI.vbox(2)
 	card.add_child(cv)
-	cv.add_child(UI.label("@%s" % _career.manager_name.to_lower().replace(" ", "_"), 16, UI.TEXT, true))
-	cv.add_child(UI.label("%s followers  ·  %d posts" % [_fmt(_career.followers), _career.social_posts.size()], 12, UI.MUTED))
-	_body.add_child(UI.label("POST SOMETHING", 12, UI.MUTED, true))
+	cv.add_child(UI.label("@%s" % manager_name.to_lower().replace(" ", "_"), 16, UI.TEXT, true))
+	cv.add_child(UI.label(I18N.tr2("%s followers  ·  %d posts" % [_fmt(int(_career.followers)), posts.size()], "%s takipçi  ·  %d gönderi" % [_fmt(int(_career.followers)), posts.size()]), 12, UI.MUTED))
+	_body.add_child(UI.label(I18N.tr2("POST AN UPDATE", "GÜNCELLEME PAYLAŞ"), 12, UI.MUTED, true))
 	var options := [
-		["fans", "Bugün taraftarımız muhteşemdi!"],
-		["referee", "Hakem kararları oyunu değiştirdi."],
-		["signing", "Yeni transferimiz kulübümüze hayırlı olsun!"],
+		["fans", I18N.tr2("Proud of the support from our fans today.", "Bugün taraftarlarımızın desteğinden gurur duyuyorum.")],
+		["referee", I18N.tr2("We have to focus on our performance, not the decisions.", "Kararlara değil, performansımıza odaklanmalıyız.")],
+		["signing", I18N.tr2("Welcome to the club. Time to get to work.", "Kulübe hoş geldin. Çalışma zamanı.")],
 	]
 	for opt in options:
 		var b := UI.small_button("“%s”" % opt[1], Callable(self, "_on_post").bind(opt[0]))
 		b.custom_minimum_size = Vector2(0, 38)
 		_body.add_child(b)
 	_body.add_child(UI.divider())
-	for post in _career.social_posts.slice(0, 8):
+	for post in posts.slice(0, 8):
+		if not (post is Dictionary):
+			continue
 		var panel := UI.panel(UI.SURFACE, 12, 10, UI.OUTLINE)
 		_body.add_child(panel)
 		var pv := UI.vbox(2)
 		panel.add_child(pv)
-		pv.add_child(UI.label("@you  ·  %s" % str(post["date"]), 11, UI.GOLD))
-		pv.add_child(UI.wrapped_label(str(post["text"]), 14, UI.TEXT))
+		pv.add_child(UI.label(I18N.tr2("@you  ·  %s" % str(post.get("date", "")), "@siz  ·  %s" % str(post.get("date", ""))), 11, UI.GOLD))
+		pv.add_child(UI.wrapped_label(str(post.get("text", "")), 14, UI.TEXT))
 		pv.add_child(UI.label("♥ %d    ↻ %d" % [int(post.get("likes", 0)), int(post.get("shares", 0))], 12, UI.MUTED))
-	_body.add_child(UI.label("CLUB FEED", 12, UI.MUTED, true))
-	for item in _career.news.slice(0, 8):
+	_body.add_child(UI.label(I18N.t("CLUB FEED"), 12, UI.MUTED, true))
+	for item in news.slice(0, 8):
+		if not (item is Dictionary):
+			continue
 		var p2 := UI.panel(UI.SURFACE, 10, 8, UI.OUTLINE)
 		_body.add_child(p2)
 		var v2 := UI.vbox(1)
 		p2.add_child(v2)
-		v2.add_child(UI.label("@ufu_official  ·  %s" % str(item["date"]), 11, UI.MUTED))
-		v2.add_child(UI.wrapped_label(str(item["text"]), 13, UI.TEXT))
+		v2.add_child(UI.label("@ufu_official  ·  %s" % str(item.get("date", "")), 11, UI.MUTED))
+		v2.add_child(UI.wrapped_label(str(item.get("text", "")), 13, UI.TEXT))
 
 
 func _on_post(kind: String) -> void:
-	var club = _career.current_club()
+	if _career == null:
+		return
+	var club = _career.current_club() if _career.has_method("current_club") else null
 	var text := ""
 	match kind:
 		"fans":
-			text = "Bugün taraftarımız muhteşemdi!"
-			club.fan_confidence = mini(100, club.fan_confidence + 2)
+			text = I18N.tr2("Proud of the support from our fans today.", "Bugün taraftarlarımızın desteğinden gurur duyuyorum.")
+			if club != null:
+				club.fan_confidence = mini(100, int(club.fan_confidence) + 2)
 		"referee":
-			text = "Hakem kararları oyunu değiştirdi."
-			club.fan_confidence = mini(100, club.fan_confidence + 1)
-			club.board_confidence = maxi(0, club.board_confidence - 1)
-			_career.manager_reputation = clampi(_career.manager_reputation - 1, 1, 100)
+			text = I18N.tr2("We have to focus on our performance, not the decisions.", "Kararlara değil, performansımıza odaklanmalıyız.")
+			if club != null:
+				club.fan_confidence = mini(100, int(club.fan_confidence) + 1)
+				club.board_confidence = maxi(0, int(club.board_confidence) - 1)
+			_career.manager_reputation = clampi(int(_career.manager_reputation) - 1, 1, 100)
 		"signing":
-			text = "Yeni transferimiz kulübümüze hayırlı olsun!"
-			club.board_confidence = mini(100, club.board_confidence + 1)
-			club.fan_confidence = mini(100, club.fan_confidence + 1)
-	_career.followers += _rand_i(20, 400)
+			text = I18N.tr2("Welcome to the club. Time to get to work.", "Kulübe hoş geldin. Çalışma zamanı.")
+			if club != null:
+				club.board_confidence = mini(100, int(club.board_confidence) + 1)
+				club.fan_confidence = mini(100, int(club.fan_confidence) + 1)
+	_career.followers = int(_career.followers) + _rand_i(20, 400)
+	if not (_career.social_posts is Array):
+		_career.social_posts = []
 	_career.social_posts.push_front({
 		"date": _career.date_string(), "text": text,
 		"likes": _rand_i(int(_career.followers * 0.02), int(_career.followers * 0.12)),
@@ -628,12 +698,17 @@ func _on_post(kind: String) -> void:
 	})
 	if _career.social_posts.size() > 20:
 		_career.social_posts.resize(20)
-	_app.save_career(1)
+	if _app != null and _app.has_method("save_career"):
+		_app.save_career(1)
 	_open_app("social")
 
 
 func _rand_i(a: int, b: int) -> int:
-	var h: int = absi(hash("%d|%s" % [_career.social_posts.size(), _career.date_string()]))
+	var posts_size := 0
+	if _career != null and _career.social_posts is Array:
+		posts_size = _career.social_posts.size()
+	var date_str: String = str(_career.date_string()) if _career != null else ""
+	var h: int = absi(hash("%d|%s" % [posts_size, date_str]))
 	if b <= a:
 		return a
 	return a + h % (b - a)
@@ -648,46 +723,52 @@ func _fmt(n: int) -> String:
 
 
 func _build_table() -> void:
-	var rows: Array = _career.league_table()
+	var rows: Array = _career.league_table() if _career != null and _career.has_method("league_table") else []
+	if rows.is_empty():
+		_body.add_child(_empty_state(I18N.tr2("Table not available", "Tablo mevcut değil"), I18N.tr2("League table is not available on the phone right now.", "Puan durumu şu anda telefonda görüntülenemiyor."), "#"))
+		return
 	for row in rows:
-		var panel := UI.panel(UI.SURFACE2 if row["is_user"] else UI.SURFACE, 8, 6, UI.GOLD if row["is_user"] else UI.OUTLINE)
+		if not (row is Dictionary):
+			continue
+		var is_user := bool(row.get("is_user", false))
+		var panel := UI.panel(UI.SURFACE2 if is_user else UI.SURFACE, 8, 6, UI.GOLD if is_user else UI.OUTLINE)
 		_body.add_child(panel)
 		var h := UI.hbox(8)
 		panel.add_child(h)
-		var pos := UI.label(str(row["pos"]), 13, UI.GOLD if row["is_user"] else UI.MUTED, true)
+		var pos := UI.label(str(row.get("pos", "")), 13, UI.GOLD if is_user else UI.MUTED, true)
 		pos.custom_minimum_size = Vector2(26, 0)
 		h.add_child(pos)
-		var name_lbl := UI.label(str(row["club_name"]), 14, UI.TEXT, true)
+		var name_lbl := UI.label(str(row.get("club_name", "")), 14, UI.TEXT, true)
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.clip_text = true
 		h.add_child(name_lbl)
-		h.add_child(UI.label("%d pts" % int(row["pts"]), 14, UI.GOLD, true))
-		h.add_child(UI.label("%d-%d" % [int(row["gf"]), int(row["ga"])], 12, UI.MUTED))
+		h.add_child(UI.label(I18N.tr2("%d pts" % int(row.get("pts", 0)), "%d puan" % int(row.get("pts", 0))), 14, UI.GOLD, true))
+		h.add_child(UI.label("%d-%d" % [int(row.get("gf", 0)), int(row.get("ga", 0))], 12, UI.MUTED))
 
 
 func _build_settings() -> void:
-	_body.add_child(UI.label("GAME SETTINGS", 12, UI.MUTED, true))
+	_body.add_child(UI.label(I18N.t("GAME SETTINGS"), 12, UI.MUTED, true))
 	var view_opt := OptionButton.new()
-	view_opt.add_item("Match view: 2.5D broadcast")
+	view_opt.add_item(I18N.tr2("Match view: 2.5D broadcast", "Maç görünümü: 2.5D yayın"))
 	view_opt.select(0)
 	view_opt.custom_minimum_size = Vector2(0, 42)
 	view_opt.item_selected.connect(func(_i: int): _app.default_match_view = "2d")
 	_body.add_child(view_opt)
 	_body.add_child(UI.divider())
-	_body.add_child(UI.label("SAVE MANAGEMENT", 12, UI.MUTED, true))
+	_body.add_child(UI.label(I18N.t("SAVE MANAGEMENT"), 12, UI.MUTED, true))
 	for slot in SaveSystem.list_slots(8):
 		var row := UI.hbox(8)
 		_body.add_child(row)
 		if slot["exists"]:
 			var meta: Dictionary = slot["meta"]
-			row.add_child(UI.label("Slot %d  ·  %s  ·  %s" % [int(slot["slot"]), str(meta.get("manager", "?")), str(meta.get("date", ""))], 12, UI.TEXT))
+			row.add_child(UI.label(I18N.tr2("Slot %d  ·  %s  ·  %s" % [int(slot["slot"]), str(meta.get("manager", "?")), str(meta.get("date", ""))], "Slot %d  ·  %s  ·  %s" % [int(slot["slot"]), str(meta.get("manager", "?")), str(meta.get("date", ""))]), 12, UI.TEXT))
 			row.add_child(UI.spacer())
-			row.add_child(UI.small_button("DELETE", Callable(self, "_on_delete_slot").bind(int(slot["slot"]))))
+			row.add_child(UI.small_button(I18N.t("DELETE"), Callable(self, "_on_delete_slot").bind(int(slot["slot"]))))
 		else:
-			row.add_child(UI.label("Slot %d  ·  empty" % int(slot["slot"]), 12, UI.MUTED))
+			row.add_child(UI.label(I18N.tr2("Slot %d  ·  empty" % int(slot["slot"]), "Slot %d  ·  boş" % int(slot["slot"])), 12, UI.MUTED))
 	_body.add_child(UI.divider())
 	_body.add_child(UI.label("Ultimate Football World · v0.8 · Godot 4.8", 12, UI.MUTED))
-	_body.add_child(UI.wrapped_label("Data attribution: club and squad data derived from Wikipedia (CC BY-SA 4.0). No API keys or secrets are shipped with the game.", 12, UI.MUTED))
+	_body.add_child(UI.wrapped_label(I18N.tr2("Data attribution: club and squad data derived from Wikipedia (CC BY-SA 4.0). No API keys or secrets are shipped with the game.", "Veri atfı: kulüp ve kadro verileri Wikipedia'dan türetilmiştir (CC BY-SA 4.0). Oyunla birlikte herhangi bir API anahtarı veya gizli bilgi gönderilmez."), 12, UI.MUTED))
 
 
 func _on_delete_slot(slot: int) -> void:

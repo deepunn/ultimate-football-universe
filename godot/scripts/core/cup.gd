@@ -9,7 +9,7 @@ const Rng = preload("res://scripts/core/rng.gd")
 const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 const Transfers = preload("res://scripts/core/transfers.gd")
 
-const ROUND_STEP := 4
+const ROUND_STEP := 6
 const FIRST_ROUND_AT := 4
 const PRIZES := [200_000, 400_000, 800_000, 1_500_000, 3_000_000, 6_000_000]
 
@@ -21,6 +21,8 @@ static func cup_name(country: String) -> String:
 static func start_season(world, career) -> Dictionary:
 	## Builds this season's cup with every club of the user's country (all
 	## divisions), shuffled deterministically from the world seed.
+	if world == null or career == null:
+		return {}
 	var league = world.leagues.get(career.league_id)
 	var cc: String = str(league.country_code) if league != null else ""
 	var country: String = str(league.country) if league != null else ""
@@ -50,25 +52,90 @@ static func start_season(world, career) -> Dictionary:
 
 static func ensure_season(world, career) -> void:
 	## Seeds a cup for saves made before cups existed (or for a new career).
-	if not career.cup.is_empty():
+	if world == null or career == null:
 		return
+	if not career.cup.is_empty():
+		var cup_season := int(career.cup.get("season", -1))
+		# Keep a finished previous-season cup for rollover() to archive. But a
+		# stale/unfinished cup from another season is a dead-end: discard it so
+		# the current season can be seeded (or left empty at season end).
+		if cup_season != int(world.season) and str(career.cup.get("winner", "")) == "":
+			# Keep an unfinished cup from the immediate previous season: rollover()
+			# may still need to finish/archive it after a season advance.
+			if cup_season == int(world.season) - 1:
+				return
+			career.cup = {}
+		else:
+			# Existing current-season cup: catch up any missed rounds that do not
+			# involve the user so scheduling can't dead-end.
+			catch_up_missed(world, career)
+			return
 	if career.season_over():
 		return
 	start_season(world, career)
+	# If the cup is seeded mid-season (old save / missing cup), schedule from
+	# the earliest round boundary so missed rounds become due and can be caught
+	# up safely instead of being skipped forever.
 	var r: int = int(career.current_league().round_index)
-	var next: int = int(ceil(float(r + 1) / float(ROUND_STEP))) * ROUND_STEP
-	career.cup["next_round_at"] = maxi(FIRST_ROUND_AT, next)
+	if r >= FIRST_ROUND_AT:
+		# Missed at least one round window: start from the first boundary and let
+		# catch_up_missed() resolve non-user rounds up to the current point.
+		career.cup["next_round_at"] = FIRST_ROUND_AT
+	else:
+		career.cup["next_round_at"] = FIRST_ROUND_AT
+	catch_up_missed(world, career)
 
 
 static func round_due(career) -> bool:
-	if career.cup.is_empty() or str(career.cup.get("winner", "")) != "":
+	if career == null or career.cup.is_empty() or str(career.cup.get("winner", "")) != "":
 		return false
+	# A stale cup from a different season must not block/play; rollover handles it.
+	if career.world == null or int(career.cup.get("season", -1)) != int(career.world.season):
+		return false
+	# If the league season is over but the cup is unfinished, keep it due so
+	# the remaining rounds can be resolved (or played) instead of dead-ending.
+	if career.season_over():
+		return true
 	return int(career.current_league().round_index) >= int(career.cup.get("next_round_at", 9999))
+
+
+static func _catch_up_rng(world, career, round_index: int):
+	# Deterministic RNG for auto-resolved catch-up rounds (no user result).
+	return Rng.new(int(world.seed_value) * 71 + int(world.season) * 131 + round_index * 7919 + 101)
+
+
+static func catch_up_missed(world, career, rng = null) -> Array:
+	## Resolves consecutive due rounds that the user is NOT involved in, so
+	## missed cup weeks don't dead-end the schedule. Stops when the cup is not
+	## due, finished, stale, or the user's own tie is pending (which must be
+	## played). Returns aggregated news lines. Additive/safe to call anytime.
+	var lines: Array = []
+	if world == null or career == null:
+		return lines
+	var guard := 0
+	while guard < 16:
+		guard += 1
+		if not round_due(career):
+			break
+		# Never auto-resolve the user's own tie.
+		if not bool(career.cup.get("user_out", false)) and not user_tie(career).is_empty():
+			break
+		var r_idx := int(career.cup.get("round_index", 0))
+		var rr = rng if rng != null else _catch_up_rng(world, career, r_idx)
+		var before_round := r_idx
+		var before_winner := str(career.cup.get("winner", ""))
+		var res: Array = _resolve_round_once(world, career, rr, {})
+		for line in res:
+			lines.append(line)
+		# Safety: if resolve made no progress, stop to avoid looping forever.
+		if str(career.cup.get("winner", "")) == before_winner and int(career.cup.get("round_index", 0)) == before_round:
+			break
+	return lines
 
 
 static func user_tie(career) -> Dictionary:
 	## The user's tie in the current round, or {} when not involved/out.
-	if career.cup.is_empty() or bool(career.cup.get("user_out", false)):
+	if career == null or career.cup.is_empty() or bool(career.cup.get("user_out", false)):
 		return {}
 	for tie in career.cup.get("ties", []):
 		if str(tie[0]) == str(career.club_id) or str(tie[1]) == str(career.club_id):
@@ -220,12 +287,39 @@ static func resolve_round(world, career, rng, user_result: Dictionary = {}) -> A
 	## match when given), pays prize money and prepares the next round.
 	## Returns news lines.
 	var lines: Array = []
+	if world == null or career == null:
+		return lines
+	lines.append_array(_resolve_round_once(world, career, rng, user_result))
+	# Catch up any further missed rounds that do NOT involve the user. This
+	# prevents schedule dead-ends when multiple rounds were skipped. We stop
+	# before the user's own pending tie (it must be played) or when not due.
+	var guard := 0
+	while guard < 16 and round_due(career) and (bool(career.cup.get("user_out", false)) or user_tie(career).is_empty()):
+		guard += 1
+		var r_idx := int(career.cup.get("round_index", 0))
+		var before_round := r_idx
+		var before_winner := str(career.cup.get("winner", ""))
+		lines.append_array(_resolve_round_once(world, career, _catch_up_rng(world, career, r_idx), {}))
+		if str(career.cup.get("winner", "")) == before_winner and int(career.cup.get("round_index", 0)) == before_round:
+			break
+	return lines
+
+
+static func _resolve_round_once(world, career, rng, user_result: Dictionary = {}) -> Array:
+	## Resolves a single current round. Internal; keeps resolve_round() as the
+	## compatible public API.
+	var lines: Array = []
 	var cup: Dictionary = career.cup
 	if cup.is_empty() or str(cup.get("winner", "")) != "":
 		return lines
 	if cup.get("ties", []).is_empty():
 		_prepare_round(career)
 		if cup.get("ties", []).is_empty():
+			# Nothing to resolve (empty/broken). If there is a sole team, crown it;
+			# otherwise clear ties to avoid a stuck state.
+			var teams: Array = cup.get("teams", [])
+			if teams.size() == 1:
+				cup["winner"] = str(teams[0])
 			return lines
 	var round_idx := int(cup.get("round_index", 0))
 	var rounds_total := int(cup.get("rounds_total", 0))
@@ -306,6 +400,8 @@ static func resolve_round(world, career, rng, user_result: Dictionary = {}) -> A
 
 static func finish(world, career, rng) -> void:
 	## Resolves the remaining rounds without user input (season rollover).
+	if world == null or career == null:
+		return
 	var guard := 0
 	while str(career.cup.get("winner", "")) == "" and guard < 16:
 		guard += 1
@@ -315,6 +411,8 @@ static func finish(world, career, rng) -> void:
 static func rollover(world, career) -> Array:
 	## Archives the finished (or unfinished) cup, then starts the next season.
 	var lines: Array = []
+	if world == null or career == null:
+		return lines
 	if career.cup.is_empty():
 		ensure_season(world, career)
 	if career.cup.is_empty():
@@ -337,12 +435,14 @@ static func rollover(world, career) -> Array:
 
 static func user_status(career) -> String:
 	## One-line state for the UI.
+	if career == null:
+		return "No cup this season."
 	var cup: Dictionary = career.cup
 	if cup.is_empty():
 		return "No cup this season."
 	var cup_name_str := str(cup.get("name", "Cup"))
 	if str(cup.get("winner", "")) != "":
-		var champ = career.world.clubs.get(str(cup["winner"]))
+		var champ = career.world.clubs.get(str(cup["winner"])) if career.world != null else null
 		var champ_name: String = str(champ.name) if champ != null else str(cup["winner"])
 		return "%s: winner decided - %s." % [cup_name_str, champ_name]
 	var rname := round_name(int(cup.get("round_index", 0)), int(cup.get("rounds_total", 0)))
@@ -353,8 +453,8 @@ static func user_status(career) -> String:
 	var tie: Dictionary = user_tie(career)
 	if tie.is_empty():
 		return "%s: %s (no active tie)." % [cup_name_str, rname]
-	var home = career.world.clubs.get(str(tie["home"]))
-	var away = career.world.clubs.get(str(tie["away"]))
+	var home = career.world.clubs.get(str(tie["home"])) if career.world != null else null
+	var away = career.world.clubs.get(str(tie["away"])) if career.world != null else null
 	var hn: String = str(home.short_name) if home != null else str(tie["home"])
 	var an: String = str(away.short_name) if away != null else str(tie["away"])
 	var venue := "home" if str(tie["home"]) == str(career.club_id) else "away"
