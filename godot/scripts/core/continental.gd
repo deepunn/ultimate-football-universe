@@ -409,7 +409,7 @@ static func start_season(world, career, standings: Dictionary = {}) -> Array:
 	}
 	var lines: Array = []
 	if user_key != "":
-		lines.append("Continental: %s qualified for the %s." % [career.current_club().name, comp_name(user_key)])
+		lines.append("Continental: %s has qualified for the %s." % [career.current_club().name, comp_name(user_key)])
 	return lines
 
 
@@ -638,7 +638,14 @@ static func _play_group_matchday(world, career, comp: Dictionary, rng, user_resu
 	comp["group_md"] = md + 1
 	if md + 1 == GROUP_ROUNDS:
 		_seed_knockout(career, comp)
-		lines.append("Continental: %s group stage complete." % comp["name"])
+		lines.append("Continental: The %s group stage has concluded." % comp["name"])
+		var user_in_groups := false
+		for group in comp.get("groups", []):
+			if group.has(user):
+				user_in_groups = true
+				break
+		if user_in_groups and bool(comp.get("user_out", false)):
+			lines.append("Continental: %s did not qualify for the %s knockout stage." % [career.current_club().name, comp["name"]])
 	return lines
 
 
@@ -879,21 +886,62 @@ static func _play_ko_leg(world, career, comp: Dictionary, rng, user_result: Dict
 	var away_goals: bool = bool(career.continental.get("away_goals", false))
 	var winners: Array = []
 	var ko_prize: int = int(PRIZE_KO[mini(ki, PRIZE_KO.size() - 1)])
+	var round_name := ko_round_name(int(comp["groups"].size() * 4), ki)
+	var is_final := ki >= ko_rounds(int(comp["groups"].size() * 4)) - 1
 	for tie in ties:
 		var home_id := str(tie["home"])
 		var away_id := str(tie["away"])
 		if home_id == "" or away_id == "":
-			winners.append(home_id if home_id != "" else away_id)
+			var bye_winner := home_id if home_id != "" else away_id
+			tie["winner"] = bye_winner
+			tie["pens"] = [0, 0]
+			winners.append(bye_winner)
 			continue
 		var winner := _settle_tie(tie, away_goals, rng)
+		if winner == "":
+			# Defensive: a malformed tie must never remain undecided in a knockout.
+			var pens := _shootout(rng)
+			tie["pens"] = pens
+			winner = home_id if int(pens[0]) >= int(pens[1]) else away_id
+			tie["winner"] = winner
 		winners.append(winner)
 		_award(world, career, comp, winner, ko_prize)
 		_award_coeff(career, str(winner), 1)
-		if winner == user:
-			career.current_club().board_confidence = mini(100, int(career.current_club().board_confidence) + 2)
-		elif home_id == user or away_id == user:
-			comp["user_out"] = true
-			career.current_club().board_confidence = maxi(0, int(career.current_club().board_confidence) - 2)
+		var pens: Array = tie.get("pens", [0, 0])
+		var decided_on_pens := int(pens[0]) > 0 or int(pens[1]) > 0
+		var agg: Array = tie_aggregate(tie)
+		if home_id == user or away_id == user:
+			var hname: String = str(world.clubs[home_id].name) if world.clubs.has(home_id) else home_id
+			var aname: String = str(world.clubs[away_id].name) if world.clubs.has(away_id) else away_id
+			var score_txt := "%s %d-%d %s" % [hname, int(agg[0]), int(agg[1]), aname] if agg.size() >= 2 else "%s vs %s" % [hname, aname]
+			if decided_on_pens:
+				score_txt += " (after penalties, %d-%d)" % [int(pens[0]), int(pens[1])]
+			if winner == user:
+				if is_final:
+					# Trophy/champion line is appended below; keep this as the decisive result.
+					if decided_on_pens:
+						lines.append("Continental: %s won the %s final after penalties: %s." % [career.current_club().name, comp["name"], score_txt])
+					else:
+						lines.append("Continental: %s won the %s final: %s." % [career.current_club().name, comp["name"], score_txt])
+				else:
+					career.current_club().board_confidence = mini(100, int(career.current_club().board_confidence) + 2)
+					if decided_on_pens:
+						lines.append("Continental: %s advanced from the %s on penalties: %s." % [career.current_club().name, round_name, score_txt])
+					else:
+						lines.append("Continental: %s advanced from the %s (%s, %s)." % [career.current_club().name, round_name, comp["name"], score_txt])
+			else:
+				comp["user_out"] = true
+				career.current_club().board_confidence = maxi(0, int(career.current_club().board_confidence) - 2)
+				if is_final:
+					if decided_on_pens:
+						lines.append("Continental: %s lost the %s final after penalties: %s." % [career.current_club().name, comp["name"], score_txt])
+					else:
+						lines.append("Continental: %s lost the %s final: %s." % [career.current_club().name, comp["name"], score_txt])
+				else:
+					if decided_on_pens:
+						lines.append("Continental: %s were eliminated from the %s on penalties: %s." % [career.current_club().name, round_name, score_txt])
+					else:
+						lines.append("Continental: %s were eliminated from the %s (%s, %s)." % [career.current_club().name, round_name, comp["name"], score_txt])
 	comp["ko_index"] = ki + 1
 	comp["ko_leg"] = 0
 	if winners.size() == 1:
@@ -901,9 +949,14 @@ static func _play_ko_leg(world, career, comp: Dictionary, rng, user_result: Dict
 		_award(world, career, comp, str(winners[0]), PRIZE_CHAMPION)
 		_award_coeff(career, str(winners[0]), 2)
 		var champ = world.clubs.get(str(winners[0]))
-		lines.append("Continental: %s won the %s." % [champ.name if champ != null else str(winners[0]), comp["name"]])
+		var champ_name: String = champ.name if champ != null else str(winners[0])
 		if str(winners[0]) == user:
 			career.current_club().board_confidence = mini(100, int(career.current_club().board_confidence) + 5)
+			# A specific user-final line was already added above when applicable.
+			if not is_final:
+				lines.append("Continental: %s won the %s." % [champ_name, comp["name"]])
+		else:
+			lines.append("Continental: %s won the %s." % [champ_name, comp["name"]])
 	else:
 		var next_ties: Array = []
 		for i in range(0, winners.size(), 2):
@@ -997,30 +1050,39 @@ static func user_status(career) -> String:
 		return "No continental competition this season."
 	var uc := user_competition(career)
 	if uc.is_empty():
-		return "Not qualified for continental football."
-	var key: String = uc["key"]
+		return "Not qualified for continental competition this season."
 	var comp: Dictionary = uc["comp"]
+	var comp_label := str(comp.get("name", "Continental"))
 	if str(comp.get("winner", "")) != "":
 		var champ = career.world.clubs.get(str(comp["winner"]))
-		return "%s: %s won it." % [str(comp["name"]), champ.name if champ != null else str(comp["winner"])]
+		var champ_name: String = champ.name if champ != null else str(comp["winner"])
+		if str(comp.get("winner", "")) == str(career.club_id):
+			return "%s: Champions." % comp_label
+		return "%s: Champion — %s." % [comp_label, champ_name]
 	if bool(comp.get("user_out", false)):
-		return "%s: eliminated." % str(comp["name"])
+		return "%s: Eliminated." % comp_label
 	var fx: Dictionary = user_fixture(career)
 	if fx.is_empty():
-		return "%s: %s." % [str(comp["name"]), "group stage" if int(comp.get("group_md", 0)) < GROUP_ROUNDS else "knockout"]
+		if int(comp.get("group_md", 0)) < GROUP_ROUNDS:
+			return "%s: Group stage in progress." % comp_label
+		var ki := int(comp.get("ko_index", 0))
+		if ki < comp.get("ko", []).size():
+			var rn := ko_round_name(int(comp.get("groups", []).size() * 4), ki)
+			return "%s: %s in progress." % [comp_label, rn]
+		return "%s: Knockout stage in progress." % comp_label
 	var home = career.world.clubs.get(str(fx["home"]))
 	var away = career.world.clubs.get(str(fx["away"]))
 	var hn: String = home.short_name if home != null else str(fx["home"])
 	var an: String = away.short_name if away != null else str(fx["away"])
-	var txt := "%s: %s vs %s (%s)." % [str(comp["name"]), hn, an, str(fx.get("stage", ""))]
+	var txt := "%s: %s vs %s (%s)." % [comp_label, hn, an, str(fx.get("stage", ""))]
 	var info := user_tie(career)
-	if not info.is_empty() and int(info["leg"]) == 1:
+	if not info.is_empty() and int(info.get("leg", 0)) == 1:
 		var agg := tie_aggregate(info["tie"])
 		if not agg.is_empty():
-			var user_home: bool = str(info["tie"]["home"]) == str(career.club_id)
+			var user_home: bool = str(info["tie"].get("home", "")) == str(career.club_id)
 			var ours: int = int(agg[0]) if user_home else int(agg[1])
 			var theirs: int = int(agg[1]) if user_home else int(agg[0])
-			txt += " Aggregate %d-%d." % [ours, theirs]
+			txt += " Aggregate after first leg: %d-%d." % [ours, theirs]
 	return txt
 
 

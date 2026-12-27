@@ -10,14 +10,23 @@ const TALK_HISTORY_MAX := 6
 
 
 static func relation(career, player_id: String) -> int:
+	if career == null or not (career.player_relations is Dictionary):
+		return 50
 	return clampi(int(career.player_relations.get(player_id, 50)), 0, 100)
 
 
 static func in_squad(career, player_id: String) -> bool:
-	return career.current_club().player_ids.has(player_id) and career.world.players.has(player_id)
+	if career == null or career.world == null:
+		return false
+	var club = career.current_club()
+	if club == null:
+		return false
+	return club.player_ids.has(player_id) and career.world.players.has(player_id)
 
 
 static func active_promise(career, player_id: String) -> Dictionary:
+	if career == null or not (career.player_promises is Dictionary):
+		return {}
 	var pr = career.player_promises.get(player_id)
 	if pr == null or not (pr is Dictionary):
 		return {}
@@ -27,11 +36,15 @@ static func active_promise(career, player_id: String) -> Dictionary:
 static func can_talk(career, player_id: String) -> Dictionary:
 	if not in_squad(career, player_id):
 		return {"ok": false, "reason": "Player is not in your squad."}
-	var hist: Array = career.player_talks.get(player_id, [])
-	var round_idx: int = int(career.current_league().round_index)
-	var season: int = int(career.world.season)
-	if not hist.is_empty() and int(hist[0].get("round", -1)) == round_idx and int(hist[0].get("season", -1)) == season:
-		return {"ok": false, "reason": "You already spoke with him this week."}
+	var hist_raw = career.player_talks.get(player_id, []) if (career != null and career.player_talks is Dictionary) else []
+	var hist: Array = hist_raw if hist_raw is Array else []
+	var league = career.current_league() if career != null else null
+	var round_idx: int = int(league.round_index) if league != null else -1
+	var season: int = int(career.world.season) if (career != null and career.world != null) else -1
+	if not hist.is_empty() and hist[0] is Dictionary:
+		var last: Dictionary = hist[0]
+		if int(last.get("round", -1)) == round_idx and int(last.get("season", -1)) == season:
+			return {"ok": false, "reason": "You already spoke with him this week."}
 	return {"ok": true, "reason": ""}
 
 
@@ -44,7 +57,8 @@ static func options(career, player_id: String) -> Array:
 	out.append({"kind": "warn", "label": "Demand more from him", "hint": "Can sharpen his form; unprofessional players may react badly."})
 	if active_promise(career, player_id).is_empty():
 		out.append({"kind": "playing_time", "label": "Promise more playing time", "hint": "Lifts him now; he expects %d appearances in the next %d rounds." % [PROMISE_MIN_APPS, PROMISE_ROUNDS]})
-	if career.transfer_requests.has(player_id):
+	var transfer_requests: Dictionary = career.transfer_requests if (career != null and career.transfer_requests is Dictionary) else {}
+	if transfer_requests.has(player_id):
 		out.append({"kind": "resolve_request", "label": "Clear the air over his transfer request", "hint": "A good relationship, morale or loyalty may convince him to stay."})
 	return out
 
@@ -61,13 +75,15 @@ static func talk(career, player_id: String, kind: String) -> Dictionary:
 			break
 	if not valid:
 		return {"ok": false, "reason": "That conversation is not available."}
-	var cur_round: int = int(career.current_league().round_index)
-	var season: int = int(career.world.season)
+	var league = career.current_league() if career != null else null
+	var cur_round: int = int(league.round_index) if league != null else 0
+	var season: int = int(career.world.season) if (career != null and career.world != null) else 0
 	var rel: int = relation(career, player_id)
 	var morale: int = int(p.morale)
 	var form: int = int(p.form)
-	var prof: int = int(p.personality.get("professionalism", 50))
-	var loyalty: int = int(p.personality.get("loyalty", 50))
+	var personality: Dictionary = p.personality if p.personality is Dictionary else {}
+	var prof: int = int(personality.get("professionalism", 50))
+	var loyalty: int = int(personality.get("loyalty", 50))
 	var dm := 0
 	var df := 0
 	var dr := 0
@@ -105,15 +121,21 @@ static func talk(career, player_id: String, kind: String) -> Dictionary:
 				dr = -4
 				outcome = "He reacts badly to the criticism; the atmosphere sours."
 		"playing_time":
+			if not (career.player_promises is Dictionary):
+				career.player_promises = {}
+			var season_stats: Dictionary = p.season_stats if p.season_stats is Dictionary else {}
 			career.player_promises[player_id] = {
 				"round": cur_round, "due_round": cur_round + PROMISE_ROUNDS, "needed": PROMISE_MIN_APPS,
-				"kept": 0, "last_apps": int(p.season_stats.get("apps", 0)),
+				"kept": 0, "last_apps": int(season_stats.get("apps", 0)),
 			}
 			dm = 5 + (2 if loyalty >= 65 else 0)
 			dr = 3
 			outcome = "You promise him a bigger role: at least %d appearances in the next %d rounds." % [PROMISE_MIN_APPS, PROMISE_ROUNDS]
 		"resolve_request":
-			if rel >= 45 or loyalty >= 65 or morale >= 45:
+			# Convincing him to stay is easier with trust, loyalty, or decent morale.
+			if (rel >= 55 and morale >= 35) or loyalty >= 72 or (morale >= 55 and rel >= 40):
+				if not (career.transfer_requests is Dictionary):
+					career.transfer_requests = {}
 				career.transfer_requests.erase(player_id)
 				dm = 6
 				dr = 4
@@ -126,10 +148,15 @@ static func talk(career, player_id: String, kind: String) -> Dictionary:
 		_:
 			return {"ok": false, "reason": "That conversation is not available."}
 	var new_rel: int = clampi(rel + dr, 0, 100)
+	if not (career.player_relations is Dictionary):
+		career.player_relations = {}
 	career.player_relations[player_id] = new_rel
 	p.morale = clampi(morale + dm, 0, 100)
 	p.form = clampi(form + df, 0, 100)
-	var hist: Array = career.player_talks.get(player_id, [])
+	if not (career.player_talks is Dictionary):
+		career.player_talks = {}
+	var hist_raw = career.player_talks.get(player_id, [])
+	var hist: Array = hist_raw if hist_raw is Array else []
 	hist.push_front({
 		"season": season, "round": cur_round, "date": career.date_string(), "kind": kind,
 		"outcome": outcome, "effects": {"morale": dm, "form": df, "relation": dr},
@@ -153,27 +180,48 @@ static func weekly(career) -> Array:
 	## when the player did not get his minutes, and lets very unhappy players
 	## hand in a transfer request.
 	var lines: Array = []
+	if career == null:
+		return lines
 	var world = career.world
 	var club = career.current_club()
-	var cur_round: int = int(career.current_league().round_index)
-	var season: int = int(career.world.season)
-	for pid in career.player_promises.keys():
-		if not club.player_ids.has(pid) or not world.players.has(pid):
+	if club == null or world == null:
+		return lines
+	if not (career.player_promises is Dictionary):
+		career.player_promises = {}
+	if not (career.transfer_requests is Dictionary):
+		career.transfer_requests = {}
+	if not (career.player_relations is Dictionary):
+		career.player_relations = {}
+	var league = career.current_league() if career.has_method("current_league") else null
+	var cur_round: int = int(league.round_index) if league != null else 0
+	var season: int = int(world.season)
+	# Clean stale entries (deterministic order).
+	var promise_ids: Array = career.player_promises.keys()
+	promise_ids.sort()
+	for pid in promise_ids:
+		if not club.player_ids.has(str(pid)) or not world.players.has(str(pid)):
 			career.player_promises.erase(pid)
-	for pid in career.transfer_requests.keys():
-		if not club.player_ids.has(pid) or not world.players.has(pid):
+	var request_ids: Array = career.transfer_requests.keys()
+	request_ids.sort()
+	for pid in request_ids:
+		if not club.player_ids.has(str(pid)) or not world.players.has(str(pid)):
 			career.transfer_requests.erase(pid)
-	for pid in career.player_promises.keys():
-		var pr: Dictionary = career.player_promises[pid]
+	promise_ids = career.player_promises.keys()
+	promise_ids.sort()
+	for pid in promise_ids:
+		var pr_raw = career.player_promises.get(pid, {})
+		var pr: Dictionary = pr_raw if pr_raw is Dictionary else {}
 		var p = world.players.get(pid)
 		if p == null:
+			career.player_promises.erase(pid)
 			continue
-		var apps: int = int(p.season_stats.get("apps", 0))
+		var season_stats: Dictionary = p.season_stats if p.season_stats is Dictionary else {}
+		var apps: int = int(season_stats.get("apps", 0))
 		if apps > int(pr.get("last_apps", apps)):
 			pr["kept"] = int(pr.get("kept", 0)) + 1
 			pr["last_apps"] = apps
 		if cur_round >= int(pr.get("due_round", cur_round + 1)):
-			var rel: int = relation(career, pid)
+			var rel: int = relation(career, str(pid))
 			if int(pr.get("kept", 0)) >= int(pr.get("needed", PROMISE_MIN_APPS)):
 				p.morale = mini(100, int(p.morale) + 6)
 				career.player_relations[pid] = mini(100, rel + 5)
@@ -184,11 +232,13 @@ static func weekly(career) -> Array:
 				career.transfer_requests[pid] = {"round": cur_round, "season": season, "date": career.date_string(), "reason": "Broken playing-time promise"}
 				lines.append("Broken promise: %s feels let down and has handed in a transfer request." % p.short_name())
 			career.player_promises.erase(pid)
-	for pid in club.player_ids:
+	var squad_ids: Array = club.player_ids.duplicate()
+	squad_ids.sort()
+	for pid in squad_ids:
 		var p2 = world.players.get(pid)
 		if p2 == null or career.transfer_requests.has(pid):
 			continue
-		if int(p2.morale) <= 22 and relation(career, pid) <= 40:
+		if int(p2.morale) <= 22 and relation(career, str(pid)) <= 40:
 			career.transfer_requests[pid] = {"round": cur_round, "season": season, "date": career.date_string(), "reason": "Unhappy with his situation"}
 			lines.append("Squad: %s is unhappy and has asked to leave the club." % p2.short_name())
 	return lines

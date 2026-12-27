@@ -45,6 +45,8 @@ func chance(p: float) -> bool:
 
 
 func pick(arr: Array):
+	if arr.is_empty():
+		return null
 	return arr[_rng.randi_range(0, arr.size() - 1)]
 
 
@@ -57,13 +59,22 @@ func shuffle(arr: Array) -> void:
 
 
 func weighted_index(weights: Array) -> int:
+	if weights.is_empty():
+		return -1
 	var total := 0.0
 	for w in weights:
-		total += float(w)
+		total += maxf(0.0, float(w))
+	if total <= 0.0:
+		# Deterministic fallback: pick the first entry when no positive weight exists.
+		return 0
 	var roll := _rng.randf() * total
 	var acc := 0.0
+	var last_positive := 0
 	for i in range(weights.size()):
-		acc += float(weights[i])
-		if roll <= acc:
+		var weight := maxf(0.0, float(weights[i]))
+		if weight > 0.0:
+			last_positive = i
+		acc += weight
+		if roll <= acc and weight > 0.0:
 			return i
-	return weights.size() - 1
+	return last_positive

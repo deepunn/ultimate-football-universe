@@ -95,11 +95,15 @@ static func _prospect(world, club, pos: String, rng):
 
 static func can_promote(world, career, player_id: String) -> Dictionary:
 	var club = career.current_club()
+	if club == null or world == null or career == null:
+		return {"ok": false, "reason": "Career state unavailable."}
 	if not career.youth_ids.has(player_id) or not world.players.has(player_id):
 		return {"ok": false, "reason": "Not an academy prospect."}
 	if club.player_ids.size() >= Transfers.MAX_SQUAD:
 		return {"ok": false, "reason": "First-team squad is full (%d players)." % Transfers.MAX_SQUAD}
 	var p = world.players[player_id]
+	if p == null:
+		return {"ok": false, "reason": "Not an academy prospect."}
 	if Transfers.wage_bill(world, club) + int(p.wage) > int(club.wage_budget):
 		return {"ok": false, "reason": "Wage budget cannot cover %s per week." % _short_money(int(p.wage))}
 	return {"ok": true, "reason": ""}
@@ -110,12 +114,14 @@ static func promote(world, career, player_id: String) -> Dictionary:
 	if not check["ok"]:
 		return check
 	var club = career.current_club()
-	var p = world.players[player_id]
+	var p = world.players.get(player_id)
+	if p == null or club == null:
+		return {"ok": false, "reason": "Not an academy prospect."}
 	p.club_id = club.id
 	club.player_ids.append(player_id)
 	career.youth_ids.erase(player_id)
 	p.squad_number = Transfers._free_number(world, club)
-	p.morale = 82
+	p.morale = maxi(int(p.morale), 82)
 	world.invalidate_strength(club.id)
 	return {"ok": true, "player": p, "reason": ""}
 
@@ -135,11 +141,17 @@ static func weekly(world, career, rng, facility_mult: float = 1.0) -> Array:
 	## Weekly academy training: a small chance for each prospect to improve one
 	## position-relevant attribute. Returns lines describing improvements.
 	var lines: Array = []
+	if world == null or career == null or rng == null:
+		return lines
 	for pid in career.youth_ids:
 		if not world.players.has(pid):
 			continue
 		var p = world.players[pid]
-		if int(p.overall) >= int(p.potential) - 1:
+		if p == null:
+			continue
+		if int(p.injury_days) > 0:
+			continue
+		if int(p.overall) >= int(p.potential):
 			continue
 		if not rng.chance(clampf(0.30 * facility_mult, 0.0, 0.9)):
 			continue
@@ -147,13 +159,25 @@ static func weekly(world, career, rng, facility_mult: float = 1.0) -> Array:
 		var pool: Array = []
 		var weights: Array = []
 		for key in w.keys():
-			pool.append(key)
-			weights.append(float(w[key]))
-		var key: String = pool[rng.weighted_index(weights)]
-		if int(p.attr(key)) >= 95:
+			if PlayerData.ATTR_INDEX.has(str(key)):
+				pool.append(str(key))
+				weights.append(maxf(float(w[key]), 0.0))
+		if pool.is_empty():
 			continue
-		p.set_attr(key, int(p.attr(key)) + 1)
-		p.overall = p.compute_overall()
+		var idx: int = rng.weighted_index(weights)
+		if idx < 0 or idx >= pool.size():
+			idx = rng.range_i(0, pool.size() - 1)
+		var key: String = str(pool[idx])
+		var before: int = int(p.attr(key))
+		if before >= 95 or before >= int(p.potential):
+			continue
+		p.set_attr(key, before + 1)
+		var new_overall: int = p.compute_overall()
+		if new_overall > int(p.potential) + 1:
+			p.set_attr(key, before)
+			p.overall = p.compute_overall()
+			continue
+		p.overall = new_overall
 		p.recompute_value()
 		if rng.chance(0.25):
 			lines.append("Academy: %s improved %s to %d." % [p.short_name(), key.replace("_", " "), int(p.attr(key))])

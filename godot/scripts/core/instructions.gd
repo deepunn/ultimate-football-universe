@@ -37,27 +37,67 @@ const CATALOG := {
 const ORDER := ["balanced", "attack", "defend", "press", "hold", "shoot", "pass", "wide", "inside", "tight", "zonal"]
 
 
-static func valid(id: String) -> bool:
-	return CATALOG.has(id)
+static func normalize(id) -> String:
+	## Returns a valid instruction id, falling back to DEFAULT for null/unknown values.
+	if id == null:
+		return DEFAULT
+	var key: String = str(id).strip_edges().to_lower()
+	if CATALOG.has(key):
+		return key
+	return DEFAULT
 
 
-static func factors(id: String) -> Dictionary:
+static func valid(id) -> bool:
+	## Accepts only known instruction ids (case-insensitive, trimmed).
+	if id == null:
+		return false
+	var key: String = str(id).strip_edges().to_lower()
+	return CATALOG.has(key)
+
+
+static func factors(id) -> Dictionary:
 	## Factors for an instruction; an unknown id (old save, sold player)
-	## behaves as balanced.
-	return CATALOG.get(id, CATALOG[DEFAULT])
+	## behaves as balanced. Returns a copy so callers cannot mutate the catalog.
+	var key: String = normalize(id)
+	var src: Dictionary = CATALOG.get(key, CATALOG[DEFAULT])
+	return src.duplicate(true)
 
 
-static func label(id: String) -> String:
-	return str(factors(id)["label"])
+static func label(id) -> String:
+	return str(factors(id).get("label", CATALOG[DEFAULT]["label"]))
 
 
-static func desc(id: String) -> String:
-	return str(factors(id)["desc"])
+static func desc(id) -> String:
+	return str(factors(id).get("desc", ""))
 
 
-static func next(id: String) -> String:
+static func next(id) -> String:
 	## Next instruction in the cycle (wraps around).
-	var idx: int = ORDER.find(id)
+	var key: String = normalize(id)
+	var idx: int = ORDER.find(key)
 	if idx < 0:
 		return ORDER[0]
 	return ORDER[(idx + 1) % ORDER.size()]
+
+
+static func sanitize_map(raw, allowed_player_ids: Array = []) -> Dictionary:
+	## Filters a player->instruction map to valid ids/players. Useful for save
+	## loading and AI plans without changing existing caller behavior.
+	var out := {}
+	if raw == null or not (raw is Dictionary):
+		return out
+	var allow := {}
+	for pid in allowed_player_ids:
+		allow[str(pid)] = true
+	var restrict: bool = not allow.is_empty()
+	for pid in raw.keys():
+		var sid: String = str(pid).strip_edges()
+		if sid == "":
+			continue
+		if restrict and not allow.has(sid):
+			continue
+		var iid: String = normalize(raw[pid])
+		if iid == DEFAULT:
+			continue
+		out[sid] = iid
+	return out

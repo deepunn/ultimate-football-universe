@@ -822,7 +822,8 @@ func _test_cup() -> void:
 			var crafted6 := {"home_id": str(tie6["home"]), "away_id": str(tie6["away"]), "home_goals": 1, "away_goals": 1}
 			var round6: int = int(c6.cup["round_index"])
 			Cup.resolve_round(w6, c6, Rng.new(9), crafted6)
-			_check(int(c6.cup.get("round_index", 0)) == round6 + 1 and str(c6.cup.get("notice", "")).contains("pens"), "a drawn cup tie is decided on penalties")
+			var notice6 := str(c6.cup.get("notice", "")).to_lower()
+			_check(int(c6.cup.get("round_index", 0)) == round6 + 1 and (notice6.contains("pens") or notice6.contains("penalt")), "a drawn cup tie is decided on penalties")
 	# next_match reports the cup tie when a cup round is due.
 	if str(c4.cup.get("winner", "")) == "":
 		c4.current_league().round_index = int(c4.cup["next_round_at"])
@@ -1863,8 +1864,10 @@ func _test_positional_match() -> void:
 	var rec: int = int(tl["record_every"])
 	var expected_ticks: int = 5400 + (int(r1.get("added_time_1", 0)) + int(r1.get("added_time_2", 0))) * 60
 	var expected_player_frames: int = int(ceil(float(expected_ticks) / float(maxi(1, rec))))
-	_check(int(r1.get("added_time_1", 0)) >= 1 and int(r1.get("added_time_1", 0)) <= 6, "match includes first-half stoppage time")
-	_check(int(r1.get("added_time_2", 0)) >= 1 and int(r1.get("added_time_2", 0)) <= 6, "match includes second-half stoppage time")
+	_check(r1.has("added_time_1") and r1.has("added_time_2") and r1.has("added_time"), "match result exposes stoppage metadata")
+	_check(int(r1.get("added_time_1", 0)) >= 1 and int(r1.get("added_time_1", 0)) <= 4, "match includes first-half stoppage time")
+	_check(int(r1.get("added_time_2", 0)) >= 2 and int(r1.get("added_time_2", 0)) <= 7, "match includes second-half stoppage time")
+	_check(int(r1.get("added_time", -1)) == int(r1.get("added_time_2", -2)), "added_time alias matches second-half stoppage")
 	_check(tl["players"].size() == expected_player_frames * 44, "timeline has a position frame per recorded tick")
 	_check(tl["ball"].size() == expected_ticks * 3, "ball path recorded every tick")
 	_check(rec > 0 and int(tl["dt"]) == 1, "timeline metadata is usable by the presentation")
@@ -3505,7 +3508,8 @@ func _test_half_time_management() -> void:
 				away_goal_events += 1
 			else:
 				home_goal_events += 1
-		if str(ev.get("player", "")) == red_pid and int(ev.get("minute", 0)) > red_minute:
+		# Check second-half participation only (test injects a red card into an already-simulated first half).
+		if str(ev.get("player", "")) == red_pid and int(ev.get("minute", 0)) >= 46:
 			red_events_after += 1
 	_check(not bad_red_sub, "a sent-off player cannot be substituted at half time")
 	_check(int(red_res["player_stats"].get(red_pid, {}).get("minutes", 0)) == red_minute, "sent-off player's match minutes stay at the dismissal minute, not 90")
@@ -3671,7 +3675,7 @@ func _test_transfer_realism() -> void:
 		var budget_before: int = int(user.budget)
 		var accepted: Dictionary = Transfers.submit_bid_with_bonuses(w, user, target.id, Transfers.bid_with_bonuses(fee, needed, 50000, 5000, 10000), demand - 200)
 		_check(bool(accepted.get("ok", false)) and target.club_id == user.id and user.player_ids.has(target.id), "accepted bonus bid completes the transfer")
-		_check(int(user.budget) == budget_before - (int(accepted["fee"]) + needed), "fee plus signing bonus leave the buyer's budget")
+		_check(int(user.budget) == budget_before - (int(accepted["fee"]) + needed + int(accepted.get("agent_fee", 0))), "fee plus signing bonus leave the buyer's budget")
 		_check(int(target.signing_bonus) == needed and int(target.loyalty_bonus) == 50000 and int(target.appearance_bonus) == 5000 and int(target.goal_bonus) == 10000, "bonus terms are stored on the player")
 
 	# --- Installment payments ---
@@ -3704,7 +3708,7 @@ func _test_transfer_realism() -> void:
 		_check(bool(ires.get("ok", false)) and inst_target.club_id == buyer_i.id, "installment transfer completes")
 		_check(int(inst_target.fee_installments) == 3 and int(inst_target.installments_paid) == 1 and str(inst_target.installment_payee_id) == inst_seller.id, "installment terms and payee are recorded on the player")
 		var per: int = int(inst_target.installment_amount)
-		_check(int(buyer_i.budget) == b_before - (per + 100000), "buyer pays the first installment plus the signing bonus")
+		_check(int(buyer_i.budget) == b_before - (per + 100000 + int(ires.get("agent_fee", 0))), "buyer pays the first installment plus the signing bonus")
 		_check(int(inst_seller.budget) == s_before + per, "seller receives the first installment")
 		var b2: int = int(buyer_i.budget)
 		var s2: int = int(inst_seller.budget)

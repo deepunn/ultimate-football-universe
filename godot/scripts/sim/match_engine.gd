@@ -27,18 +27,58 @@ static func simulate(world, home, away, rng) -> Dictionary:
 	var xg_h: float = 1.32 * ratio_h
 	var xg_a: float = 1.15 * ratio_a
 
-	var chances_h: int = int(round(rng.range_i(7, 13) * chance_mult(tac_h)))
-	var chances_a: int = int(round(rng.range_i(6, 12) * chance_mult(tac_a)))
+	# --- Cards (rolled early so red cards can affect the match flow) ---
+	var events: Array = []
+	var red_h := 0
+	var red_a := 0
+	var yellow_h := 0
+	var yellow_a := 0
+	for side in ["home", "away"]:
+		var xi: Array = hs["xi"] if side == "home" else as_["xi"]
+		var yellows: int = rng.range_i(0, 3)
+		# Pressing/tempo slightly increases foul/card exposure.
+		var tac: Dictionary = tac_h if side == "home" else tac_a
+		var card_bias: float = (float(tac.get("pressing", 3)) - 3.0) * 0.08 + (float(tac.get("tempo", 3)) - 3.0) * 0.04
+		if card_bias > 0.0 and rng.chance(clampf(card_bias, 0.0, 0.35)):
+			yellows += 1
+		yellows = clampi(yellows, 0, 5)
+		for i in range(yellows):
+			var p = world.players[rng.pick(xi)]
+			events.append({"minute": rng.range_i(10, 88), "type": "yellow", "team": side, "player": p.id, "assist": "", "x": rng.range_f(-25.0, 25.0), "z": rng.range_f(-10.0, 60.0), "text": "Yellow card"})
+		if side == "home":
+			yellow_h = yellows
+		else:
+			yellow_a = yellows
+		var red_chance: float = 0.035 + maxf(0.0, card_bias) * 0.01
+		if rng.chance(red_chance):
+			var rp = world.players[rng.pick(xi)]
+			var red_min: int = rng.range_i(25, 90)
+			events.append({"minute": red_min, "type": "red", "team": side, "player": rp.id, "assist": "", "x": 0.0, "z": 0.0, "text": "Red card"})
+			if side == "home":
+				red_h = 1
+			else:
+				red_a = 1
+
+	# A red card reduces chance creation and increases vulnerability.
+	var chance_mod_h: float = 1.0 - (0.18 * float(red_h)) + (0.08 * float(red_a))
+	var chance_mod_a: float = 1.0 - (0.18 * float(red_a)) + (0.08 * float(red_h))
+	var chances_h: int = maxi(2, int(round(rng.range_i(7, 13) * chance_mult(tac_h) * chance_mod_h)))
+	var chances_a: int = maxi(2, int(round(rng.range_i(6, 12) * chance_mult(tac_a) * chance_mod_a)))
+
+	var foul_h: int = clampi(rng.range_i(8, 15) + int(round(maxf(0.0, float(tac_h.get("pressing", 3)) - 3.0) * 1.2)), 5, 22)
+	var foul_a: int = clampi(rng.range_i(8, 15) + int(round(maxf(0.0, float(tac_a.get("pressing", 3)) - 3.0) * 1.2)), 5, 22)
+	var corners_h: int = clampi(rng.range_i(2, 8) + (1 if float(tac_h.get("width", 3)) >= 4.0 else 0), 0, 14)
+	var corners_a: int = clampi(rng.range_i(2, 8) + (1 if float(tac_a.get("width", 3)) >= 4.0 else 0), 0, 14)
 
 	var stats := {
-		"home": {"possession": 50, "shots": chances_h, "on_target": 0, "xg": 0.0, "fouls": rng.range_i(8, 15), "corners": rng.range_i(2, 8), "yellow": 0, "red": 0, "passes": 0, "pass_accuracy": 0},
-		"away": {"possession": 50, "shots": chances_a, "on_target": 0, "xg": 0.0, "fouls": rng.range_i(8, 15), "corners": rng.range_i(2, 8), "yellow": 0, "red": 0, "passes": 0, "pass_accuracy": 0},
+		"home": {"possession": 50, "shots": chances_h, "on_target": 0, "xg": 0.0, "fouls": foul_h, "corners": corners_h, "yellow": yellow_h, "red": red_h, "passes": 0, "pass_accuracy": 0},
+		"away": {"possession": 50, "shots": chances_a, "on_target": 0, "xg": 0.0, "fouls": foul_a, "corners": corners_a, "yellow": yellow_a, "red": red_a, "passes": 0, "pass_accuracy": 0},
 	}
-	var events: Array = []
 	var home_goals := 0
 	var away_goals := 0
 
 	# --- Chances for the home side ---
+	var save_base_h: float = clampf(0.20 + (as_["gk"] - hs["attack"]) * 0.003 + (as_["defense"] - hs["attack"]) * 0.0015, 0.10, 0.40)
 	for i in range(chances_h):
 		var chance_xg: float = clampf(xg_h * rng.range_f(0.55, 1.45) / maxf(1.0, float(chances_h)), 0.02, 0.75)
 		stats["home"]["xg"] += chance_xg
@@ -52,14 +92,15 @@ static func simulate(world, home, away, rng) -> Dictionary:
 			var scorer := _pick_scorer(world, hs["xi"], rng)
 			var assist := _pick_assister(world, hs["xi"], scorer, rng)
 			events.append({"minute": minute, "type": "goal", "team": "home", "player": scorer,
-				"assist": assist, "x": px, "z": pz, "text": "%s %d-%d" % [home.name, home_goals, away_goals]})
-		elif roll < chance_xg + 0.30:
+				"assist": assist, "x": px, "z": pz, "text": "%s %d-%d %s" % [home.name, home_goals, away_goals, away.name]})
+		elif roll < chance_xg + save_base_h:
 			stats["home"]["on_target"] += 1
 			events.append({"minute": minute, "type": "save", "team": "home", "player": _pick_scorer(world, hs["xi"], rng), "assist": "", "x": px, "z": pz, "text": "Save"})
 		else:
 			events.append({"minute": minute, "type": "miss", "team": "home", "player": _pick_scorer(world, hs["xi"], rng), "assist": "", "x": px, "z": pz, "text": "Off target"})
 
 	# --- Chances for the away side ---
+	var save_base_a: float = clampf(0.20 + (hs["gk"] - as_["attack"]) * 0.003 + (hs["defense"] - as_["attack"]) * 0.0015, 0.10, 0.40)
 	for i in range(chances_a):
 		var chance_xg: float = clampf(xg_a * rng.range_f(0.55, 1.45) / maxf(1.0, float(chances_a)), 0.02, 0.75)
 		stats["away"]["xg"] += chance_xg
@@ -73,49 +114,50 @@ static func simulate(world, home, away, rng) -> Dictionary:
 			var scorer := _pick_scorer(world, as_["xi"], rng)
 			var assist := _pick_assister(world, as_["xi"], scorer, rng)
 			events.append({"minute": minute, "type": "goal", "team": "away", "player": scorer,
-				"assist": assist, "x": px, "z": pz, "text": "%s %d-%d" % [home.name, home_goals, away_goals]})
-		elif roll < chance_xg + 0.30:
+				"assist": assist, "x": px, "z": pz, "text": "%s %d-%d %s" % [home.name, home_goals, away_goals, away.name]})
+		elif roll < chance_xg + save_base_a:
 			stats["away"]["on_target"] += 1
 			events.append({"minute": minute, "type": "save", "team": "away", "player": _pick_scorer(world, as_["xi"], rng), "assist": "", "x": px, "z": pz, "text": "Save"})
 		else:
 			events.append({"minute": minute, "type": "miss", "team": "away", "player": _pick_scorer(world, as_["xi"], rng), "assist": "", "x": px, "z": pz, "text": "Off target"})
 
-	# --- Cards ---
-	for side in ["home", "away"]:
-		var xi: Array = hs["xi"] if side == "home" else as_["xi"]
-		var yellows := 0
-		for i in range(rng.range_i(0, 3)):
-			yellows += 1
-			var p = world.players[rng.pick(xi)]
-			events.append({"minute": rng.range_i(10, 88), "type": "yellow", "team": side, "player": p.id, "assist": "", "x": rng.range_f(-25.0, 25.0), "z": rng.range_f(-10.0, 60.0), "text": "Yellow card"})
-		stats[side]["yellow"] = yellows
-		if rng.chance(0.04):
-			stats[side]["red"] = 1
-			var rp = world.players[rng.pick(xi)]
-			events.append({"minute": rng.range_i(35, 90), "type": "red", "team": side, "player": rp.id, "assist": "", "x": 0.0, "z": 0.0, "text": "Red card"})
-
 	# --- Possession and passing ---
-	var poss_h: float = clampf(50.0 + (hs["midfield"] - as_["midfield"]) * 1.8 + rng.range_f(-4.0, 4.0), 28.0, 72.0)
+	var poss_h: float = clampf(50.0 + (hs["midfield"] - as_["midfield"]) * 1.8 + (float(red_a) - float(red_h)) * 4.5 + rng.range_f(-4.0, 4.0), 28.0, 72.0)
 	stats["home"]["possession"] = int(round(poss_h))
 	stats["away"]["possession"] = 100 - int(round(poss_h))
-	var acc_h: int = clampi(int(round(74.0 + (hs["midfield"] - 60.0) * 0.35 + (float(tac_h.get("passing_risk", 3)) - 3.0) * -2.0)), 60, 92)
-	var acc_a: int = clampi(int(round(74.0 + (as_["midfield"] - 60.0) * 0.35 + (float(tac_a.get("passing_risk", 3)) - 3.0) * -2.0)), 60, 92)
+	var pass_risk_h: float = float(tac_h.get("passing_risk", 3))
+	var pass_risk_a: float = float(tac_a.get("passing_risk", 3))
+	var acc_h: int = clampi(int(round(74.0 + (hs["midfield"] - 60.0) * 0.35 + (pass_risk_h - 3.0) * -2.0 + (hs["overall"] - 60.0) * 0.08)), 58, 93)
+	var acc_a: int = clampi(int(round(74.0 + (as_["midfield"] - 60.0) * 0.35 + (pass_risk_a - 3.0) * -2.0 + (as_["overall"] - 60.0) * 0.08)), 58, 93)
 	stats["home"]["pass_accuracy"] = acc_h
 	stats["away"]["pass_accuracy"] = acc_a
-	stats["home"]["passes"] = int(round(poss_h * 5.2))
-	stats["away"]["passes"] = int(round((100.0 - poss_h) * 5.2))
+	var tempo_h: float = clampf(0.85 + (float(tac_h.get("tempo", 3)) - 3.0) * 0.06, 0.70, 1.10)
+	var tempo_a: float = clampf(0.85 + (float(tac_a.get("tempo", 3)) - 3.0) * 0.06, 0.70, 1.10)
+	stats["home"]["passes"] = maxi(120, int(round(poss_h * 5.2 * tempo_h)))
+	stats["away"]["passes"] = maxi(120, int(round((100.0 - poss_h) * 5.2 * tempo_a)))
 	stats["home"]["xg"] = snappedf(stats["home"]["xg"], 0.01)
 	stats["away"]["xg"] = snappedf(stats["away"]["xg"], 0.01)
 
-	events.sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
+	events.sort_custom(func(a, b):
+		if int(a["minute"]) != int(b["minute"]):
+			return int(a["minute"]) < int(b["minute"])
+		# Keep goals after cards/saves in same minute only by stable type order.
+		return str(a.get("type", "")) < str(b.get("type", "")))
 
 	# --- Apply stats to players and fitness ---
 	_apply_player_stats(world, hs["xi"], as_["xi"], events, rng)
 
+	var is_draw: bool = home_goals == away_goals
+	var winner_id: String = "" if is_draw else str(home.id if home_goals > away_goals else away.id)
+	var winner_name: String = "" if is_draw else str(home.name if home_goals > away_goals else away.name)
 	return {
 		"home_id": home.id, "away_id": away.id,
 		"home_name": home.name, "away_name": away.name,
 		"home_goals": home_goals, "away_goals": away_goals,
+		"draw": is_draw,
+		"is_draw": is_draw,
+		"winner_id": winner_id,
+		"winner_name": winner_name,
 		"events": events, "stats": stats,
 		"lineups": {"home": hs["xi"], "away": as_["xi"]},
 		"ratings": {"home": hs["attack"], "away": as_["attack"]},

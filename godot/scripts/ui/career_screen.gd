@@ -77,8 +77,11 @@ func _ready() -> void:
 	# ---------- Top bar ----------
 	var top_panel := UI.panel(UI.SURFACE, 0, 12)
 	root.add_child(top_panel)
-	var top := UI.hbox(16)
-	top_panel.add_child(top)
+	var top_stack := UI.vbox(8)
+	top_panel.add_child(top_stack)
+
+	var top := UI.hbox(12)
+	top_stack.add_child(top)
 	var club = _career.current_club()
 	var swatch := ColorRect.new()
 	swatch.color = UI.hex_color(club.primary_color)
@@ -102,6 +105,7 @@ func _ready() -> void:
 		crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		top.add_child(crest)
 	var title_box := UI.vbox(0)
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title_box)
 	title_box.add_child(UI.label(club.name, 22, UI.TEXT, true))
 	var country_code := ""
@@ -120,23 +124,41 @@ func _ready() -> void:
 		fi.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		fi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		sub_row.add_child(fi)
-	sub_row.add_child(UI.label("%s  ·  %s  ·  Reputation %d" % [_career.current_league().name, _career.manager_name, _career.manager_reputation], 13, UI.MUTED))
-	top.add_child(UI.spacer())
-	var date_box := UI.vbox(0)
-	top.add_child(date_box)
-	date_box.add_child(UI.label(_career.date_string(), 17, UI.TEXT, true))
-	date_box.add_child(UI.label("Season %s" % _career.season_label(), 13, UI.MUTED))
-	var money_box := UI.vbox(0)
-	top.add_child(money_box)
-	money_box.add_child(UI.label(UI.money(club.budget), 17, UI.GOLD, true))
-	money_box.add_child(UI.label("Bank %s" % UI.money(int(_career.personal.get("bank", 0))), 13, UI.MUTED))
+	sub_row.add_child(UI.label("%s  ·  %s" % [_career.current_league().name, _career.manager_name], 13, UI.MUTED))
 	_toast = UI.label("", 13, UI.GREEN_LIGHT)
+	_toast.size_flags_horizontal = Control.SIZE_SHRINK_END
 	top.add_child(_toast)
-	_nav_toggle = UI.small_button("NAV", Callable(self, "_on_toggle_nav"))
+	_nav_toggle = UI.small_button(I18N.tr2("SECTIONS", "BÖLÜMLER"), Callable(self, "_on_toggle_nav"))
 	top.add_child(_nav_toggle)
-	top.add_child(UI.small_button("PHONE", Callable(self, "_on_phone")))
-	top.add_child(UI.small_button("SAVE", Callable(self, "_on_save")))
-	top.add_child(UI.small_button("MENU", Callable(self, "_on_menu")))
+
+	var meta_row := HFlowContainer.new()
+	meta_row.add_theme_constant_override("h_separation", 14)
+	meta_row.add_theme_constant_override("v_separation", 8)
+	meta_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_stack.add_child(meta_row)
+	var date_box := UI.vbox(0)
+	date_box.custom_minimum_size = Vector2(150, 0)
+	meta_row.add_child(date_box)
+	date_box.add_child(UI.label(_career.date_string(), 15, UI.TEXT, true))
+	date_box.add_child(UI.label("%s %s" % [I18N.tr2("Season", "Sezon"), _career.season_label()], 12, UI.MUTED))
+	var money_box := UI.vbox(0)
+	money_box.custom_minimum_size = Vector2(150, 0)
+	meta_row.add_child(money_box)
+	money_box.add_child(UI.label("%s %s" % [I18N.tr2("Budget", "Bütçe"), UI.money(club.budget)], 15, UI.GOLD, true))
+	money_box.add_child(UI.label("%s %s" % [I18N.tr2("Bank", "Kasa"), UI.money(int(_career.personal.get("bank", 0)))], 12, UI.MUTED))
+	var rep_box := UI.vbox(0)
+	rep_box.custom_minimum_size = Vector2(140, 0)
+	meta_row.add_child(rep_box)
+	rep_box.add_child(UI.label("%s %d" % [I18N.tr2("Reputation", "İtibar"), int(_career.manager_reputation)], 15, UI.TEXT, true))
+	rep_box.add_child(UI.label(I18N.tr2("Manager profile", "Teknik direktör profili"), 12, UI.MUTED))
+	var actions := HFlowContainer.new()
+	actions.add_theme_constant_override("h_separation", 8)
+	actions.add_theme_constant_override("v_separation", 6)
+	actions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meta_row.add_child(actions)
+	actions.add_child(UI.small_button(I18N.tr2("Inbox", "Gelen Kutusu"), Callable(self, "_on_phone")))
+	actions.add_child(UI.small_button(I18N.t("SAVE"), Callable(self, "_on_save")))
+	actions.add_child(UI.small_button(I18N.t("MAIN MENU"), Callable(self, "_on_menu")))
 
 	# ---------- Body ----------
 	var body := UI.hbox(0)
@@ -149,7 +171,7 @@ func _ready() -> void:
 	_sidebar_panel = nav_panel
 	var nav := UI.vbox(4)
 	nav_panel.add_child(nav)
-	nav.add_child(UI.label("CLUB", 12, UI.MUTED, true))
+	nav.add_child(UI.label(I18N.tr2("CLUB HUB", "KULÜP MERKEZİ"), 12, UI.MUTED, true))
 	_add_nav(nav, "dashboard", "Dashboard")
 	_add_nav(nav, "squad", "Squad")
 	_add_nav(nav, "tactics", "Tactics")
@@ -164,14 +186,15 @@ func _ready() -> void:
 	_add_nav(nav, "analytics", "Match Analytics")
 	_add_nav(nav, "editor", "Database Editor")
 	nav.add_child(UI.divider())
-	_status_lbl = UI.wrapped_label("", 13, UI.MUTED)
+	nav.add_child(UI.label(I18N.tr2("NEXT ACTION", "SIRADAKİ AKSİYON"), 11, UI.MUTED, true))
+	_status_lbl = UI.wrapped_label("", 13, UI.TEXT)
 	nav.add_child(_status_lbl)
 	nav.add_child(UI.spacer())
 	_continue_btn = UI.button(I18N.t("CONTINUE"), Callable(self, "_on_continue"), true, 54)
 	nav.add_child(_continue_btn)
 	var adv_btn := UI.button(I18N.t("ADVANCE DAY"), Callable(self, "_on_advance_day"), false, 42)
 	nav.add_child(adv_btn)
-	nav.add_child(UI.label("Offline career  ·  Autosave on match end", 11, UI.MUTED))
+	nav.add_child(UI.label(I18N.tr2("Offline career  ·  Autosaves after matches", "Çevrimdışı kariyer  ·  Maç sonrası otomatik kayıt"), 11, UI.MUTED))
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -236,24 +259,28 @@ func _refresh_nav() -> void:
 		b.add_theme_color_override("font_color", UI.GOLD if key == _tab else UI.TEXT)
 		b.add_theme_color_override("font_hover_color", UI.GOLD if key == _tab else UI.TEXT)
 	if _career.season_over():
-		var table = _career.league_table()
 		var pos: int = _career.user_position()
-		_status_lbl.text = "Season complete  ·  %s place" % _ordinal(pos)
-		_continue_btn.text = "START NEXT SEASON"
+		_status_lbl.text = I18N.tr2("Season complete  ·  finished %s" % _ordinal(pos), "Sezon tamamlandı  ·  bitiriş %s" % _ordinal(pos))
+		_continue_btn.text = I18N.tr2("START NEW SEASON", "YENİ SEZONA BAŞLA")
 	else:
 		var fx = _career.next_match()
 		if fx.is_empty():
-			_status_lbl.text = "No fixtures scheduled."
+			_status_lbl.text = I18N.tr2("No fixtures scheduled.", "Planlanmış fikstür yok.")
 		else:
 			var home = fx["home"]
 			var away = fx["away"]
+			var comp: String = str(_career.current_league().name)
 			if str(fx.get("kind", "league")) == "cup":
-				_status_lbl.text = "Next: %s vs %s  (Cup)" % [home.short_name, away.short_name]
+				comp = I18N.tr2("Cup", "Kupa")
 			elif str(fx.get("kind", "league")) == "continental":
-				_status_lbl.text = "Next: %s vs %s  (Continental)" % [home.short_name, away.short_name]
+				comp = str(Continental.user_comp_name(_career))
+			var venue := I18N.tr2("Home", "İç saha") if str(home.id) == str(_career.club_id) else I18N.tr2("Away", "Deplasman")
+			var opp = away.short_name if str(home.id) == str(_career.club_id) else home.short_name
+			if str(fx.get("kind", "league")) == "league":
+				_status_lbl.text = I18N.tr2("Next: %s (%s)  ·  %s  ·  Round %d" % [opp, venue, comp, int(fx["round"]) + 1], "Sıradaki: %s (%s)  ·  %s  ·  Hafta %d" % [opp, venue, comp, int(fx["round"]) + 1])
 			else:
-				_status_lbl.text = "Next: %s vs %s  (Round %d)" % [home.short_name, away.short_name, int(fx["round"]) + 1]
-		_continue_btn.text = "PLAY NEXT MATCH"
+				_status_lbl.text = I18N.tr2("Next: %s (%s)  ·  %s" % [opp, venue, comp], "Sıradaki: %s (%s)  ·  %s" % [opp, venue, comp])
+		_continue_btn.text = I18N.tr2("PLAY NEXT MATCH", "SONRAKİ MAÇI OYNA")
 
 
 func _show_tab(key: String) -> void:
@@ -266,6 +293,8 @@ func _show_tab(key: String) -> void:
 			_staff_notice = ""
 	_tab = key
 	_refresh_nav()
+	if _layout_mode == "phone" and _sidebar_panel != null:
+		_sidebar_panel.visible = false
 	for c in _content.get_children():
 		c.queue_free()
 	match key:
@@ -306,11 +335,12 @@ func _on_continue() -> void:
 
 func _on_advance_day() -> void:
 	if _career.season_over():
-		_toast.text = "Season over - continue to next season."
+		_toast.text = I18N.tr2("Season over - continue to next season.", "Sezon bitti - yeni sezona devam et.")
+		_toast.add_theme_color_override("font_color", UI.GOLD)
 		_toast_time = 2.0
 		return
 	_career.advance_calendar_days(1)
-	_toast.text = "Day advanced: %s" % _career.date_string()
+	_toast.text = I18N.tr2("Day advanced: %s" % _career.date_string(), "Gün ilerletildi: %s" % _career.date_string())
 	_toast.add_theme_color_override("font_color", UI.TEXT)
 	_toast_time = 1.5
 	_refresh_nav()
@@ -319,7 +349,7 @@ func _on_advance_day() -> void:
 
 func _on_save() -> void:
 	var ok: bool = _app.save_career(1)
-	_toast.text = "Saved" if ok else "Save failed"
+	_toast.text = I18N.tr2("Saved", "Kaydedildi") if ok else I18N.tr2("Save failed", "Kayıt başarısız")
 	_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT if ok else UI.RED)
 	_toast_time = 2.5
 
@@ -335,6 +365,8 @@ func _on_phone() -> void:
 func _ordinal(n: int) -> String:
 	if n <= 0:
 		return "-"
+	if I18N.lang == "tr":
+		return "%d." % n
 	var suffix := "th"
 	if n % 100 < 11 or n % 100 > 13:
 		match n % 10:
@@ -348,113 +380,207 @@ func _ordinal(n: int) -> String:
 
 func _build_dashboard() -> void:
 	var club = _career.current_club()
+	var board_exp: Dictionary = Media.board_expectation(_career)
+	var press_can: Dictionary = Media.can_hold(_career)
+	var table = _career.league_table()
+	var pos: int = _career.user_position()
+
 	# Next match / season state card
 	var hero := UI.panel(UI.SURFACE, 14, 20, UI.OUTLINE)
 	_content.add_child(hero)
 	var hero_v := UI.vbox(10)
 	hero.add_child(hero_v)
-	hero_v.add_child(UI.label("%s  ·  Season %s" % [_career.date_string(), _career.season_label()], 13, UI.MUTED, true))
+	var hero_top := HFlowContainer.new()
+	hero_top.add_theme_constant_override("h_separation", 10)
+	hero_top.add_theme_constant_override("v_separation", 4)
+	hero_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero_v.add_child(hero_top)
+	hero_top.add_child(UI.label(I18N.tr2("MATCH CENTER", "MAÇ MERKEZİ"), 12, UI.GOLD, true))
+	hero_top.add_child(UI.label("·", 12, UI.MUTED))
+	hero_top.add_child(UI.label("%s  ·  %s %s" % [_career.date_string(), I18N.tr2("Season", "Sezon"), _career.season_label()], 12, UI.MUTED, true))
+
 	if _career.season_over():
-		hero_v.add_child(UI.label("SEASON COMPLETE", 13, UI.MUTED, true))
-		hero_v.add_child(UI.label("%s finished %s in %s" % [club.name, _ordinal(_career.user_position()), _career.current_league().name], 24, UI.TEXT, true))
-		hero_v.add_child(UI.wrapped_label("Review the final table, then start the new season. Players age, develop and decline, and fresh fixtures are drawn.", 15, UI.MUTED))
-		hero_v.add_child(UI.button("START NEXT SEASON", Callable(self, "_on_continue"), true, 52))
+		hero_v.add_child(UI.label(I18N.tr2("SEASON COMPLETE", "SEZON TAMAMLANDI"), 13, UI.MUTED, true))
+		hero_v.add_child(UI.label("%s %s %s" % [club.name, I18N.tr2("finished", "sıralaması"), _ordinal(pos)], 28, UI.TEXT, true))
+		hero_v.add_child(UI.label("%s  ·  %s" % [_career.current_league().name, _form_summary()], 14, UI.MUTED))
+		hero_v.add_child(UI.wrapped_label(I18N.tr2("Review the final table, settle the board review, then start the new season.", "Son puan durumunu incele, yönetim değerlendirmesini gör ve yeni sezona başla."), 15, UI.MUTED))
+		var season_actions := HFlowContainer.new()
+		season_actions.add_theme_constant_override("h_separation", 10)
+		season_actions.add_theme_constant_override("v_separation", 8)
+		hero_v.add_child(season_actions)
+		season_actions.add_child(UI.button(I18N.tr2("START NEW SEASON", "YENİ SEZONA BAŞLA"), Callable(self, "_on_continue"), true, 52))
+		season_actions.add_child(UI.button(I18N.tr2("VIEW TABLE", "PUAN DURUMU"), Callable(self, "_show_tab").bind("table"), false, 44))
+		season_actions.add_child(UI.button(I18N.tr2("BOARD REVIEW", "YÖNETİM RAPORU"), Callable(self, "_show_tab").bind("boardroom"), false, 44))
 	else:
 		var fx = _career.next_match()
 		if fx.is_empty():
-			hero_v.add_child(UI.label("No fixtures scheduled", 20, UI.TEXT, true))
+			hero_v.add_child(UI.label(I18N.tr2("No fixtures scheduled", "Planlanmış fikstür yok"), 24, UI.TEXT, true))
+			hero_v.add_child(UI.wrapped_label(I18N.tr2("The calendar is clear. Use the time to check your squad, training and transfer plans.", "Takvim boş. Bu zamanı kadronu, antrenmanı ve transfer planlarını kontrol etmek için kullan."), 14, UI.MUTED))
 		else:
 			var home = fx["home"]
 			var away = fx["away"]
+			var comp_name: String = str(_career.current_league().name)
+			var round_text: String = I18N.tr2("Round %d" % (int(fx["round"]) + 1), "Hafta %d" % (int(fx["round"]) + 1))
 			if str(fx.get("kind", "league")) == "cup":
-				hero_v.add_child(UI.label("CUP  ·  ROUND %d  ·  %s" % [int(fx.get("round", 0)) + 1, str(_career.cup.get("name", "National Cup"))], 13, UI.MUTED, true))
+				comp_name = str(_career.cup.get("name", "National Cup"))
+				round_text = I18N.tr2("Cup round %d" % (int(fx.get("round", 0)) + 1), "Kupa turu %d" % (int(fx.get("round", 0)) + 1))
 			elif str(fx.get("kind", "league")) == "continental":
-				hero_v.add_child(UI.label("CONTINENTAL  ·  MATCHDAY %d  ·  %s" % [int(fx.get("round", 0)) + 1, Continental.user_comp_name(_career)], 13, UI.MUTED, true))
-			else:
-				hero_v.add_child(UI.label("ROUND %d  ·  %s" % [int(fx["round"]) + 1, _career.current_league().name], 13, UI.MUTED, true))
-			var matchup := UI.hbox(14)
+				comp_name = Continental.user_comp_name(_career)
+				round_text = I18N.tr2("Matchday %d" % (int(fx.get("round", 0)) + 1), "Maç günü %d" % (int(fx.get("round", 0)) + 1))
+
+			var is_home := str(home.id) == str(_career.club_id)
+			var venue_text := I18N.tr2("Home", "İç saha") if is_home else I18N.tr2("Away", "Deplasman")
+			var opp = away if is_home else home
+			var opp_pos := _position_label(str(opp.id))
+
+			var context := HFlowContainer.new()
+			context.add_theme_constant_override("h_separation", 8)
+			context.add_theme_constant_override("v_separation", 6)
+			hero_v.add_child(context)
+			context.add_child(_pill_label(comp_name, UI.GOLD))
+			context.add_child(_pill_label(round_text, UI.TEXT))
+			context.add_child(_pill_label(venue_text, UI.GREEN_LIGHT if is_home else UI.MUTED))
+
+			var name_font := 28 if _layout_mode != "phone" else 20
+			var crest_size := Vector2(42, 46) if _layout_mode != "phone" else Vector2(34, 38)
+			var matchup := UI.hbox(10)
 			hero_v.add_child(matchup)
-			var home_lbl := UI.label(home.name, 26, UI.TEXT, true)
+			var home_lbl := UI.label(home.name, name_font, UI.TEXT, true)
 			home_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			home_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			home_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			home_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			matchup.add_child(home_lbl)
 			var home_crest = ClubCrest.new().setup(home)
-			home_crest.custom_minimum_size = Vector2(40, 44)
+			home_crest.custom_minimum_size = crest_size
 			home_crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			matchup.add_child(home_crest)
-			var vs_lbl := UI.label("VS", 18, UI.GOLD, true)
+			var vs_lbl := UI.label("VS", 16, UI.GOLD, true)
 			vs_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			matchup.add_child(vs_lbl)
 			var away_crest = ClubCrest.new().setup(away)
-			away_crest.custom_minimum_size = Vector2(40, 44)
+			away_crest.custom_minimum_size = crest_size
 			away_crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			matchup.add_child(away_crest)
-			var away_lbl := UI.label(away.name, 26, UI.TEXT, true)
+			var away_lbl := UI.label(away.name, name_font, UI.TEXT, true)
 			away_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			away_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			away_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			matchup.add_child(away_lbl)
-			var sub := "%s (%s)  vs  %s (%s)" % [home.short_name, _position_label(home.id), away.short_name, _position_label(away.id)]
-			hero_v.add_child(UI.label(sub, 14, UI.MUTED))
-			hero_v.add_child(UI.button("PLAY MATCH", Callable(self, "_on_continue"), true, 54))
 
-	# Media / press conference prompt
-	var board_exp: Dictionary = Media.board_expectation(_career)
-	var press_can: Dictionary = Media.can_hold(_career)
-	var media_panel := UI.panel(UI.SURFACE, 12, 12, UI.OUTLINE)
-	_content.add_child(media_panel)
-	var mh := UI.hbox(12)
-	media_panel.add_child(mh)
-	mh.add_child(UI.label("MEDIA", 12, UI.MUTED, true))
-	var media_text := "Season complete — no pre-match press conference."
-	if not _career.season_over():
-		var fx_m = _career.next_fixture()
-		if fx_m.is_empty():
-			media_text = "No upcoming fixture."
-		elif press_can["ok"]:
-			media_text = "Press conference pending before %s vs %s  ·  target: top %d." % [fx_m["home"].short_name, fx_m["away"].short_name, int(board_exp["target_pos"])]
-		else:
-			media_text = "Press conference held this week. The next one is before the following fixture."
-	var media_lbl := UI.label(media_text, 14, UI.TEXT, true)
-	media_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	media_lbl.clip_text = true
-	mh.add_child(media_lbl)
-	mh.add_child(UI.small_button("OPEN MEDIA", Callable(self, "_show_tab").bind("media")))
+			var detail_text := "%s %s  ·  %s %s  ·  %s %s" % [
+				I18N.tr2("Opponent position", "Rakip sırası"), opp_pos,
+				I18N.tr2("Your position", "Sıralaman"), _ordinal(pos),
+				I18N.tr2("Board target", "Yönetim hedefi"), I18N.tr2("Top %d" % int(board_exp["target_pos"]), "İlk %d" % int(board_exp["target_pos"]))
+			]
+			hero_v.add_child(UI.wrapped_label(detail_text, 14, UI.MUTED))
 
-	# Stat cards
+			var hero_actions := HFlowContainer.new()
+			hero_actions.add_theme_constant_override("h_separation", 10)
+			hero_actions.add_theme_constant_override("v_separation", 8)
+			hero_v.add_child(hero_actions)
+			hero_actions.add_child(UI.button(I18N.t("PLAY MATCH"), Callable(self, "_on_continue"), true, 52))
+			hero_actions.add_child(UI.button(I18N.tr2("SET TACTICS", "TAKTİĞİ AYARLA"), Callable(self, "_show_tab").bind("tactics"), false, 44))
+			hero_actions.add_child(UI.button(I18N.t("SQUAD"), Callable(self, "_show_tab").bind("squad"), false, 44))
+
+	# Quick actions (mobile-friendly)
+	var quick_panel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	_content.add_child(quick_panel)
+	var qv := UI.vbox(8)
+	quick_panel.add_child(qv)
+	qv.add_child(UI.label(I18N.tr2("QUICK ACTIONS", "HIZLI İŞLEMLER"), 12, UI.MUTED, true))
+	var quick_row := HFlowContainer.new()
+	quick_row.add_theme_constant_override("h_separation", 8)
+	quick_row.add_theme_constant_override("v_separation", 8)
+	quick_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	qv.add_child(quick_row)
+	quick_row.add_child(UI.small_button(I18N.tr2("Inbox", "Gelen Kutusu"), Callable(self, "_on_phone")))
+	quick_row.add_child(UI.small_button(I18N.tr2("Training", "Antrenman"), Callable(self, "_show_tab").bind("training")))
+	quick_row.add_child(UI.small_button(I18N.tr2("Transfers", "Transferler"), Callable(self, "_show_tab").bind("transfers")))
+	quick_row.add_child(UI.small_button(I18N.tr2("League Table", "Puan Durumu"), Callable(self, "_show_tab").bind("table")))
+	quick_row.add_child(UI.small_button(I18N.tr2("Finances", "Finans"), Callable(self, "_show_tab").bind("finances")))
+
+	# Status cards
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 2 if _layout_mode == "phone" else 3
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_child(grid)
-	var table = _career.league_table()
-	grid.add_child(_stat_card("LEAGUE POSITION", "%s of %d" % [_ordinal(_career.user_position()), table.size()], "Points: %d" % _user_points()))
-	grid.add_child(_stat_card("SQUAD", "%d players" % club.player_ids.size(), "Avg overall: %d" % _squad_avg(club)))
-	grid.add_child(_stat_card("TRANSFER BUDGET", UI.money(club.budget), "Wage budget %s/wk" % UI.money(club.wage_budget)))
-	var board_card := _stat_card("BOARD CONFIDENCE", "%d%%" % club.board_confidence, "Target: top %d · now %s" % [int(board_exp["target_pos"]), _ordinal(int(board_exp["current_pos"]))])
+
+	var pos_sub := "%s %d  ·  %s %s" % [I18N.tr2("Points", "Puan"), _user_points(), I18N.tr2("Target", "Hedef"), I18N.tr2("Top %d" % int(board_exp["target_pos"]), "İlk %d" % int(board_exp["target_pos"]))]
+	grid.add_child(_stat_card(I18N.tr2("LEAGUE POSITION", "LİG SIRASI"), "%s / %d" % [_ordinal(pos), table.size()], pos_sub))
+	grid.add_child(_stat_card(I18N.tr2("FORM", "FORM DURUMU"), _form_summary(), "%s: %d-%d-%d" % [I18N.tr2("Manager record", "Teknik direktör kaydı"), _career.wins, _career.draws, _career.losses]))
+	grid.add_child(_stat_card(I18N.tr2("SQUAD", "KADRO"), I18N.tr2("%d players" % club.player_ids.size(), "%d oyuncu" % club.player_ids.size()), "%s: %d" % [I18N.tr2("Average overall", "Ortalama güç"), _squad_avg(club)]))
+
+	var board_card := _stat_card(I18N.tr2("BOARD CONFIDENCE", "YÖNETİM GÜVENİ"), "%d%%" % club.board_confidence, "%s: %s  ·  %s" % [I18N.tr2("Now", "Şu an"), _ordinal(int(board_exp["current_pos"])), I18N.tr2("Target top %d" % int(board_exp["target_pos"]), "Hedef ilk %d" % int(board_exp["target_pos"]))])
 	(board_card.get_child(0) as VBoxContainer).add_child(UI.progress(club.board_confidence, UI.GOLD))
 	grid.add_child(board_card)
-	var fan_card := _stat_card("FAN CONFIDENCE", "%d%%" % club.fan_confidence, "")
+
+	var fan_card := _stat_card(I18N.tr2("FAN CONFIDENCE", "TARAFTAR GÜVENİ"), "%d%%" % club.fan_confidence, I18N.tr2("Match results and performances drive support.", "Maç sonuçları ve performanslar desteği etkiler."))
 	(fan_card.get_child(0) as VBoxContainer).add_child(UI.progress(club.fan_confidence, UI.GREEN_LIGHT))
 	grid.add_child(fan_card)
-	grid.add_child(_stat_card("MANAGER RECORD", "%d-%d-%d" % [_career.wins, _career.draws, _career.losses], "Reputation: %d" % _career.manager_reputation))
+
+	grid.add_child(_stat_card(I18N.tr2("TRANSFER BUDGET", "TRANSFER BÜTÇESİ"), UI.money(club.budget), "%s %s/wk" % [I18N.tr2("Wage budget", "Maaş bütçesi"), UI.money(club.wage_budget)]))
+
+	# Media / inbox prompt
+	var media_panel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	_content.add_child(media_panel)
+	var mh := UI.vbox(8)
+	media_panel.add_child(mh)
+	var media_head := HFlowContainer.new()
+	media_head.add_theme_constant_override("h_separation", 8)
+	media_head.add_theme_constant_override("v_separation", 6)
+	media_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mh.add_child(media_head)
+	media_head.add_child(UI.label(I18N.tr2("INBOX & MEDIA", "GELEN KUTUSU & MEDYA"), 12, UI.MUTED, true))
+	var media_text := I18N.tr2("Season complete — no pre-match press conference.", "Sezon tamamlandı — maç önü basın toplantısı yok.")
+	if not _career.season_over():
+		var fx_m = _career.next_fixture()
+		if fx_m.is_empty():
+			media_text = I18N.tr2("No upcoming fixture.", "Yaklaşan fikstür yok.")
+		elif press_can["ok"]:
+			media_text = I18N.tr2("Press conference available before %s vs %s. Board target: top %d." % [fx_m["home"].short_name, fx_m["away"].short_name, int(board_exp["target_pos"])], "%s - %s öncesi basın toplantısı hazır. Yönetim hedefi: ilk %d." % [fx_m["home"].short_name, fx_m["away"].short_name, int(board_exp["target_pos"])])
+		else:
+			media_text = I18N.tr2("Press duties handled for now. Check back before the next fixture.", "Basın işleri şimdilik tamam. Bir sonraki fikstürden önce tekrar kontrol et.")
+	var media_lbl := UI.wrapped_label(media_text, 14, UI.TEXT)
+	media_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mh.add_child(media_lbl)
+	var media_actions := HFlowContainer.new()
+	media_actions.add_theme_constant_override("h_separation", 8)
+	media_actions.add_theme_constant_override("v_separation", 8)
+	mh.add_child(media_actions)
+	media_actions.add_child(UI.small_button(I18N.tr2("Open Inbox", "Gelen Kutusunu Aç"), Callable(self, "_on_phone")))
+	media_actions.add_child(UI.small_button(I18N.tr2("Open Media", "Medyayı Aç"), Callable(self, "_show_tab").bind("media")))
 
 	# News
 	var news_panel := UI.panel(UI.SURFACE, 14, 18, UI.OUTLINE)
 	_content.add_child(news_panel)
 	var nv := UI.vbox(8)
 	news_panel.add_child(nv)
-	nv.add_child(UI.label("CLUB NEWS", 13, UI.MUTED, true))
-	for item in _career.news.slice(0, 12):
-		var row := UI.hbox(10)
-		var d := UI.label(str(item["date"]), 13, UI.GOLD)
-		d.custom_minimum_size = Vector2(120, 0)
-		row.add_child(d)
+	var news_head := HFlowContainer.new()
+	news_head.add_theme_constant_override("h_separation", 8)
+	news_head.add_theme_constant_override("v_separation", 6)
+	nv.add_child(news_head)
+	news_head.add_child(UI.label(I18N.tr2("LATEST CLUB NEWS", "SON KULÜP HABERLERİ"), 12, UI.MUTED, true))
+	news_head.add_child(UI.label("·", 12, UI.MUTED))
+	news_head.add_child(UI.label(I18N.tr2("%d updates" % mini(_career.news.size(), 8), "%d güncelleme" % mini(_career.news.size(), 8)), 12, UI.MUTED))
+
+	var shown_news: int = mini(_career.news.size(), 8)
+	for i in range(shown_news):
+		var item = _career.news[i]
+		var row := UI.panel(UI.SURFACE2, 8, 10)
+		nv.add_child(row)
+		var rh := UI.hbox(10)
+		row.add_child(rh)
+		var d := UI.label(str(item["date"]), 12, UI.GOLD, true)
+		d.custom_minimum_size = Vector2(110, 0)
+		rh.add_child(d)
 		var t := UI.wrapped_label(str(item["text"]), 14, UI.TEXT)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(t)
-		nv.add_child(row)
+		rh.add_child(t)
+	if shown_news == 0:
+		nv.add_child(UI.wrapped_label(I18N.tr2("No news yet. Your season story will appear here.", "Henüz haber yok. Sezon hikayen burada görünecek."), 14, UI.MUTED))
 
 
 func _position_label(club_id: String) -> String:
@@ -467,6 +593,33 @@ func _user_points() -> int:
 		if row["is_user"]:
 			return int(row["pts"])
 	return 0
+
+
+func _user_record() -> Dictionary:
+	for row in _career.league_table():
+		if bool(row.get("is_user", false)):
+			return row
+	return {}
+
+
+func _form_summary() -> String:
+	var row := _user_record()
+	if row.is_empty():
+		return "-"
+	var played := int(row.get("played", 0))
+	var won := int(row.get("won", 0))
+	var drawn := int(row.get("drawn", 0))
+	var lost := int(row.get("lost", 0))
+	var gf := int(row.get("gf", 0))
+	var ga := int(row.get("ga", 0))
+	var gd := gf - ga
+	var gd_text := "+%d" % gd if gd > 0 else str(gd)
+	var ppg := 0.0
+	if played > 0:
+		ppg = float(row.get("pts", 0)) / float(played)
+	if I18N.lang == "tr":
+		return "G%d B%d M%d  ·  Av %s  ·  %.2f MBP" % [won, drawn, lost, gd_text, ppg]
+	return "W%d D%d L%d  ·  GD %s  ·  %.2f PPG" % [won, drawn, lost, gd_text, ppg]
 
 
 func _squad_avg(club) -> int:
@@ -496,6 +649,13 @@ func _press_person_card(person_name: String, role: String, accent: Color) -> Pan
 	return card
 
 
+func _pill_label(text: String, color: Color) -> PanelContainer:
+	var pill := UI.panel(UI.SURFACE2, 8, 4, UI.OUTLINE)
+	var l := UI.label(text, 11, color, true)
+	pill.add_child(l)
+	return pill
+
+
 func _stat_card(title: String, value: String, sub: String) -> PanelContainer:
 	var card := UI.panel(UI.SURFACE, 12, 16, UI.OUTLINE)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -504,7 +664,9 @@ func _stat_card(title: String, value: String, sub: String) -> PanelContainer:
 	v.add_child(UI.label(title, 12, UI.MUTED, true))
 	v.add_child(UI.label(value, 22, UI.TEXT, true))
 	if sub != "":
-		v.add_child(UI.label(sub, 13, UI.MUTED))
+		var sub_lbl := UI.wrapped_label(sub, 13, UI.MUTED)
+		sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.add_child(sub_lbl)
 	return card
 
 
@@ -513,20 +675,38 @@ func _stat_card(title: String, value: String, sub: String) -> PanelContainer:
 func _squad_columns() -> Array:
 	## Phone-width layouts drop the secondary columns so a row fits.
 	if _layout_mode == "wide":
-		return [["#", 40], ["NAME", 0], ["POS", 56], ["AGE", 48], ["OVR", 52], ["VALUE", 90], ["MORALE", 70], ["CONF", 60], ["", 64]]
-	return [["NAME", 0], ["POS", 56], ["OVR", 52], ["", 64]]
+		return [
+			["#", 40],
+			[I18N.tr2("NAME", "İSİM"), 0],
+			[I18N.tr2("POS", "MEV"), 56],
+			[I18N.tr2("AGE", "YAŞ"), 48],
+			[I18N.tr2("OVR", "GÜÇ"), 52],
+			[I18N.tr2("VALUE", "DEĞER"), 90],
+			[I18N.tr2("MORALE", "MORAL"), 70],
+			[I18N.tr2("CONF", "GÜVEN"), 60],
+			["", 64],
+		]
+	return [
+		[I18N.tr2("NAME", "İSİM"), 0],
+		[I18N.tr2("POS", "MEV"), 56],
+		[I18N.tr2("OVR", "GÜÇ"), 52],
+		["", 64],
+	]
 
 
 func _build_squad() -> void:
 	var club = _career.current_club()
 	var players: Array = _career.world.squad_of(club.id)
 	players.sort_custom(func(a, b): return a.overall > b.overall)
-	var head := UI.hbox(12)
+	var head := HFlowContainer.new()
+	head.add_theme_constant_override("h_separation", 10)
+	head.add_theme_constant_override("v_separation", 4)
+	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_child(head)
-	head.add_child(UI.label("SQUAD", 26, UI.GOLD, true))
-	head.add_child(UI.label("%d players  ·  formation %s" % [players.size(), club.formation], 14, UI.MUTED))
-	head.add_child(UI.spacer())
-	head.add_child(UI.label("Sorted by overall", 13, UI.MUTED))
+	head.add_child(UI.label(I18N.t("SQUAD"), 26, UI.GOLD, true))
+	head.add_child(UI.label(I18N.tr2("%d players  ·  formation %s" % [players.size(), club.formation], "%d oyuncu  ·  diziliş %s" % [players.size(), club.formation]), 14, UI.MUTED))
+	head.add_child(UI.label("·", 14, UI.MUTED))
+	head.add_child(UI.label(I18N.tr2("Sorted by overall", "Güce göre sıralı"), 13, UI.MUTED))
 
 	var header := UI.panel(UI.SURFACE2, 8, 10)
 	_content.add_child(header)
@@ -563,7 +743,8 @@ func _build_squad() -> void:
 		name_v.add_child(name_lbl)
 		if _career.loans.has(p.id):
 			var loan_parent = _career.world.clubs.get(Loans.parent_of(_career, p.id))
-			name_v.add_child(UI.label("ON LOAN from %s · returns at season end" % (loan_parent.name if loan_parent != null else "-"), 11, UI.GOLD))
+			var loan_name: String = loan_parent.name if loan_parent != null else "-"
+			name_v.add_child(UI.label(I18N.tr2("ON LOAN from %s · returns at season end" % loan_name, "%s kulübünden KİRALIK · sezon sonu döner" % loan_name), 11, UI.GOLD))
 		var pos := UI.label(p.position, 14, UI.GOLD, true)
 		pos.custom_minimum_size = Vector2(56, 0)
 		pos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -590,9 +771,9 @@ func _build_squad() -> void:
 			var cf := UI.label(str(p.confidence), 14, conf_col)
 			cf.custom_minimum_size = Vector2(60, 0)
 			cf.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			cf.tooltip_text = "Confidence: carries between matches and affects execution"
+			cf.tooltip_text = I18N.tr2("Confidence: carries between matches and affects execution", "Güven: maçlar arasında taşınır ve performansı etkiler")
 			h.add_child(cf)
-		var view := UI.small_button("VIEW", Callable(self, "_show_player").bind(p.id))
+		var view := UI.small_button(I18N.tr2("VIEW", "GÖR"), Callable(self, "_show_player").bind(p.id))
 		view.custom_minimum_size = Vector2(64, 34)
 		h.add_child(view)
 
@@ -617,12 +798,12 @@ func _show_player(player_id: String) -> void:
 	var p = _career.world.players[player_id]
 	var top := UI.hbox(12)
 	_content.add_child(top)
-	top.add_child(UI.button("BACK TO SQUAD", Callable(self, "_show_tab").bind("squad"), false, 42))
-	top.add_child(UI.label("PLAYER PROFILE", 22, UI.GOLD, true))
+	top.add_child(UI.button(I18N.tr2("BACK TO SQUAD", "KADROYA DÖN"), Callable(self, "_show_tab").bind("squad"), false, 42))
+	top.add_child(UI.label(I18N.tr2("PLAYER PROFILE", "OYUNCU PROFİLİ"), 22, UI.GOLD, true))
 	top.add_child(UI.spacer())
 	if p.club_id == _career.club_id and not _career.loans.has(p.id):
 		var sell_info: Dictionary = Transfers.can_sell(_career.world, _career.current_club(), p.id)
-		var sell_btn := UI.button("SELL · %s" % UI.money(int(sell_info.get("fee", Transfers.sell_fee(p)))), Callable(self, "_on_sell_player").bind(p.id), false, 42)
+		var sell_btn := UI.button(I18N.tr2("SELL · %s" % UI.money(int(sell_info.get("fee", Transfers.sell_fee(p)))), "SAT · %s" % UI.money(int(sell_info.get("fee", Transfers.sell_fee(p))))), Callable(self, "_on_sell_player").bind(p.id), false, 42)
 		sell_btn.disabled = not sell_info["ok"]
 		if not sell_info["ok"]:
 			sell_btn.tooltip_text = str(sell_info["reason"])
@@ -660,20 +841,21 @@ func _show_player(player_id: String) -> void:
 	var name_text: String = p.full_name()
 	var my_cap = PlayerRealism.captain(_career.world, _career.world.clubs.get(p.club_id))
 	if my_cap != null and my_cap.id == p.id:
-		name_text = "© " + name_text + "  ·  CLUB CAPTAIN"
+		name_text = "© " + name_text + "  ·  " + I18N.tr2("CLUB CAPTAIN", "KAPTAN")
 	name_v.add_child(UI.label(name_text, 30, UI.TEXT, true))
-	name_v.add_child(UI.label("%s  ·  %d years  ·  %s  ·  #%d  ·  %s foot" % [p.position, p.age, p.country, p.squad_number, p.foot], 15, UI.MUTED))
-	name_v.add_child(UI.label("Club: %s" % _career.world.clubs.get(p.club_id, _career.current_club()).name, 14, UI.MUTED))
+	name_v.add_child(UI.label("%s  ·  %s  ·  %s  ·  #%d  ·  %s" % [p.position, I18N.tr2("%d years" % p.age, "%d yaş" % p.age), p.country, p.squad_number, I18N.tr2("%s foot" % p.foot, "%s ayak" % p.foot)], 15, UI.MUTED))
+	name_v.add_child(UI.label(I18N.tr2("Club: %s" % _career.world.clubs.get(p.club_id, _career.current_club()).name, "Kulüp: %s" % _career.world.clubs.get(p.club_id, _career.current_club()).name), 14, UI.MUTED))
 	if _career.loans.has(p.id):
 		var loan_parent = _career.world.clubs.get(Loans.parent_of(_career, p.id))
-		name_v.add_child(UI.label("ON LOAN from %s · returns at the end of the season" % (loan_parent.name if loan_parent != null else "-"), 14, UI.GOLD, true))
+		var loan_name: String = loan_parent.name if loan_parent != null else "-"
+		name_v.add_child(UI.label(I18N.tr2("ON LOAN from %s · returns at the end of the season" % loan_name, "%s kulübünden KİRALIK · sezon sonunda döner" % loan_name), 14, UI.GOLD, true))
 	var ovr_v := UI.vbox(0)
 	hv.add_child(ovr_v)
-	ovr_v.add_child(UI.label("OVERALL", 11, UI.MUTED, true))
+	ovr_v.add_child(UI.label(I18N.tr2("OVERALL", "GENEL"), 11, UI.MUTED, true))
 	ovr_v.add_child(UI.label(str(p.overall), 38, _ovr_color(p.overall), true))
 	var pot_v := UI.vbox(0)
 	hv.add_child(pot_v)
-	pot_v.add_child(UI.label("POTENTIAL", 11, UI.MUTED, true))
+	pot_v.add_child(UI.label(I18N.tr2("POTENTIAL", "POTANSİYEL"), 11, UI.MUTED, true))
 	pot_v.add_child(UI.label(str(p.potential), 38, UI.TEXT, true))
 
 	var cond_panel := UI.panel(UI.SURFACE, 14, 18, UI.OUTLINE)
@@ -683,19 +865,19 @@ func _show_player(player_id: String) -> void:
 	cg.add_theme_constant_override("h_separation", 28)
 	cg.add_theme_constant_override("v_separation", 12)
 	cond_panel.add_child(cg)
-	cg.add_child(_bar_block("MORALE", p.morale, UI.GREEN_LIGHT))
-	cg.add_child(_bar_block("FORM", p.form, UI.GOLD))
-	cg.add_child(_bar_block("FITNESS", p.fitness, UI.GREEN_LIGHT))
-	cg.add_child(_bar_block("CONFIDENCE", p.confidence, UI.GREEN_LIGHT if int(p.confidence) >= 60 else (UI.GOLD if int(p.confidence) >= 40 else Color("E07A5F"))))
-	cg.add_child(_bar_block("LEADERSHIP", p.leadership, UI.GOLD))
+	cg.add_child(_bar_block(I18N.tr2("MORALE", "MORAL"), p.morale, UI.GREEN_LIGHT))
+	cg.add_child(_bar_block(I18N.tr2("FORM", "FORM"), p.form, UI.GOLD))
+	cg.add_child(_bar_block(I18N.tr2("FITNESS", "KONDİSYON"), p.fitness, UI.GREEN_LIGHT))
+	cg.add_child(_bar_block(I18N.tr2("CONFIDENCE", "GÜVEN"), p.confidence, UI.GREEN_LIGHT if int(p.confidence) >= 60 else (UI.GOLD if int(p.confidence) >= 40 else Color("E07A5F"))))
+	cg.add_child(_bar_block(I18N.tr2("LEADERSHIP", "LİDERLİK"), p.leadership, UI.GOLD))
 	var club_for_chem = _career.world.clubs.get(p.club_id)
-	cg.add_child(_text_block("SQUAD CHEMISTRY", "%.0f%%" % PlayerRealism.squad_chemistry(_career.world, club_for_chem if club_for_chem != null else _career.current_club())))
-	cg.add_child(_text_block("MARKET VALUE", UI.money(p.value)))
-	cg.add_child(_text_block("WAGE", UI.money(p.wage) + " / week"))
-	cg.add_child(_text_block("CONTRACT", "%d year(s) left" % p.contract_years))
-	cg.add_child(_text_block("SEASON", "%d apps  ·  %d goals  ·  %d assists" % [int(p.season_stats.get("apps", 0)), int(p.season_stats.get("goals", 0)), int(p.season_stats.get("assists", 0))]))
-	cg.add_child(_text_block("CAREER", "%d apps  ·  %d goals  ·  %d assists" % [int(p.career_stats.get("apps", 0)), int(p.career_stats.get("goals", 0)), int(p.career_stats.get("assists", 0))]))
-	cg.add_child(_text_block("PERSONALITY", "Ambition %d · Loyalty %d · Professionalism %d" % [int(p.personality.get("ambition", 50)), int(p.personality.get("loyalty", 50)), int(p.personality.get("professionalism", 50))]))
+	cg.add_child(_text_block(I18N.tr2("SQUAD CHEMISTRY", "KADRO UYUMU"), "%.0f%%" % PlayerRealism.squad_chemistry(_career.world, club_for_chem if club_for_chem != null else _career.current_club())))
+	cg.add_child(_text_block(I18N.tr2("MARKET VALUE", "PİYASA DEĞERİ"), UI.money(p.value)))
+	cg.add_child(_text_block(I18N.tr2("WAGE", "MAAŞ"), UI.money(p.wage) + I18N.tr2(" / week", " / hafta")))
+	cg.add_child(_text_block(I18N.tr2("CONTRACT", "SÖZLEŞME"), I18N.tr2("%d year(s) left" % p.contract_years, "%d yıl kaldı" % p.contract_years)))
+	cg.add_child(_text_block(I18N.tr2("SEASON", "SEZON"), I18N.tr2("%d apps  ·  %d goals  ·  %d assists" % [int(p.season_stats.get("apps", 0)), int(p.season_stats.get("goals", 0)), int(p.season_stats.get("assists", 0))], "%d maç  ·  %d gol  ·  %d asist" % [int(p.season_stats.get("apps", 0)), int(p.season_stats.get("goals", 0)), int(p.season_stats.get("assists", 0))])))
+	cg.add_child(_text_block(I18N.tr2("CAREER", "KARİYER"), I18N.tr2("%d apps  ·  %d goals  ·  %d assists" % [int(p.career_stats.get("apps", 0)), int(p.career_stats.get("goals", 0)), int(p.career_stats.get("assists", 0))], "%d maç  ·  %d gol  ·  %d asist" % [int(p.career_stats.get("apps", 0)), int(p.career_stats.get("goals", 0)), int(p.career_stats.get("assists", 0))])))
+	cg.add_child(_text_block(I18N.tr2("PERSONALITY", "KİŞİLİK"), I18N.tr2("Ambition %d · Loyalty %d · Professionalism %d" % [int(p.personality.get("ambition", 50)), int(p.personality.get("loyalty", 50)), int(p.personality.get("professionalism", 50))], "Hırs %d · Sadakat %d · Profesyonellik %d" % [int(p.personality.get("ambition", 50)), int(p.personality.get("loyalty", 50)), int(p.personality.get("professionalism", 50))])))
 
 	if p.club_id == _career.club_id and _career.current_club().player_ids.has(p.id):
 		_content.add_child(_build_talk_panel(p))
@@ -930,7 +1112,7 @@ func _on_buy_player(player_id: String) -> void:
 	if res["ok"]:
 		_transfer_notice = "Signed %s from %s for %s." % [p.full_name(), seller_name, UI.money(int(res["fee"]))]
 		_career.add_news("Transfer: %s signed from %s for %s." % [p.full_name(), seller_name, UI.money(int(res["fee"]))])
-		_toast.text = "Transfer completed"
+		_toast.text = I18N.tr2("Transfer completed", "Transfer tamamlandı")
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 		_toast_time = 2.5
 	else:
@@ -948,7 +1130,7 @@ func _on_loan_player(player_id: String) -> void:
 		_transfer_notice = "Loaned %s from %s until the end of the season (wage %s/wk, no fee)." % [
 			p.full_name(), parent.name, UI.money(int(res["wage"]))]
 		_career.add_news("Loan: %s joins %s from %s until the end of the season." % [p.full_name(), _career.current_club().name, parent.name])
-		_toast.text = "Loan completed"
+		_toast.text = I18N.tr2("Loan completed", "Kiralama tamamlandı")
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 		_toast_time = 2.5
 	else:
@@ -964,7 +1146,7 @@ func _on_sign_free_agent(player_id: String) -> void:
 	if res["ok"]:
 		_transfer_notice = "Signed free agent %s on %s per week (no transfer fee)." % [p.full_name(), UI.money(int(res["wage"]))]
 		_career.add_news("Free agent: %s signs for %s." % [p.full_name(), _career.current_club().name])
-		_toast.text = "Free agent signed"
+		_toast.text = I18N.tr2("Free agent signed", "Serbest oyuncu imzalandı")
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 		_toast_time = 2.5
 	else:
@@ -989,7 +1171,7 @@ func _on_sell_player(player_id: String) -> void:
 	if res["ok"]:
 		_transfer_notice = "Sold %s to %s for %s." % [p.full_name(), res["buyer"].name, UI.money(int(res["fee"]))]
 		_career.add_news("Transfer: %s sold to %s for %s." % [p.full_name(), res["buyer"].name, UI.money(int(res["fee"]))])
-		_toast.text = "Player sold"
+		_toast.text = I18N.tr2("Player sold", "Oyuncu satıldı")
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 		_toast_time = 2.5
 	_show_tab("squad")
@@ -1039,7 +1221,7 @@ func _on_submit_bid() -> void:
 			_career.add_news("Transfer: %s signed from %s for %s." % [p.full_name(), seller_name, UI.money(fee)])
 			_bid_player_id = ""
 			_bid_notice = ""
-			_toast.text = "Transfer completed"
+			_toast.text = I18N.tr2("Transfer completed", "Transfer tamamlandı")
 			_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 			_toast_time = 2.5
 		"counter":
@@ -1058,7 +1240,7 @@ func _on_scout_player(player_id: String) -> void:
 	if res["ok"]:
 		_transfer_notice = "Scout assigned to watch %s. Report due in %d match weeks (cost %s)." % [p.full_name(), Scouting.DURATION, UI.money(Scouting.COST)]
 		_career.add_news("Scouting: %s assigned to watch %s." % [_career.manager_name, p.full_name()])
-		_toast.text = "Scout assigned"
+		_toast.text = I18N.tr2("Scout assigned", "Scout görevlendirildi")
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 		_toast_time = 2.5
 	else:
@@ -1072,7 +1254,7 @@ func _on_promote_youth(player_id: String) -> void:
 	if res["ok"]:
 		_transfer_notice = "%s promoted to the first team (squad #%d)." % [p.full_name(), int(p.squad_number)]
 		_career.add_news("Academy: %s promoted to the first team." % p.full_name())
-		_toast.text = "Prospect promoted"
+		_toast.text = I18N.tr2("Prospect promoted", "Aday A takıma alındı")
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 		_toast_time = 2.5
 	else:
@@ -1432,7 +1614,7 @@ func _on_press_submit() -> void:
 		_media_notice = str(res["summary"])
 		_press_picks = []
 		_press_picks_round = -2
-		_toast.text = "Press held"
+		_toast.text = I18N.tr2("Press conference held", "Basın toplantısı yapıldı")
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 		_toast_time = 2.5
 	else:
@@ -2009,11 +2191,11 @@ func _on_player_talk(kind: String) -> void:
 	var res: Dictionary = Talks.talk(_career, pid, kind)
 	if bool(res.get("ok", false)):
 		_player_notice = str(res["text"])
-		_toast.text = "Talk held"
+		_toast.text = I18N.tr2("Talk held", "Görüşme yapıldı")
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 	else:
 		_player_notice = str(res.get("reason", "Not possible."))
-		_toast.text = "No talk"
+		_toast.text = I18N.tr2("No message sent", "Mesaj gönderilmedi")
 		_toast.add_theme_color_override("font_color", UI.GOLD)
 	_toast_time = 2.5
 	_player_notice_pid = pid
@@ -2087,7 +2269,7 @@ func _on_request_funds(kind: String) -> void:
 	if text == "":
 		text = "Boardroom: " + str(res.get("reason", "Request not possible."))
 	_board_notice = text
-	_toast.text = "Request approved" if bool(res.get("ok", false)) else "Request reviewed"
+	_toast.text = I18N.tr2("Request approved", "Talep onaylandı") if bool(res.get("ok", false)) else I18N.tr2("Request reviewed", "Talep değerlendirildi")
 	_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT if bool(res.get("ok", false)) else UI.GOLD)
 	_toast_time = 2.5
 	_show_tab("boardroom")
@@ -2097,11 +2279,11 @@ func _on_upgrade_facility(key: String) -> void:
 	var res: Dictionary = Boardroom.upgrade_facility(_career, key)
 	if bool(res.get("ok", false)):
 		_board_notice = str(res.get("text", ""))
-		_toast.text = "Facility upgraded"
+		_toast.text = I18N.tr2("Facility upgraded", "Tesis yükseltildi")
 		_toast.add_theme_color_override("font_color", UI.GREEN_LIGHT)
 	else:
 		_board_notice = "Boardroom: " + str(res.get("reason", "Upgrade not possible."))
-		_toast.text = "Upgrade unavailable"
+		_toast.text = I18N.tr2("Upgrade unavailable", "Yükseltme yapılamıyor")
 		_toast.add_theme_color_override("font_color", UI.GOLD)
 	_toast_time = 2.5
 	_show_tab("boardroom")

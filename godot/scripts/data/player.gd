@@ -225,12 +225,15 @@ static func from_dict(d: Dictionary):
 	p.id = str(d.get("id", ""))
 	p.first_name = str(d.get("first_name", ""))
 	p.last_name = str(d.get("last_name", ""))
-	p.age = int(d.get("age", 20))
+	p.age = maxi(14, int(d.get("age", 20)))
 	p.country = str(d.get("country", ""))
-	p.position = str(d.get("position", "MC"))
+	var pos := str(d.get("position", "MC"))
+	p.position = pos if POSITION_WEIGHTS.has(pos) else "MC"
 	p.foot = str(d.get("foot", "Right"))
+	if p.foot != "Left" and p.foot != "Right":
+		p.foot = "Right"
 	p.club_id = str(d.get("club_id", ""))
-	p.squad_number = int(d.get("squad_number", 0))
+	p.squad_number = maxi(0, int(d.get("squad_number", 0)))
 	var raw_attrs = d.get("attrs", {})
 	p.attrs.resize(ATTR_KEYS.size())
 	p.attrs.fill(50)
@@ -241,33 +244,47 @@ static func from_dict(d: Dictionary):
 	elif typeof(raw_attrs) == TYPE_ARRAY:
 		for i in range(mini(ATTR_KEYS.size(), raw_attrs.size())):
 			p.attrs[i] = clampi(int(raw_attrs[i]), 1, 99)
-	p.overall = int(d.get("overall", 50))
-	p.potential = int(d.get("potential", 60))
-	p.morale = int(d.get("morale", 70))
-	p.form = int(d.get("form", 60))
-	p.fitness = int(d.get("fitness", 100))
-	p.injury_days = int(d.get("injury_days", 0))
-	p.contract_years = int(d.get("contract_years", 3))
-	p.wage = int(d.get("wage", 1000))
-	p.value = int(d.get("value", 100000))
-	p.personality = d.get("personality", {}).duplicate()
-	p.season_stats = d.get("season_stats", {"apps": 0, "goals": 0, "assists": 0}).duplicate()
-	p.career_stats = d.get("career_stats", {"apps": 0, "goals": 0, "assists": 0}).duplicate()
-	p.release_clause = int(d.get("release_clause", 0))
-	p.agent_fee_percent = int(d.get("agent_fee_percent", 5))
+	p.overall = clampi(int(d.get("overall", 50)), 1, 99)
+	p.potential = clampi(int(d.get("potential", 60)), p.overall, 99)
+	p.morale = clampi(int(d.get("morale", 70)), 0, 100)
+	p.form = clampi(int(d.get("form", 60)), 0, 100)
+	p.fitness = clampi(int(d.get("fitness", 100)), 0, 100)
+	p.injury_days = maxi(0, int(d.get("injury_days", 0)))
+	p.contract_years = maxi(0, int(d.get("contract_years", 3)))
+	p.wage = maxi(0, int(d.get("wage", 1000)))
+	p.value = maxi(0, int(d.get("value", 100000)))
+	var raw_personality = d.get("personality", {})
+	p.personality = {"ambition": 50, "loyalty": 50, "temperament": 50, "professionalism": 50}
+	if typeof(raw_personality) == TYPE_DICTIONARY:
+		for k in p.personality.keys():
+			if raw_personality.has(k):
+				p.personality[k] = clampi(int(raw_personality[k]), 1, 99)
+	var raw_season = d.get("season_stats", {})
+	p.season_stats = {"apps": 0, "goals": 0, "assists": 0}
+	if typeof(raw_season) == TYPE_DICTIONARY:
+		for k in raw_season.keys():
+			p.season_stats[str(k)] = raw_season[k]
+	var raw_career = d.get("career_stats", {})
+	p.career_stats = {"apps": 0, "goals": 0, "assists": 0}
+	if typeof(raw_career) == TYPE_DICTIONARY:
+		for k in raw_career.keys():
+			p.career_stats[str(k)] = raw_career[k]
+	p.release_clause = maxi(0, int(d.get("release_clause", 0)))
+	p.agent_fee_percent = clampi(int(d.get("agent_fee_percent", 5)), 0, 100)
 	p.transfer_listed = bool(d.get("transfer_listed", false))
-	p.transfer_listed_price = int(d.get("transfer_listed_price", 0))
-	p.contract_extension_fee = int(d.get("contract_extension_fee", 0))
-	p.signing_bonus = int(d.get("signing_bonus", 0))
-	p.loyalty_bonus = int(d.get("loyalty_bonus", 0))
-	p.appearance_bonus = int(d.get("appearance_bonus", 0))
-	p.goal_bonus = int(d.get("goal_bonus", 0))
-	p.fee_installments = int(d.get("fee_installments", 1))
-	p.installments_paid = int(d.get("installments_paid", 0))
-	p.installment_amount = int(d.get("installment_amount", 0))
+	p.transfer_listed_price = maxi(0, int(d.get("transfer_listed_price", 0)))
+	p.contract_extension_fee = maxi(0, int(d.get("contract_extension_fee", 0)))
+	p.signing_bonus = maxi(0, int(d.get("signing_bonus", 0)))
+	p.loyalty_bonus = maxi(0, int(d.get("loyalty_bonus", 0)))
+	p.appearance_bonus = maxi(0, int(d.get("appearance_bonus", 0)))
+	p.goal_bonus = maxi(0, int(d.get("goal_bonus", 0)))
+	p.fee_installments = maxi(1, int(d.get("fee_installments", 1)))
+	p.installments_paid = maxi(0, int(d.get("installments_paid", 0)))
+	p.installment_amount = maxi(0, int(d.get("installment_amount", 0)))
 	p.installment_due_month = int(d.get("installment_due_month", 0))
 	p.installment_payee_id = str(d.get("installment_payee_id", ""))
-	p.confidence = int(d.get("confidence", 50))
-	p.leadership = int(d.get("leadership", 50))
-	p.relationships = d.get("relationships", {}).duplicate()
+	p.confidence = clampi(int(d.get("confidence", 50)), 0, 100)
+	p.leadership = clampi(int(d.get("leadership", 50)), 1, 99)
+	var raw_rel = d.get("relationships", {})
+	p.relationships = raw_rel.duplicate() if typeof(raw_rel) == TYPE_DICTIONARY else {}
 	return p

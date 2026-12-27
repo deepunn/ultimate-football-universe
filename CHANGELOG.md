@@ -1,31 +1,27 @@
 # CHANGELOG
 
-## Unreleased local batch (2026-12-26, based on v1.2.4)
+## Unreleased (local working tree, uncommitted — 2026-12-26)
 
-### Added
+**Status:** agent work in progress; local changes are **not committed/pushed**. Latest pushed baseline on `main`: `18028b2` (`Test and document stoppage-time support`).
+
+**Last verified tests (local, 2026-12-26, before/around latest local changes):** core **1041 passed, 0 failed** (`tests/run_tests.gd`); UI **217 passed, 0 failed** (`tests/test_ui.gd`). Not re-run in this docs-only pass.
+
+### Local uncommitted stoppage/polish work (uncommitted)
+- Stoppage-time / match-flow polish and related UI/engine/test updates exist in the working tree (see `git status`); not claimed as a clean pushed batch.
+- Docs refreshed to reflect honest current state (this pass).
+
+### Pushed baseline context (`18028b2` / recent pushed commits)
+- Deterministic stoppage-time simulation support landed (`a27dd76`, tests/docs `18028b2`): added minutes after halves, extra stoppage ticks simulated, 45+/90+ clock support, timeline/display mapping and half-flow fixes as recorded in tests/docs.
 - Live match control API: `Career.apply_live_changes()`, `start_second_half()`, `finalize_match()`, `replay_second_half()` plus App wrappers; deterministic re-simulation of the current half from RNG snapshots.
-- Match 2.5D: `event_applied` signal, `refresh_result()`, real 90-minute clock (1x = 5400s), key-event/goal toast overlays, camera modes including `important`, wheel/pinch zoom, procedural Taso-style player looks and action animations.
-- Match UI: top-right scoreboard with adjacent `CHANGE TACTICS` / `SHOUT AT PLAYERS`, bottom own-XI strip, player action sheet (call out / substitute), tactics modal (formation + mentality/pressing/tempo/width/passing risk), full-time summary panel.
-- 124 country flags mapped 1:1 to DB country codes (including `nca` for Nicaragua).
-- 2 licensed Wikimedia Commons player portraits (Cristiano Ronaldo, Bruno Fernandes) with TSV attribution records.
-- Documentation: `ASSET_CATALOG.md`, `MATCH_ENGINE_ARCHITECTURE.md`, `VISUAL_STYLE_GUIDE.md`, `UI_UX_AUDIT.md`, refreshed `ROADMAP.md`/`PERFORMANCE_REPORT.md`/`PROJECT_STATUS.md`/`TEST_REPORT.md`.
+- Match 2.5D: real 90-minute clock (1x = 5400s), timeline sync, key-event/goal overlays, camera modes, wheel/pinch zoom, procedural player looks/action animations.
+- Match UI: touchline buttons, own-XI strip, player action sheet, tactics modal, HT/FT panels.
+- Real-world DB rebuilt in prior batch: 124 countries, 166 leagues, 2,517 clubs, 62,915 players (57,889 real, 5,026 generated fillers). Pipeline hardened (squad cap, GK guarantee, dedupe, country-code fixes).
+- 124 country flags mapped 1:1 to DB country codes (including `nca` for Nicaragua). Licensed Wikimedia Commons portraits recorded with attribution.
 
-### Changed
-- Real-world DB rebuilt: 124 countries, 166 leagues, 2,517 clubs, 62,915 players (was 124/166/2517 in prior local probe; prior pushed baseline documented smaller coverage). Pipeline hardened (squad cap, GK guarantee, dedupe, country-code fixes).
-- Match flow: round is committed at full-time finalization; half-time start no longer commits the matchday. Continue exits after autosave.
-- `tools/leagues_extended.json` refreshed from resolved league pool (180 entries).
-- EN/TR localization expanded for match HUD/panels; `I18N.tr2(en,tr)` added (avoids `Object.tr` name collision).
-
-### Fixed
-- Match clock no longer uses the old 150-second presentation limit; 1x is real-time 90-minute pacing.
-- Live substitutions/tactics/talks now affect the actual simulation (current-half re-sim) instead of only UI state.
-- Small-radius Match2D ellipse drawing no longer emits polygon triangulation errors.
-- DB/career consistency for expanded country codes (Nicaragua/Northern Ireland collision).
-
-### Known gaps
-- Stoppage time / extra time / knockout penalties not simulated.
-- Real-data target (158/298/4393) not reached.
-- Android physical-device QA unavailable locally; CI build required.
+### Known gaps (honest)
+- Real-device Android test/export not run in this environment; CI/device smoke still required.
+- Cup knockout extra time / penalties not simulated in positional match flow (stat cup resolves draws by pens, but no extra-time play).
+- Real-data target **158/298/4393 not reached** (current 124/166/2517; no fabricated data).
 - Full Turkish localization and on-device visual polish still incomplete.
 
 ## v1.2.4 (pushed)

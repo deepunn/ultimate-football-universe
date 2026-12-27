@@ -26,39 +26,51 @@ var reduced_motion := false
 var color_mode := "default"
 var audio_volume := 0.7
 var _music: AudioStreamPlayer = null
+var _bg: ColorRect = null
+var _busy := false
+var _nav_token := 0
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var st: Dictionary = AppSettings.load_settings()
-	I18N.lang = str(st.get("language", "en"))
+	I18N.lang = str(st.get("language", I18N.lang))
 	default_match_view = str(st.get("default_match_view", "2d"))
 	if default_match_view not in ["2d", "2.5d"]:
 		default_match_view = "2d"
-	else:
-		default_match_view = "2d"
-	text_scale = float(st.get("text_scale", 1.0))
+	text_scale = clampf(float(st.get("text_scale", 1.0)), 0.9, 1.5)
 	reduced_motion = bool(st.get("reduced_motion", false))
 	color_mode = str(st.get("color_mode", "default"))
-	audio_volume = float(st.get("audio_volume", 0.7))
+	if not AppSettings.COLOR_MODES.has(color_mode):
+		color_mode = "default"
+	audio_volume = clampf(float(st.get("audio_volume", 0.7)), 0.0, 1.0)
 	UI.apply_palette(color_mode)
 	_apply_audio_bus()
 	_ensure_music()
-	get_window().content_scale_factor = text_scale
-	var bg := ColorRect.new()
-	bg.color = UI.BG
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	_apply_window_scale()
+	_bg = ColorRect.new()
+	_bg.color = UI.BG
+	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_bg)
 	show_menu()
 
 
 func save_app_settings() -> void:
-	AppSettings.save_settings({"default_match_view": default_match_view, "text_scale": text_scale, "reduced_motion": reduced_motion, "color_mode": color_mode, "audio_volume": audio_volume, "language": I18N.lang})
+	AppSettings.save_settings({
+		"default_match_view": default_match_view,
+		"text_scale": text_scale,
+		"reduced_motion": reduced_motion,
+		"color_mode": color_mode,
+		"audio_volume": audio_volume,
+		"language": I18N.lang,
+	})
 
 
 func apply_color_mode(mode: String) -> void:
 	color_mode = mode if AppSettings.COLOR_MODES.has(mode) else "default"
 	UI.apply_palette(color_mode)
+	if _bg != null and is_instance_valid(_bg):
+		_bg.color = UI.BG
 	save_app_settings()
 
 
@@ -73,9 +85,15 @@ func _apply_audio_bus() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(audio_volume, 0.0001)) if audio_volume > 0.0 else -80.0)
 
 
+func _apply_window_scale() -> void:
+	var win := get_window()
+	if win != null:
+		win.content_scale_factor = text_scale
+
+
 func apply_text_scale(v: float) -> void:
 	text_scale = clampf(v, 0.9, 1.5)
-	get_window().content_scale_factor = text_scale
+	_apply_window_scale()
 
 
 func toggle_reduced_motion() -> bool:
@@ -85,18 +103,22 @@ func toggle_reduced_motion() -> bool:
 
 
 func _set_screen(screen: Control) -> void:
-	if current_screen != null:
+	_nav_token += 1
+	if current_screen != null and is_instance_valid(current_screen):
 		current_screen.queue_free()
 	current_screen = screen
+	if screen == null:
+		return
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(screen)
 
 
 func _ensure_music() -> void:
 	## Looping menu theme from the bundled audio pack (synth fallback).
-	if _music != null:
+	if _music != null and is_instance_valid(_music):
 		return
 	_music = AudioStreamPlayer.new()
+	_music.name = "MenuMusic"
 	_music.stream = AudioLibrary.stream("theme")
 	_music.volume_db = -15.0
 	add_child(_music)
@@ -104,7 +126,7 @@ func _ensure_music() -> void:
 
 func set_menu_music(on: bool) -> void:
 	_ensure_music()
-	if _music == null:
+	if _music == null or not is_instance_valid(_music):
 		return
 	if on:
 		if not _music.playing:
@@ -119,12 +141,22 @@ func show_menu() -> void:
 
 
 func show_new_career() -> void:
+	if _busy:
+		return
 	set_menu_music(true)
 	if world_preview == null:
+		_busy = true
 		preview_seed = int(Time.get_unix_time_from_system()) % 1000000 + 1
-		_set_screen(_loading_screen("BUILDING FOOTBALL WORLD..."))
+		_set_screen(_loading_screen(I18N.tr2("Preparing football world", "Futbol dünyası hazırlanıyor"), I18N.tr2("Building clubs, squads, and competitions.", "Kulüpler, kadrolar ve organizasyonlar hazırlanıyor.")))
+		var token := _nav_token
 		await get_tree().process_frame
+		if not is_inside_tree() or _nav_token != token:
+			_busy = false
+			return
 		world_preview = _generate_world(preview_seed)
+		_busy = false
+		if not is_inside_tree() or _nav_token != token:
+			return
 	_set_screen(NewCareerScreen.new().build(self))
 
 
@@ -134,7 +166,7 @@ func _generate_world(seed_value: int):
 	return WorldGenerator.generate(seed_value)
 
 
-func _loading_screen(text: String) -> Control:
+func _loading_screen(text: String, subtitle: String = "") -> Control:
 	var screen := Control.new()
 	var bg := ColorRect.new()
 	bg.color = UI.BG
@@ -145,19 +177,35 @@ func _loading_screen(text: String) -> Control:
 	screen.add_child(center)
 	var v := UI.vbox(10)
 	center.add_child(v)
-	v.add_child(UI.label(text, 26, UI.GOLD, true))
-	v.add_child(UI.label("Real clubs, squads and stadiums are being prepared. This takes a few seconds.", 15, UI.MUTED))
+	var title := UI.label(text, 26, UI.GOLD, true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(title)
+	var sub_text := subtitle
+	if sub_text == "":
+		sub_text = I18N.tr2("This may take a moment.", "Bu işlem birkaç saniye sürebilir.")
+	var sub := UI.label(sub_text, 15, UI.MUTED)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.custom_minimum_size = Vector2(420, 0)
+	v.add_child(sub)
 	return screen
 
 
 func start_new_career(manager_name: String, club_id: String) -> void:
+	var safe_name := manager_name.strip_edges()
+	if safe_name == "":
+		safe_name = "Manager"
+	var safe_club_id := club_id.strip_edges()
+	if safe_club_id == "":
+		return
 	if world_preview == null:
 		preview_seed = int(Time.get_unix_time_from_system()) % 1000000 + 1
 		world_preview = _generate_world(preview_seed)
-	career = Career.create_with_world(manager_name, club_id, world_preview)
+	career = Career.create_with_world(safe_name, safe_club_id, world_preview)
 	world_preview = null
 	ModManager.apply_to_career(career)
 	career.run_preseason()
+	save_career(1)
 	show_career()
 
 
@@ -165,7 +213,10 @@ func load_career(slot: int) -> bool:
 	var data: Dictionary = SaveSystem.load_slot(slot)
 	if data.is_empty():
 		return false
-	career = Career.from_dict(data)
+	var loaded = Career.from_dict(data)
+	if loaded == null:
+		return false
+	career = loaded
 	ModManager.apply_to_career(career)
 	show_career()
 	return true
@@ -174,17 +225,25 @@ func load_career(slot: int) -> bool:
 func save_career(slot: int = 1) -> bool:
 	if career == null:
 		return false
+	var club_name := ""
+	if career.has_method("current_club"):
+		var club = career.current_club()
+		if club != null:
+			club_name = str(club.name)
 	var meta := {
-		"manager": career.manager_name,
-		"club": career.current_club().name,
-		"season": career.season_label(),
-		"date": career.date_string(),
-		"position": career.user_position(),
+		"manager": str(career.manager_name),
+		"club": club_name,
+		"season": str(career.season_label()),
+		"date": str(career.date_string()),
+		"position": int(career.user_position()),
 	}
 	return SaveSystem.save_slot(slot, career.to_dict(), meta)
 
 
 func show_career() -> void:
+	if career == null:
+		show_menu()
+		return
 	set_menu_music(false)
 	_set_screen(CareerScreen.new().build(self))
 
@@ -200,11 +259,19 @@ func show_phone() -> void:
 
 
 func play_next_match() -> void:
-	if career == null:
+	if career == null or _busy:
 		return
-	_set_screen(_loading_screen("MATCHDAY..."))
+	_busy = true
+	_set_screen(_loading_screen(I18N.tr2("Preparing matchday", "Maç günü hazırlanıyor"), I18N.tr2("Loading teams and match data.", "Takımlar ve maç verileri yükleniyor.")))
+	var token := _nav_token
 	await get_tree().process_frame
+	if not is_inside_tree() or _nav_token != token:
+		_busy = false
+		return
 	var res: Dictionary = career.begin_match()
+	_busy = false
+	if not is_inside_tree() or _nav_token != token:
+		return
 	if res.is_empty():
 		show_career()
 		return
@@ -245,6 +312,9 @@ func finalize_match() -> Dictionary:
 
 
 func show_match(res: Dictionary) -> void:
+	if career == null or res.is_empty():
+		show_career()
+		return
 	set_menu_music(false)
 	_set_screen(MatchScreen.new().build(self, res))
 

@@ -297,6 +297,8 @@ func begin_match() -> Dictionary:
 	## result (first-half events, stats and timeline) plus "interactive" and a
 	## "halftime" block with the user's lineup, bench, subs used and first-half
 	## ratings. Call finish_match(ht_plan) after the break.
+	if not _pending_match.is_empty():
+		return {}
 	var prep: Dictionary = _prepare_fixture()
 	if prep.is_empty():
 		return {}
@@ -334,6 +336,8 @@ func _first_half_payload(session: Dictionary, user_side: String) -> Dictionary:
 	first["user_side"] = user_side
 	first["auto_subs"] = auto_subs
 	first["user_club_id"] = club_id
+	if not _pending_match.is_empty():
+		first["match_kind"] = str(_pending_match.get("kind", "league"))
 	# Half-time decisions need the lineup on the pitch, the available bench and
 	# first-half ratings.
 	var end_lineups: Dictionary = r1.get("end_lineups", r1["lineups"])
@@ -363,6 +367,11 @@ func _first_half_payload(session: Dictionary, user_side: String) -> Dictionary:
 		return str(pa.id) < str(pb.id))
 	var h_goals: int = int(r1["home_goals"])
 	var a_goals: int = int(r1["away_goals"])
+	var user_goals: int = h_goals if user_side == "home" else a_goals
+	var opp_goals: int = a_goals if user_side == "home" else h_goals
+	first["user_goals"] = user_goals
+	first["opponent_goals"] = opp_goals
+	first["user_result"] = "win" if user_goals > opp_goals else ("loss" if user_goals < opp_goals else "draw")
 	var yellow_map := {}
 	var red_map := {}
 	var assist_map := {}
@@ -413,17 +422,25 @@ func replay_first_half(change: Dictionary = {}) -> Dictionary:
 	if _pending_match.is_empty() or bool(_pending_match.get("second_started", false)):
 		return {}
 	var pending: Dictionary = _pending_match
+	if not pending.has("session") or not pending.has("rng") or not pending.has("plans_base"):
+		_pending_match = {}
+		return {}
 	if not change.is_empty():
+		if not pending.has("first_changes") or not (pending["first_changes"] is Array):
+			pending["first_changes"] = []
 		pending["first_changes"].append(change.duplicate(true))
-	var side: String = str(pending["user_side"])
+	var side: String = str(pending.get("user_side", "home"))
 	var plans: Dictionary = pending["plans_base"].duplicate(true)
 	if not plans.has(side):
 		plans[side] = {}
 	var side_plan: Dictionary = plans[side]
-	for ch in pending["first_changes"]:
-		_append_live_plan(side_plan, ch, 0, 44)
+	var r1: Dictionary = pending.get("session", {}).get("r1", {})
+	# First half runs 1..45 plus stoppage; clamp live changes into that window.
+	var first_max: int = 45 + maxi(0, int(r1.get("added_time", 0)))
+	for ch in pending.get("first_changes", []):
+		_append_live_plan(side_plan, ch, 1, maxi(45, first_max))
 	var rng = pending["rng"]
-	rng.set_state(int(pending["rng_state0"]))
+	rng.set_state(int(pending.get("rng_state0", 0)))
 	var session: Dictionary = PositionalMatch.start_match(world, pending["home"], pending["away"], rng, plans)
 	pending["session"] = session
 	pending["rng_state_ht"] = rng.state()
@@ -461,6 +478,8 @@ func apply_live_changes(changes: Array) -> Dictionary:
 		return {}
 	var second: bool = bool(_pending_match.get("second_started", false))
 	var bucket: String = "second_changes" if second else "first_changes"
+	if not _pending_match.has(bucket) or not (_pending_match[bucket] is Array):
+		_pending_match[bucket] = []
 	for ch in changes:
 		if typeof(ch) == TYPE_DICTIONARY:
 			_pending_match[bucket].append(ch.duplicate(true))
@@ -475,6 +494,11 @@ func start_second_half(ht_plan: Dictionary = {}) -> Dictionary:
 	## the remainder. Call finalize_match() at full time to apply the result.
 	if _pending_match.is_empty():
 		return {}
+	if bool(_pending_match.get("second_started", false)):
+		# Already started: keep the existing half-time plan unless a new one is provided.
+		if not ht_plan.is_empty():
+			_pending_match["ht_plan"] = ht_plan.duplicate(true)
+		return _run_second_half()
 	_pending_match["ht_plan"] = ht_plan.duplicate(true)
 	_pending_match["second_started"] = true
 	return _run_second_half()
@@ -486,30 +510,39 @@ func replay_second_half(change: Dictionary = {}) -> Dictionary:
 	## all accumulated decisions, returning the refreshed full match result.
 	if _pending_match.is_empty() or not bool(_pending_match.get("second_started", false)):
 		return {}
+	if not _pending_match.has("session") or not _pending_match.has("rng"):
+		_pending_match = {}
+		return {}
 	if not change.is_empty():
+		if not _pending_match.has("second_changes") or not (_pending_match["second_changes"] is Array):
+			_pending_match["second_changes"] = []
 		_pending_match["second_changes"].append(change.duplicate(true))
 	return _run_second_half()
 
 
 func _run_second_half() -> Dictionary:
 	var pending: Dictionary = _pending_match
-	var side: String = str(pending["user_side"])
+	var side: String = str(pending.get("user_side", "home"))
 	var plans: Dictionary = pending["session"]["plans_in"].duplicate(true)
 	if not plans.has(side):
 		plans[side] = {}
 	var side_plan: Dictionary = plans[side]
-	for ch in pending["second_changes"]:
-		_append_live_plan(side_plan, ch, 46, 90)
+	var sr: Dictionary = pending.get("second_res", {})
+	var second_added: int = int(sr.get("added_time_2", sr.get("added_time", 0)))
+	var second_max: int = 90 + maxi(0, second_added)
+	for ch in pending.get("second_changes", []):
+		_append_live_plan(side_plan, ch, 46, maxi(90, second_max))
 	var rng = pending["rng"]
-	rng.set_state(int(pending["rng_state_ht"]))
+	rng.set_state(int(pending.get("rng_state_ht", pending.get("rng_state0", 0))))
 	var session_run := {
 		"r1": pending["session"]["r1"], "pre": pending["session"]["pre"], "plans_in": plans,
 		"rng": rng, "home": pending["home"], "away": pending["away"], "world": world,
 	}
 	var plan: Dictionary = {"side": side, "defer_world": true}
-	for k in pending["ht_plan"].keys():
+	for k in pending.get("ht_plan", {}).keys():
 		plan[k] = pending["ht_plan"][k]
 	var res: Dictionary = PositionalMatch.finish_match(session_run, plan)
+	_set_match_meta(res, str(pending.get("kind", "league")))
 	pending["second_res"] = res
 	pending["rng_state_after_second"] = rng.state()
 	return res
@@ -521,12 +554,24 @@ func finalize_match() -> Dictionary:
 	if _pending_match.is_empty() or not bool(_pending_match.get("second_started", false)):
 		return {}
 	var pending: Dictionary = _pending_match
+	if not pending.has("session") or not pending.has("rng"):
+		_pending_match = {}
+		return {}
+	var res: Dictionary = pending.get("second_res", {})
+	if res.is_empty():
+		# Defensive: if the second half was never simulated, simulate it now.
+		res = _run_second_half()
+		if res.is_empty():
+			return {}
+		pending = _pending_match
+	var rng = pending.get("rng", null)
+	if rng == null:
+		_pending_match = {}
+		return {}
 	_pending_match = {}
-	var res: Dictionary = pending["second_res"]
-	var rng = pending["rng"]
-	rng.set_state(int(pending["rng_state_after_second"]))
+	rng.set_state(int(pending.get("rng_state_after_second", pending.get("rng_state_ht", pending.get("rng_state0", 0)))))
 	PositionalMatch.apply_world_result(world, res, rng)
-	_complete_matchday(res, int(pending["round_idx"]), rng, str(pending.get("kind", "league")))
+	_complete_matchday(res, int(pending.get("round_idx", 0)), rng, str(pending.get("kind", "league")))
 	return res
 
 
@@ -542,15 +587,43 @@ func finish_match(ht_plan: Dictionary = {}) -> Dictionary:
 	return finalize_match()
 
 
+func _set_match_meta(user_res: Dictionary, kind: String) -> void:
+	## Normalizes user-match metadata so all paths (interactive/fast-sim,
+	## league/cup/continental) expose the same fields.
+	user_res["match_kind"] = kind
+	user_res["user_club_id"] = club_id
+	var _is_home_res: bool
+	if user_res.has("home_id"):
+		_is_home_res = str(user_res.get("home_id", "")) == club_id
+	else:
+		_is_home_res = str(user_res.get("user_side", "home")) == "home"
+	user_res["user_side"] = "home" if _is_home_res else "away"
+	var _ours: int = int(user_res.get("home_goals", 0)) if _is_home_res else int(user_res.get("away_goals", 0))
+	var _theirs: int = int(user_res.get("away_goals", 0)) if _is_home_res else int(user_res.get("home_goals", 0))
+	user_res["user_goals"] = _ours
+	user_res["opponent_goals"] = _theirs
+	user_res["user_result"] = "win" if _ours > _theirs else ("loss" if _ours < _theirs else "draw")
+
+
 func _complete_matchday(user_res: Dictionary, round_idx: int, rng, kind: String = "league") -> void:
 	## Applies the user's result to the league, simulates every other league,
 	## runs AI business, records the match and advances the weekly systems.
+	_set_match_meta(user_res, kind)
 	if kind == "cup":
 		# Cup weeks do not move the league: the world takes a break while the
 		# national cup round is resolved.
+		var cup_draw: bool = str(user_res.get("user_result", "")) == "draw"
+		if cup_draw:
+			# The positional engine plays 90' only (no ET played). The cup layer
+			# resolves the tie by an off-pitch penalty shootout below.
+			user_res["cup_draw_after_90"] = true
+			user_res["resolution"] = "pens_off_pitch"
+			user_res["resolution_note"] = "Level after 90 minutes. Extra time was not played; the tie was decided by an off-pitch penalty shootout."
 		last_match = user_res
 		_record_result(user_res)
 		_add_news(_cup_match_report(user_res))
+		if cup_draw:
+			_add_news("Cup tie level after 90 minutes - extra time not played. Tie decided by penalty shootout.")
 		for line in Cup.resolve_round(world, self, rng, user_res):
 			_add_news(str(line))
 		_weekly_training()
@@ -614,6 +687,8 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 		if first.is_empty():
 			return {}
 		return finish_match({})
+	if not _pending_match.is_empty():
+		return {}
 	var prep: Dictionary = _prepare_fixture()
 	if prep.is_empty():
 		return {}
@@ -621,8 +696,13 @@ func play_next_match(detailed: bool = true) -> Dictionary:
 	var away = prep["away"]
 	var rng = prep["rng"]
 	var round_idx: int = int(prep["round_idx"])
+	var is_user_home: bool = bool(prep.get("is_user_home", str(prep["fx"].get("home", "")) == club_id))
+	var kind := str(prep.get("kind", "league"))
 	var user_res: Dictionary = MatchEngine.simulate(world, home, away, rng)
-	_complete_matchday(user_res, round_idx, rng, str(prep.get("kind", "league")))
+	user_res["match_kind"] = kind
+	user_res["user_side"] = "home" if is_user_home else "away"
+	user_res["user_club_id"] = club_id
+	_complete_matchday(user_res, round_idx, rng, kind)
 	return user_res
 
 
@@ -756,7 +836,10 @@ func _cup_match_report(res: Dictionary) -> String:
 	var ours: int = int(res["home_goals"]) if is_home else int(res["away_goals"])
 	var theirs: int = int(res["away_goals"]) if is_home else int(res["home_goals"])
 	var outcome := "win" if ours > theirs else ("loss" if ours < theirs else "draw")
-	return "Cup round %d: %s %d-%d %s (%s)" % [int(cup.get("round_index", 0)) + 1, res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
+	var report := "Cup round %d: %s %d-%d %s (%s)" % [int(cup.get("round_index", 0)) + 1, res["home_name"], int(res["home_goals"]), int(res["away_goals"]), res["away_name"], outcome]
+	if bool(res.get("cup_draw_after_90", false)):
+		report += " - level after 90', tie unresolved (no ET/pens simulated)"
+	return report
 
 
 func _continental_match_report(res: Dictionary) -> String:
@@ -798,19 +881,25 @@ func next_match() -> Dictionary:
 	if Cup.round_due(self):
 		var tie: Dictionary = Cup.user_tie(self)
 		if not tie.is_empty():
-			return {"kind": "cup", "home": world.clubs[tie["home"]], "away": world.clubs[tie["away"]], "round": int(cup.get("round_index", 0))}
+			return {"kind": "cup", "match_kind": "cup", "home": world.clubs[tie["home"]], "away": world.clubs[tie["away"]], "round": int(cup.get("round_index", 0))}
 	if Continental.round_due(self):
 		var cfx: Dictionary = Continental.user_fixture(self)
 		if not cfx.is_empty():
-			return {"kind": "continental", "home": world.clubs[cfx["home"]], "away": world.clubs[cfx["away"]], "round": int(continental.get("matchday", 0))}
+			return {"kind": "continental", "match_kind": "continental", "home": world.clubs[cfx["home"]], "away": world.clubs[cfx["away"]], "round": int(continental.get("matchday", 0))}
 	var fx: Dictionary = next_fixture()
 	if not fx.is_empty():
 		fx["kind"] = "league"
+		fx["match_kind"] = "league"
 	return fx
 
 
 func current_competition_name() -> String:
-	var kind := str(_pending_match.get("kind", "league")) if not _pending_match.is_empty() else ""
+	var kind := ""
+	if not _pending_match.is_empty():
+		kind = str(_pending_match.get("kind", "league"))
+	else:
+		var nm: Dictionary = next_match()
+		kind = str(nm.get("kind", "league"))
 	if kind == "cup":
 		return str(cup.get("name", "Cup"))
 	if kind == "continental":

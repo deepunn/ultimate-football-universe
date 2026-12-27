@@ -45,38 +45,49 @@ func position_of(club_id: String) -> int:
 
 func next_fixture_for(club_id: String) -> Dictionary:
 	## Returns {"round": int, "home": String, "away": String} or {} when the season is over.
-	for r in range(round_index, fixtures.size()):
-		for pair in fixtures[r]:
-			if pair[0] == club_id or pair[1] == club_id:
-				return {"round": r, "home": pair[0], "away": pair[1]}
+	if club_id.is_empty():
+		return {}
+	for r in range(maxi(0, round_index), fixtures.size()):
+		var round_fixtures = fixtures[r]
+		if typeof(round_fixtures) != TYPE_ARRAY:
+			continue
+		for pair in round_fixtures:
+			if typeof(pair) != TYPE_ARRAY or pair.size() < 2:
+				continue
+			var home := str(pair[0])
+			var away := str(pair[1])
+			if home == club_id or away == club_id:
+				return {"round": r, "home": home, "away": away}
 	return {}
 
 
 func apply_result(home_id: String, away_id: String, home_goals: int, away_goals: int) -> void:
+	if home_id.is_empty() or away_id.is_empty() or home_id == away_id:
+		return
 	for cid in [home_id, away_id]:
-		if not table.has(cid):
+		if not table.has(cid) or typeof(table[cid]) != TYPE_DICTIONARY:
 			table[cid] = {"played": 0, "won": 0, "drawn": 0, "lost": 0, "gf": 0, "ga": 0, "pts": 0}
 	var h: Dictionary = table[home_id]
 	var a: Dictionary = table[away_id]
-	h["played"] += 1
-	a["played"] += 1
-	h["gf"] += home_goals
-	h["ga"] += away_goals
-	a["gf"] += away_goals
-	a["ga"] += home_goals
+	h["played"] = int(h.get("played", 0)) + 1
+	a["played"] = int(a.get("played", 0)) + 1
+	h["gf"] = int(h.get("gf", 0)) + home_goals
+	h["ga"] = int(h.get("ga", 0)) + away_goals
+	a["gf"] = int(a.get("gf", 0)) + away_goals
+	a["ga"] = int(a.get("ga", 0)) + home_goals
 	if home_goals > away_goals:
-		h["won"] += 1
-		a["lost"] += 1
-		h["pts"] += 3
+		h["won"] = int(h.get("won", 0)) + 1
+		a["lost"] = int(a.get("lost", 0)) + 1
+		h["pts"] = int(h.get("pts", 0)) + 3
 	elif home_goals < away_goals:
-		a["won"] += 1
-		h["lost"] += 1
-		a["pts"] += 3
+		a["won"] = int(a.get("won", 0)) + 1
+		h["lost"] = int(h.get("lost", 0)) + 1
+		a["pts"] = int(a.get("pts", 0)) + 3
 	else:
-		h["drawn"] += 1
-		a["drawn"] += 1
-		h["pts"] += 1
-		a["pts"] += 1
+		h["drawn"] = int(h.get("drawn", 0)) + 1
+		a["drawn"] = int(a.get("drawn", 0)) + 1
+		h["pts"] = int(h.get("pts", 0)) + 1
+		a["pts"] = int(a.get("pts", 0)) + 1
 
 
 func is_season_over() -> bool:
@@ -99,9 +110,17 @@ static func from_dict(d: Dictionary):
 	l.country_code = str(d.get("country_code", ""))
 	l.tier = int(d.get("tier", 1))
 	l.strength = int(d.get("strength", 70))
-	l.club_ids = d.get("club_ids", []).duplicate()
-	l.fixtures = d.get("fixtures", []).duplicate(true)
-	l.round_index = int(d.get("round_index", 0))
-	l.table = d.get("table", {}).duplicate(true)
+	var raw_clubs = d.get("club_ids", [])
+	l.club_ids = []
+	if typeof(raw_clubs) == TYPE_ARRAY:
+		for cid in raw_clubs:
+			var s := str(cid)
+			if not s.is_empty():
+				l.club_ids.append(s)
+	var raw_fixtures = d.get("fixtures", [])
+	l.fixtures = raw_fixtures.duplicate(true) if typeof(raw_fixtures) == TYPE_ARRAY else []
+	l.round_index = maxi(0, int(d.get("round_index", 0)))
+	var raw_table = d.get("table", {})
+	l.table = raw_table.duplicate(true) if typeof(raw_table) == TYPE_DICTIONARY else {}
 	l.season = int(d.get("season", 2026))
 	return l

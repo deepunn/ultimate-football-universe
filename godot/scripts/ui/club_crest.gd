@@ -110,10 +110,10 @@ func _draw() -> void:
 	var oy: float = (size.y - h) * 0.5 - (w * 0.06 if captain else 0.0)
 	# Soft drop shadow.
 	var shadow := _shield_points(w, h)
-	var sh_col := Color(0, 0, 0, 0.35)
+	var sh_col := Color(0, 0, 0, 0.28)
 	var sh_pts := PackedVector2Array()
 	for p in shadow:
-		sh_pts.append(Vector2(ox, oy) + p + Vector2(0, maxf(2.0, w * 0.05)))
+		sh_pts.append(Vector2(ox, oy) + p + Vector2(0, maxf(1.5, w * 0.045)))
 	draw_colored_polygon(sh_pts, sh_col)
 	var base := _shield_points(w, h)
 	var base_world := PackedVector2Array()
@@ -131,14 +131,14 @@ func _draw() -> void:
 			draw_colored_polygon(world, sec)
 	elif pattern == "stripes":
 		for k in range(-2, 3):
-			var x0: float = k * w * 0.28 - w * 0.07
-			var x1: float = x0 + w * 0.14
+			var x0: float = k * w * 0.28 - w * 0.06
+			var x1: float = x0 + w * 0.12
 			var band2 := _band_polygon(w, h, x0, x1)
 			var world2 := PackedVector2Array()
 			for p in band2:
 				world2.append(Vector2(ox, oy) + p)
 			if world2.size() >= 3:
-				draw_colored_polygon(world2, Color(sec.r, sec.g, sec.b, 0.92))
+				draw_colored_polygon(world2, Color(sec.r, sec.g, sec.b, 0.88))
 	elif pattern == "sash":
 		# Diagonal sash drawn as clipped thin bands.
 		var steps := 20
@@ -172,34 +172,35 @@ func _draw() -> void:
 				Vector2(ox + w * 0.5 + hwb, oy + yb), Vector2(ox + w * 0.5 - hwb, oy + yb)])
 			draw_colored_polygon(quad2, sec)
 	# Glossy top light and inner shading.
-	var gloss_h: float = h * 0.42
+	var gloss_h: float = h * 0.40
 	var gloss := _band_polygon(w, gloss_h, -w, w)
 	var gloss_world := PackedVector2Array()
 	for p in gloss:
 		gloss_world.append(Vector2(ox, oy) + p)
 	if gloss_world.size() >= 3:
-		draw_colored_polygon(gloss_world, Color(1, 1, 1, 0.10))
+		draw_colored_polygon(gloss_world, Color(1, 1, 1, 0.07))
 	# Border trim.
 	var outline := PackedVector2Array()
 	for p in base:
 		outline.append(Vector2(ox, oy) + p)
 	outline.append(Vector2(ox, oy) + base[0])
-	var trim := Color("F4D46A") if gold_trim else Color.WHITE
-	draw_polyline(outline, trim, maxf(2.0, w * 0.065), true)
+	var trim := Color("D8BE62") if gold_trim else Color(1, 1, 1, 0.85)
+	draw_polyline(outline, trim, maxf(1.5, w * 0.055), true)
 	# Inner top highlight.
 	var inner := PackedVector2Array()
-	for p in _shield_points(w * 0.84, h * 0.84):
-		inner.append(Vector2(ox + w * 0.08, oy + h * 0.06) + p)
-	inner.append(Vector2(ox + w * 0.08, oy + h * 0.06) + _shield_points(w * 0.84, h * 0.84)[0])
-	draw_polyline(inner, Color(1, 1, 1, 0.25), maxf(1.0, w * 0.025), true)
+	for p in _shield_points(w * 0.86, h * 0.86):
+		inner.append(Vector2(ox + w * 0.07, oy + h * 0.06) + p)
+	inner.append(Vector2(ox + w * 0.07, oy + h * 0.06) + _shield_points(w * 0.86, h * 0.86)[0])
+	draw_polyline(inner, Color(1, 1, 1, 0.18), maxf(1.0, w * 0.02), true)
 	# Monogram.
 	if w >= 18.0:
-		var fs: int = clampi(int(w * (0.46 if initials.length() <= 2 else 0.36)), 8, 96)
+		var fs: int = clampi(int(w * (0.44 if initials.length() <= 2 else 0.34)), 8, 96)
 		var font: Font = UI.display_black_font()
 		var tw: float = font.get_string_size(initials, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var ty: float = oy + h * 0.54 + fs * 0.34
-		var tc: Color = Color("11161C") if primary.get_luminance() > 0.62 else Color.WHITE
-		draw_string(font, Vector2(ox + w * 0.5 - tw * 0.5 + maxf(1.0, w * 0.02), ty + maxf(1.0, w * 0.025)), initials, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.55))
+		var tc: Color = Color("12171D") if primary.get_luminance() > 0.62 else Color("F4F5F7")
+		# Subtle drop shadow for legibility over patterned fills.
+		draw_string(font, Vector2(ox + w * 0.5 - tw * 0.5 + maxf(0.5, w * 0.015), ty + maxf(0.5, w * 0.02)), initials, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.40))
 		draw_string(font, Vector2(ox + w * 0.5 - tw * 0.5, ty), initials, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
 	# Captain star above the crest.
 	if captain and w >= 24.0:

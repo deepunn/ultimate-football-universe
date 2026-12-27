@@ -74,11 +74,14 @@ static func buy_player(world, buyer, player_id: String) -> Dictionary:
 	if seller != null:
 		seller.player_ids.erase(player_id)
 		seller.budget += fee
+		world.invalidate_strength(seller.id)
 	buyer.budget -= fee
 	player.club_id = buyer.id
 	player.squad_number = _free_number(world, buyer)
 	player.morale = mini(100, int(player.morale) + 8)
+	_clear_listing(player)
 	buyer.player_ids.append(player_id)
+	world.invalidate_strength(buyer.id)
 	return {"ok": true, "fee": fee, "player": player, "reason": ""}
 
 
@@ -89,7 +92,7 @@ static func can_sell(world, club, player_id: String) -> Dictionary:
 	if club.player_ids.size() <= MIN_SQUAD:
 		return {"ok": false, "reason": "You must keep at least %d players." % MIN_SQUAD}
 	var fee: int = sell_fee(player)
-	var buyer = _find_buyer(world, club, fee)
+	var buyer = _find_buyer(world, club, player, fee)
 	if buyer == null:
 		return {"ok": false, "reason": "No club can afford this player right now."}
 	return {"ok": true, "fee": fee, "buyer": buyer, "reason": ""}
@@ -102,19 +105,28 @@ static func sell_player(world, club, player_id: String) -> Dictionary:
 	var player = world.players[player_id]
 	var buyer = check["buyer"]
 	var fee: int = int(check["fee"])
+	# Re-validate buyer wage room at execution time (state may have changed).
+	if wage_bill(world, buyer) + int(player.wage) > int(buyer.wage_budget):
+		return {"ok": false, "reason": "Buyer wage budget exceeded."}
 	buyer.budget -= fee
 	club.budget += fee
 	player.club_id = buyer.id
 	player.squad_number = _free_number(world, buyer)
 	player.morale = maxi(30, int(player.morale) - 5)
+	_clear_listing(player)
 	club.player_ids.erase(player_id)
 	buyer.player_ids.append(player_id)
+	world.invalidate_strength(club.id)
+	world.invalidate_strength(buyer.id)
 	return {"ok": true, "fee": fee, "buyer": buyer, "player": player, "reason": ""}
 
 
-static func _find_buyer(world, seller_club, fee: int):
+static func _find_buyer(world, seller_club, player, fee: int):
 	var best = null
-	for cid in world.clubs.keys():
+	var best_key := -1
+	var ids: Array = world.clubs.keys()
+	ids.sort() # deterministic tie-break
+	for cid in ids:
 		if cid == seller_club.id:
 			continue
 		var c = world.clubs[cid]
@@ -122,8 +134,13 @@ static func _find_buyer(world, seller_club, fee: int):
 			continue
 		if int(c.budget) < fee:
 			continue
-		if best == null or int(c.budget) > int(best.budget):
+		if wage_bill(world, c) + int(player.wage) > int(c.wage_budget):
+			continue
+		# Prefer clubs with room and budget; tie-break by id order for determinism.
+		var score: int = int(c.budget)
+		if best == null or score > best_key:
 			best = c
+			best_key = score
 	return best
 
 
@@ -144,6 +161,13 @@ static func _short_money(v: int) -> String:
 	if v >= 1_000:
 		return "€%.0fK" % (float(v) / 1_000.0)
 	return "€%d" % v
+
+
+static func _clear_listing(player) -> void:
+	if player == null:
+		return
+	player.transfer_listed = false
+	player.transfer_listed_price = 0
 
 
 # ---------------------------------------------------------------- windows & negotiation
@@ -226,13 +250,16 @@ static func submit_bid(world, buyer, player_id: String, fee: int, wage_offer: in
 	if seller != null:
 		seller.player_ids.erase(player_id)
 		seller.budget += paid
+		world.invalidate_strength(seller.id)
 	buyer.budget -= paid
 	player.club_id = buyer.id
 	player.squad_number = _free_number(world, buyer)
 	player.wage = wage_offer
 	player.contract_years = maxi(2, int(player.contract_years))
 	player.morale = mini(100, int(player.morale) + 8)
+	_clear_listing(player)
 	buyer.player_ids.append(player_id)
+	world.invalidate_strength(buyer.id)
 	return {"status": "accepted", "ok": true, "fee": paid, "wage": wage_offer, "wage_demand": verdict["wage_demand"], "player": player, "reason": ""}
 
 
@@ -256,27 +283,31 @@ static func trigger_release_clause(world, buyer, player_id: String) -> Dictionar
 	if buyer.player_ids.size() >= MAX_SQUAD:
 		return {"ok": false, "reason": "Squad limit reached (%d players)." % MAX_SQUAD}
 	var clause: int = int(player.release_clause)
-	if clause > buyer.budget:
-		return {"ok": false, "reason": "Not enough transfer budget for release clause (need %s)." % _short_money(clause - buyer.budget)}
+	var agent_fee: int = agent_fee_on_transfer(clause, player)
+	var total_upfront: int = clause + agent_fee
+	if total_upfront > buyer.budget:
+		return {"ok": false, "reason": "Not enough transfer budget for release clause (need %s)." % _short_money(total_upfront - buyer.budget)}
 	var demand: int = wage_demand(player, buyer)
 	if wage_bill(world, buyer) + demand > buyer.wage_budget:
 		return {"ok": false, "reason": "Wage budget exceeded."}
 	var seller = world.clubs.get(player.club_id)
 	if seller != null:
+		# Selling club must be able to operate after losing the player.
+		if seller.player_ids.size() <= MIN_SQUAD:
+			return {"ok": false, "reason": "%s cannot sell: squad too small." % seller.name}
 		seller.player_ids.erase(player_id)
 		seller.budget += clause
-	buyer.budget -= clause
+		world.invalidate_strength(seller.id)
+	buyer.budget -= total_upfront
 	player.club_id = buyer.id
 	player.squad_number = _free_number(world, buyer)
 	player.wage = demand
 	player.contract_years = maxi(2, int(player.contract_years))
 	player.morale = mini(100, int(player.morale) + 5)
+	_clear_listing(player)
 	buyer.player_ids.append(player_id)
-	# Agent commission on release-clause transfers
-	var agent_fee: int = int(round(float(clause) * float(player.agent_fee_percent) / 100.0))
-	var agent_fee_paid: int = mini(agent_fee, buyer.budget)
-	buyer.budget -= agent_fee_paid
-	return {"ok": true, "fee": clause, "agent_fee": agent_fee_paid, "wage": demand, "player": player, "reason": "Release clause triggered."}
+	world.invalidate_strength(buyer.id)
+	return {"ok": true, "fee": clause, "agent_fee": agent_fee, "wage": demand, "player": player, "reason": "Release clause triggered."}
 
 
 # ---------------------------------------------------------------- Agent fees
@@ -301,12 +332,18 @@ static func extend_contract(world, player_id: String, years: int, wage_offer: in
 		return {"ok": false, "reason": "Player not at a club."}
 	if years < 1 or years > 5:
 		return {"ok": false, "reason": "Contract extension must be 1-5 years."}
+	if wage_offer < 0:
+		return {"ok": false, "reason": "Wage offer must be non-negative."}
+	var min_wage: int = maxi(100, int(player.wage))
+	if wage_offer < min_wage:
+		return {"ok": false, "reason": "Wage offer is below the player's current wage (%s/wk)." % _short_money(min_wage)}
 	var fee: int = int(round(float(player.value) * 0.05 / 5000.0)) * 5000
 	if fee < 50000:
 		fee = 50000
 	if int(club.budget) < fee:
 		return {"ok": false, "reason": "Not enough budget for extension fee (%s)." % _short_money(fee)}
-	if wage_offer > int(club.wage_budget) - wage_bill(world, club):
+	var bill_without: int = wage_bill(world, club) - int(player.wage)
+	if bill_without + wage_offer > int(club.wage_budget):
 		return {"ok": false, "reason": "Wage budget exceeded."}
 	club.budget -= fee
 	player.contract_years = int(player.contract_years) + years
@@ -355,22 +392,65 @@ static func apply_release_clauses(world) -> Array:
 	## Check all players with release clauses during a transfer window.
 	## AI clubs may trigger clauses on players they want; returns news lines.
 	var lines: Array = []
-	for pid in world.players.keys():
-		var p = world.players[pid]
+	var pids: Array = world.players.keys()
+	pids.sort() # deterministic
+	var buyers_used := {}
+	for pid in pids:
+		var p = world.players.get(pid)
 		if p == null or not release_clause_active(p):
 			continue
-		var club = world.clubs.get(p.club_id)
-		if club == null:
+		var seller = world.clubs.get(p.club_id)
+		if seller == null:
 			continue
-		# AI clubs trigger clauses on players they can afford and want
+		if seller.player_ids.size() <= MIN_SQUAD:
+			continue
 		var clause: int = int(p.release_clause)
-		if int(club.budget) >= clause and club.player_ids.size() < MAX_AI_SQUAD:
-			var demand: int = wage_demand(p, club)
-			if wage_bill(world, club) + demand <= club.wage_budget:
-				var result: Dictionary = trigger_release_clause(world, club, p.id)
-				if result["ok"]:
-					lines.append("%s triggered %s's release clause for %s." % [club.id, p.short_name(), _short_money(clause)])
+		# Only realistic triggers: clause must not be wildly above market value.
+		if clause > int(float(p.value) * 1.5):
+			continue
+		var buyer = _find_clause_buyer(world, seller, p, clause, buyers_used)
+		if buyer == null:
+			continue
+		var result: Dictionary = trigger_release_clause(world, buyer, str(p.id))
+		if result["ok"]:
+			buyers_used[buyer.id] = true
+			lines.append("%s triggered %s's release clause for %s." % [buyer.name, p.short_name(), _short_money(clause)])
 	return lines
+
+
+static func _find_clause_buyer(world, seller, player, clause: int, buyers_used: Dictionary):
+	var agent_fee: int = agent_fee_on_transfer(clause, player)
+	var total_upfront: int = clause + agent_fee
+	var demand: int = wage_demand(player, null)
+	var best = null
+	var best_score := -1
+	var ids: Array = world.clubs.keys()
+	ids.sort() # deterministic
+	for cid in ids:
+		if cid == seller.id or buyers_used.has(cid):
+			continue
+		var c = world.clubs[cid]
+		if c.player_ids.size() >= MAX_AI_SQUAD:
+			continue
+		if int(c.budget) < total_upfront:
+			continue
+		var wd: int = wage_demand(player, c)
+		if wage_bill(world, c) + wd > int(c.wage_budget):
+			continue
+		# Simple need/fit heuristic: buyer must be comparable or stronger, or clearly rich.
+		var rep_gap: int = int(c.reputation) - int(seller.reputation)
+		var value_room: int = int(c.budget) - total_upfront
+		var score: int = rep_gap * 1000 + value_room / 1000
+		# Require some plausibility: buyer not much weaker than seller unless player is cheap for them.
+		if rep_gap < -15 and total_upfront > int(c.budget) / 3:
+			continue
+		# Avoid hoarding: prefer clubs that actually need a player.
+		if c.player_ids.size() >= MAX_SQUAD - 2:
+			score -= 50000
+		if score > best_score:
+			best = c
+			best_score = score
+	return best
 
 
 # ---------------------------------------------------------------- Bonuses
@@ -424,9 +504,10 @@ static func evaluate_bid_with_bonuses(world, buyer, player, bid: Dictionary,
 				base["reason"] = "Player wants a signing bonus of %s." % _short_money(needed)
 			else:
 				base["reason"] = "Player demands a signing bonus or higher wage."
-	# The club must afford the fee plus the signing bonus upfront.
+	# The club must afford the fee plus the signing bonus and agent fee upfront.
 	if (base["status"] == "accepted" or base["status"] == "counter") and player != null:
-		var total_fee: int = int(base.get("fee", fee)) + sb
+		var af: int = agent_fee_on_transfer(int(base.get("fee", fee)), player)
+		var total_fee: int = int(base.get("fee", fee)) + sb + af
 		if total_fee > int(buyer.budget):
 			base["status"] = "rejected"
 			base["reason"] = "Not enough transfer budget (need %s more)." % _short_money(total_fee - int(buyer.budget))
@@ -445,7 +526,8 @@ static func submit_bid_with_bonuses(world, buyer, player_id: String, bid: Dictio
 	var fee: int = int(verdict["fee"])
 	var sb: int = int(verdict["signing_bonus"])
 	var lb: int = int(verdict["loyalty_bonus"])
-	var total_cost: int = fee + sb
+	var af: int = agent_fee_on_transfer(fee, player)
+	var total_cost: int = fee + sb + af
 	var seller = world.clubs.get(player.club_id)
 	if total_cost > buyer.budget:
 		return {"ok": false, "reason": "Not enough transfer budget (need %s more)." % _short_money(total_cost - buyer.budget)}
@@ -462,12 +544,15 @@ static func submit_bid_with_bonuses(world, buyer, player_id: String, bid: Dictio
 		if player.installment_due_month > 12:
 			player.installment_due_month -= 12
 		player.installment_payee_id = seller.id if seller != null else ""
-		# Pay first installment now.
-		var now_pay: int = per_inst + sb
+		# Pay first installment now plus signing bonus and agent fee.
+		var now_pay: int = per_inst + sb + af
+		if now_pay > buyer.budget:
+			return {"ok": false, "reason": "Not enough transfer budget (need %s more)." % _short_money(now_pay - buyer.budget)}
 		buyer.budget -= now_pay
 		if seller != null:
 			seller.player_ids.erase(player_id)
 			seller.budget += per_inst
+			world.invalidate_strength(seller.id)
 		player.club_id = buyer.id
 		player.installments_paid = 1
 	else:
@@ -475,6 +560,7 @@ static func submit_bid_with_bonuses(world, buyer, player_id: String, bid: Dictio
 		if seller != null:
 			seller.player_ids.erase(player_id)
 			seller.budget += fee
+			world.invalidate_strength(seller.id)
 		player.club_id = buyer.id
 	player.squad_number = _free_number(world, buyer)
 	player.wage = wage_offer
@@ -484,10 +570,12 @@ static func submit_bid_with_bonuses(world, buyer, player_id: String, bid: Dictio
 	player.appearance_bonus = int(bid.get("appearance_bonus", 0))
 	player.goal_bonus = int(bid.get("goal_bonus", 0))
 	player.morale = mini(100, int(player.morale) + 8)
+	_clear_listing(player)
 	buyer.player_ids.append(player_id)
+	world.invalidate_strength(buyer.id)
 	return {
 		"status": "accepted", "ok": true, "fee": fee, "signing_bonus": sb,
-		"loyalty_bonus": lb, "wage": wage_offer, "wage_demand": verdict["wage_demand"],
+		"loyalty_bonus": lb, "agent_fee": af, "wage": wage_offer, "wage_demand": verdict["wage_demand"],
 		"player": player, "reason": "", "installments": player.fee_installments,
 	}
 
@@ -502,17 +590,25 @@ static func process_installments(world) -> Array:
 	## At each season rollover, clubs pay the next outstanding transfer
 	## installment to the original selling club. Returns news lines.
 	var lines: Array = []
-	for pid in world.players.keys():
-		var p = world.players[pid]
+	var pids: Array = world.players.keys()
+	pids.sort() # deterministic
+	for pid in pids:
+		var p = world.players.get(pid)
 		if p == null or int(p.fee_installments) <= 1:
 			continue
 		if int(p.installments_paid) >= int(p.fee_installments):
+			# Fully paid: keep counts for history, clear payable state.
+			p.installment_amount = 0
+			p.installment_payee_id = ""
 			continue
 		var club = world.clubs.get(p.club_id)
 		if club == null:
 			continue
 		var due: int = int(p.installment_amount)
 		if due <= 0:
+			# No payable amount left; nothing to do.
+			p.installment_amount = 0
+			p.installment_payee_id = ""
 			continue
 		if int(club.budget) >= due:
 			club.budget -= due
@@ -524,6 +620,10 @@ static func process_installments(world) -> Array:
 			if p.installment_due_month > 12:
 				p.installment_due_month -= 12
 			lines.append("%s paid installment %d/%d for %s (%s)." % [club.id, p.installments_paid, p.fee_installments, p.short_name(), _short_money(due)])
+			if int(p.installments_paid) >= int(p.fee_installments):
+				# Fully paid: keep counts for history, clear payable state.
+				p.installment_amount = 0
+				p.installment_payee_id = ""
 		else:
 			lines.append("%s defaulted on installment for %s." % [club.id, p.short_name()])
 	return lines
@@ -539,6 +639,8 @@ static func propose_exchange(world, buyer, seller, buyer_player_id: String,
 	var sp = world.players.get(seller_player_id)
 	if bp == null or sp == null:
 		return {"ok": false, "reason": "Player not found."}
+	if buyer.id == seller.id:
+		return {"ok": false, "reason": "Clubs must be different."}
 	if str(bp.club_id) != str(buyer.id):
 		return {"ok": false, "reason": "You do not own that player."}
 	if str(sp.club_id) != str(seller.id):
@@ -560,6 +662,14 @@ static func propose_exchange(world, buyer, seller, buyer_player_id: String,
 	var diff: int = sp_val - bp_val + fee_topup
 	if diff > 0 and int(buyer.budget) < diff:
 		return {"ok": false, "reason": "Not enough budget for topup (%s)." % _short_money(diff)}
+	# Agent fees on both players (each club pays for the player it gives up).
+	var af_out: int = agent_fee_on_transfer(max(bp_val, 1), bp) # buyer gives bp
+	var af_in: int = agent_fee_on_transfer(max(sp_val, 1), sp) # seller gives sp
+	var buyer_total: int = (diff if diff > 0 else 0) + af_out
+	if int(buyer.budget) < buyer_total:
+		return {"ok": false, "reason": "Not enough budget for topup and agent fees (%s)." % _short_money(buyer_total - int(buyer.budget))}
+	if int(seller.budget) < af_in:
+		return {"ok": false, "reason": "Seller cannot afford agent fees."}
 	# Execute swap.
 	buyer.player_ids.erase(buyer_player_id)
 	seller.player_ids.erase(seller_player_id)
@@ -572,14 +682,15 @@ static func propose_exchange(world, buyer, seller, buyer_player_id: String,
 	if diff > 0:
 		buyer.budget -= diff
 		seller.budget += diff
-	# Agent fees on both players.
-	var af1: int = agent_fee_on_transfer(max(bp_val, 1), bp)
-	var af2: int = agent_fee_on_transfer(max(sp_val, 1), sp)
-	buyer.budget -= af1
-	seller.budget -= af2
+	buyer.budget -= af_out
+	seller.budget -= af_in
+	_clear_listing(sp)
+	_clear_listing(bp)
 	sp.morale = mini(100, int(sp.morale) + 5)
 	bp.morale = mini(100, int(bp.morale) + 5)
+	world.invalidate_strength(buyer.id)
+	world.invalidate_strength(seller.id)
 	return {
-		"ok": true, "status": "accepted", "fee": diff, "agent_fee": af1 + af2,
+		"ok": true, "status": "accepted", "fee": diff, "agent_fee": af_in + af_out,
 		"player_in": sp, "player_out": bp, "reason": "Exchange completed.",
 	}

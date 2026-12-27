@@ -30,7 +30,9 @@ var player_ids := []
 
 
 func slot_list() -> Array:
-	return FORMATION_SLOTS.get(formation, FORMATION_SLOTS["4-3-3"])
+	if FORMATION_SLOTS.has(formation):
+		return FORMATION_SLOTS[formation]
+	return FORMATION_SLOTS["4-3-3"]
 
 
 func best_xi(players: Dictionary) -> Array:
@@ -90,12 +92,25 @@ static func from_dict(d: Dictionary):
 	c.budget = int(d.get("budget", 1000000))
 	c.wage_budget = int(d.get("wage_budget", 200000))
 	c.stadium_name = str(d.get("stadium_name", ""))
-	c.stadium_capacity = int(d.get("stadium_capacity", 15000))
-	c.board_confidence = int(d.get("board_confidence", 65))
-	c.fan_confidence = int(d.get("fan_confidence", 65))
+	c.stadium_capacity = maxi(1000, int(d.get("stadium_capacity", 15000)))
+	c.board_confidence = clampi(int(d.get("board_confidence", 65)), 0, 100)
+	c.fan_confidence = clampi(int(d.get("fan_confidence", 65)), 0, 100)
 	c.primary_color = str(d.get("primary_color", "1B5E3B"))
 	c.secondary_color = str(d.get("secondary_color", "D4AF37"))
-	c.formation = str(d.get("formation", "4-3-3"))
-	c.tactics = d.get("tactics", {"mentality": 2, "pressing": 2, "tempo": 2, "width": 2, "passing_risk": 2}).duplicate()
-	c.player_ids = d.get("player_ids", []).duplicate()
+	var f := str(d.get("formation", "4-3-3"))
+	c.formation = f if FORMATION_SLOTS.has(f) else "4-3-3"
+	var raw_tactics = d.get("tactics", {})
+	if typeof(raw_tactics) != TYPE_DICTIONARY:
+		raw_tactics = {}
+	var tdef := {"mentality": 3, "pressing": 3, "tempo": 3, "width": 3, "passing_risk": 3}
+	for k in tdef.keys():
+		tdef[k] = clampi(int(raw_tactics.get(k, tdef[k])), 1, 5)
+	c.tactics = tdef
+	var raw_pids = d.get("player_ids", [])
+	c.player_ids = []
+	if typeof(raw_pids) == TYPE_ARRAY:
+		for pid in raw_pids:
+			var s := str(pid)
+			if not s.is_empty():
+				c.player_ids.append(s)
 	return c

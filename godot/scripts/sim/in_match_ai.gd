@@ -62,7 +62,13 @@ static func pre_match(world, club, side: String, given: Dictionary) -> Dictionar
 					already_in = true
 			if already_in:
 				continue
-			planned.append({"minute": 56 + idx % 9, "out": str(p.id), "in": str(rep.id)})
+			# Very tired players come off earlier; otherwise around the hour mark.
+			var minute: int = 56 + idx % 7
+			if int(p.fitness) < 60:
+				minute = 52 + idx % 5
+			elif int(p.fitness) >= 68:
+				minute = 60 + idx % 7
+			planned.append({"minute": minute, "out": str(p.id), "in": str(rep.id)})
 	return {"lineup": lineup, "subs": subs1, "planned": planned}
 
 
@@ -137,21 +143,24 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 			var idx_inj: int = lineup2.find(inj_id)
 			if idx_inj < 0 or used_out.has(inj_id):
 				continue
+			var slot: String = str(slots[idx_inj]) if idx_inj < slots.size() else ""
 			var repl = null
-			for cand in _available_bench(world, club, lineup2):
-				if used_in.has(cand.id):
-					continue
-				if idx_inj == 0 and str(cand.position) == "GK":
-					repl = cand
-					break
-				if idx_inj > 0 and str(cand.position) != "GK":
-					repl = cand
-					break
-			if repl == null and idx_inj == 0:
-				for cand in _available_bench(world, club, lineup2):
-					if not used_in.has(cand.id):
-						repl = cand
-						break
+			if idx_inj == 0:
+				# Goalkeeper must be replaced by a goalkeeper when possible.
+				repl = _best_for_slots(_available_bench(world, club, lineup2), ["GK"], used_in.keys())
+				if repl == null:
+					for cand in _available_bench(world, club, lineup2):
+						if not used_in.has(cand.id):
+							repl = cand
+							break
+			else:
+				var want: Array = [slot] if slot != "" else []
+				var out_p = world.players.get(inj_id)
+				if out_p != null and not want.has(str(out_p.position)):
+					want.append(str(out_p.position))
+				repl = _best_for_slots(_available_bench(world, club, lineup2), want, used_in.keys())
+				if repl == null:
+					repl = _best_for_slots(_available_bench(world, club, lineup2), ["DC", "DL", "DR", "DM", "MC", "ML", "MR", "AMC", "AML", "AMR", "ST"], used_in.keys())
 			if repl == null:
 				continue
 			lineup2[idx_inj] = repl.id
@@ -177,6 +186,8 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 			# Chasing the game: more attacking mentality and tempo.
 			tactics["mentality"] = clampi(int(tactics.get("mentality", 3)) + (2 if diff <= -2 else 1), 1, 5)
 			tactics["tempo"] = clampi(int(tactics.get("tempo", 3)) + 1, 1, 5)
+			tactics["pressing"] = clampi(int(tactics.get("pressing", 3)) + (1 if diff <= -2 else 0), 1, 5)
+			tactics["passing_risk"] = clampi(int(tactics.get("passing_risk", 3)) + 1, 1, 5)
 			if formation == "4-3-3" or formation == "4-2-3-1":
 				formation = "4-4-2"
 			elif formation == "4-4-2":
@@ -188,45 +199,73 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 				var weak_idx: int = _weakest_index(world, lineup2, slots, ["DEF", "MID"], used_out)
 				if weak_idx > 0:
 					var weak = world.players[lineup2[weak_idx]]
-					if int(best_att.overall) + 5 >= int(weak.overall):
-						if ht_subs.size() == 0 and used_count < MAX_SUBS:
-							var out_id3: String = str(lineup2[weak_idx])
+					if int(best_att.overall) + 4 >= int(weak.overall):
+						var o_id3: String = str(lineup2[weak_idx])
+						if used_count < MAX_SUBS and ht_subs.size() < 2:
+							# Half-time attacking switch when chasing feels natural.
 							lineup2[weak_idx] = best_att.id
-							used_out[out_id3] = true
+							used_out[o_id3] = true
 							used_in[best_att.id] = true
-							ht_subs.append({"out": out_id3, "in": str(best_att.id)})
+							ht_subs.append({"out": o_id3, "in": str(best_att.id)})
 							used_count += 1
 						else:
-							var o_id3: String = str(lineup2[weak_idx])
-							subs2.append({"minute": 62, "out": o_id3, "in": str(best_att.id)})
+							subs2.append({"minute": (58 if diff <= -2 else 62), "out": o_id3, "in": str(best_att.id)})
 							used_out[o_id3] = true
 							used_in[best_att.id] = true
 		elif diff >= 1:
 			# Protecting a lead: slightly more conservative and fresh legs late.
 			tactics["mentality"] = clampi(int(tactics.get("mentality", 3)) - (2 if diff >= 2 else 1), 1, 5)
 			tactics["tempo"] = clampi(int(tactics.get("tempo", 3)) - 1, 1, 5)
+			tactics["passing_risk"] = clampi(int(tactics.get("passing_risk", 3)) - 1, 1, 5)
+			if diff >= 2:
+				tactics["pressing"] = clampi(int(tactics.get("pressing", 3)) - 1, 1, 5)
 			if used_count + subs2.size() < MAX_SUBS:
 				var best_def = _best_for_slots(_available_bench(world, club, lineup2), ["DC", "DL", "DR", "DM", "MC"], used_in.keys())
 				var weak_att: int = _weakest_index(world, lineup2, slots, ["ATT"], used_out)
 				if best_def != null and weak_att > 0:
 					var weak2 = world.players[lineup2[weak_att]]
-					if int(best_def.overall) + 8 >= int(weak2.overall):
+					# Hold a narrow lead with a like-for-like quality defender;
+					# only shut up shop harder when clearly ahead.
+					var threshold: int = 8 if diff == 1 else 4
+					if int(best_def.overall) + threshold >= int(weak2.overall):
 						var o_id4: String = str(lineup2[weak_att])
-						subs2.append({"minute": 72, "out": o_id4, "in": str(best_def.id)})
+						subs2.append({"minute": (74 if diff == 1 else 68), "out": o_id4, "in": str(best_def.id)})
 						used_out[o_id4] = true
 						used_in[best_def.id] = true
 		else:
-			# Level: freshen up the weakest outfielder if the bench is at least as good.
+			# Level: freshen up the weakest outfielder if the bench offers a real
+			# upgrade or the starter is fading.
 			if used_count + subs2.size() < MAX_SUBS:
-				var best_mid = _best_for_slots(_available_bench(world, club, lineup2), ["MC", "DM", "ML", "MR", "AMC", "ST"], used_in.keys())
 				var weak_mid: int = _weakest_index(world, lineup2, slots, ["DEF", "MID", "ATT"], used_out)
-				if best_mid != null and weak_mid > 0:
+				if weak_mid > 0:
 					var weak3 = world.players[lineup2[weak_mid]]
-					if int(best_mid.overall) >= int(weak3.overall):
-						var o_id5: String = str(lineup2[weak_mid])
-						subs2.append({"minute": 64, "out": o_id5, "in": str(best_mid.id)})
-						used_out[o_id5] = true
-						used_in[best_mid.id] = true
+					var weak_slot: String = str(slots[weak_mid]) if weak_mid < slots.size() else str(weak3.position)
+					var want_slots: Array = [weak_slot, str(weak3.position)]
+					var grp: String = str(ROLE_GROUP.get(weak_slot, "MID"))
+					if grp == "DEF":
+						want_slots.append_array(["DC", "DL", "DR", "DM"])
+					elif grp == "ATT":
+						want_slots.append_array(["ST", "AMC", "AML", "AMR"])
+					else:
+						want_slots.append_array(["MC", "DM", "ML", "MR", "AMC"])
+					var best_rep = _best_for_slots(_available_bench(world, club, lineup2), want_slots, used_in.keys())
+					if best_rep != null:
+						var weak_fit: int = int(weak3.fitness) if weak3 != null else 100
+						if int(best_rep.overall) >= int(weak3.overall) + 2 or (weak_fit < 78 and int(best_rep.overall) + 2 >= int(weak3.overall)):
+							var o_id5: String = str(lineup2[weak_mid])
+							subs2.append({"minute": 66, "out": o_id5, "in": str(best_rep.id)})
+							used_out[o_id5] = true
+							used_in[best_rep.id] = true
+
+	# A red card forces pragmatism: protect shape rather than overcommitting.
+	if ai_managed:
+		var reds: int = given.get("sent_off", []).size()
+		if reds > 0:
+			tactics["pressing"] = clampi(int(tactics.get("pressing", 3)) - 1, 1, 5)
+			if diff < 0:
+				tactics["mentality"] = clampi(int(tactics.get("mentality", 3)) - 1, 1, 5)
+			elif diff > 0:
+				tactics["tempo"] = clampi(int(tactics.get("tempo", 3)) - 1, 1, 5)
 
 	# Freshness for the second half: players who already played 45 minutes
 	# start tired (by role); substitutes start fresh. Goalkeepers are exempt

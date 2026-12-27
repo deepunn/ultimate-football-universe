@@ -44,14 +44,17 @@ func _draw() -> void:
 		# Anchor the key art to the right so the goalmouth and stands show.
 		var off := Vector2(w - draw_sz.x, (h - draw_sz.y) * 0.5)
 		draw_texture_rect(_hero, Rect2(off, draw_sz), false)
+		# Subtle cool grade to unify the photo with the UI palette.
+		draw_rect(Rect2(0, 0, w, h), Color(0.04, 0.07, 0.10, 0.10))
 	else:
-		# Fallback: deep green night gradient.
-		_gradient_quad(0, 0, w, h, Color(0.03, 0.07, 0.10, 1.0), Color(0.06, 0.15, 0.16, 1.0), false)
+		# Fallback: deep night gradient with a restrained pitch tint.
+		_gradient_quad(0, 0, w, h, Color(0.03, 0.06, 0.09, 1.0), Color(0.05, 0.11, 0.13, 1.0), false)
+		_gradient_quad(w * 0.45, 0, w, h, Color(0.10, 0.18, 0.14, 0.0), Color(0.10, 0.18, 0.14, 0.18), true)
 	# Left-to-right readability gradient behind the menu column, drawn as
 	# vertex-coloured quads so the fade is perfectly smooth (no seam lines).
-	var fade_end: float = 0.80 if w > 760.0 else 1.0
+	var fade_end: float = 0.82 if w > 760.0 else 1.0
 	var fade_w: float = w * fade_end
-	var stops := [[0.0, 0.955], [0.10, 0.935], [0.24, 0.80], [0.40, 0.55], [0.58, 0.28], [0.76, 0.08], [1.0, 0.0]]
+	var stops := [[0.0, 0.965], [0.10, 0.94], [0.24, 0.82], [0.40, 0.58], [0.58, 0.30], [0.76, 0.10], [1.0, 0.0]]
 	for i in range(stops.size() - 1):
 		var x0: float = fade_w * float(stops[i][0])
 		var x1: float = fade_w * float(stops[i + 1][0])
@@ -59,12 +62,11 @@ func _draw() -> void:
 		var a1: float = float(stops[i + 1][1])
 		_gradient_quad(x0, 0.0, x1, h, Color(bg.r, bg.g, bg.b, a0), Color(bg.r, bg.g, bg.b, a1), true)
 	# Bottom gradient for the footer line.
-	var bot_alpha := 0.82
-	_gradient_quad(0, h * 0.74, w, h * 0.74 + (h * 0.26) * 0.35, Color(bg.r, bg.g, bg.b, 0.0), Color(bg.r, bg.g, bg.b, bot_alpha * 0.30), false)
-	_gradient_quad(0, h * 0.74 + (h * 0.26) * 0.35, w, h * 0.74 + (h * 0.26) * 0.65, Color(bg.r, bg.g, bg.b, bot_alpha * 0.30), Color(bg.r, bg.g, bg.b, bot_alpha * 0.70), false)
-	_gradient_quad(0, h * 0.74 + (h * 0.26) * 0.65, w, h, Color(bg.r, bg.g, bg.b, bot_alpha * 0.70), Color(bg.r, bg.g, bg.b, bot_alpha), false)
+	var bot_alpha := 0.84
+	_gradient_quad(0, h * 0.72, w, h * 0.82, Color(bg.r, bg.g, bg.b, 0.0), Color(bg.r, bg.g, bg.b, bot_alpha * 0.35), false)
+	_gradient_quad(0, h * 0.82, w, h, Color(bg.r, bg.g, bg.b, bot_alpha * 0.35), Color(bg.r, bg.g, bg.b, bot_alpha), false)
 	# Subtle top fade so the floodlights feel part of the night sky.
-	_gradient_quad(0, 0, w, h * 0.12, Color(bg.r, bg.g, bg.b, 0.45), Color(bg.r, bg.g, bg.b, 0.0), false)
+	_gradient_quad(0, 0, w, h * 0.14, Color(bg.r, bg.g, bg.b, 0.42), Color(bg.r, bg.g, bg.b, 0.0), false)
 	if _vignette != null:
 		draw_texture_rect(_vignette, Rect2(0, 0, w, h), false)
 

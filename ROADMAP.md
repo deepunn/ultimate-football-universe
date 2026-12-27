@@ -1,6 +1,6 @@
 # ROADMAP
 
-Status as of 2026-12-26 (local working tree after the match/UI redesign, live-intervention and DB-expansion batch; latest pushed commit on `main` is `ed0a4b2` v1.2.4). No release is authorised or cut by this batch.
+Status as of 2026-12-26. Latest pushed baseline on `main`: `18028b2` (`Test and document stoppage-time support`). Local working tree has **uncommitted stoppage/polish work** and agent work is in progress; this roadmap reflects honest current state, not a claimed release. No release is authorised or cut.
 
 ## North star
 
@@ -11,17 +11,18 @@ A complete, premium Android football management game: real playable world footba
 | Area | Current state | Target / gap |
 |---|---|---|
 | Real-world database | 124 countries, 166 leagues, 2,517 clubs, 62,915 players (57,889 real, 5,026 generated fillers; 2,221 clubs with real squads) | 158 countries, 298 leagues, 4,393 clubs → gap 34 countries / 132 leagues / 1,876 clubs |
-| Match engine | 22-agent positional engine, fixed 45:00 halves (no stoppage time), live re-simulation from RNG snapshots, set pieces, weather, injuries, cards, AI tactics | Stoppage/added time, extra time and shootouts in knockouts, more realism passes |
+| Match engine | 22-agent positional engine, deterministic stoppage/added time (45+/90+), live re-simulation from RNG snapshots, set pieces, weather, injuries, cards, AI tactics | Extra time and shootouts in positional knockout flow, more realism passes |
 | Live match UI | Top-right scoreboard + touchline buttons, bottom own-XI strip, call-out/sub sheet, live tactics modal, HT and FT panels | Device visual QA, narrow-phone responsive layout, HT/ratings TR localization |
 | 2.5D view | Real 90-minute clock, timeline sync, per-player procedural looks, 13+ action poses, 6 cameras, pinch/wheel zoom, key-chance/goal overlays | Animation/animation variety polish, device frame-time profiling, skeletal-quality upgrade if feasible |
 | Assets | 124 Flagcdn flags (1:1 with DB countries), 13 Wikimedia Commons CC BY/SA portraits, OFL Barlow fonts, 14 procedural audio cues, procedural textures/crests | More licensed portraits/crests with verified records; never mix AI faces; recapture screenshots |
-| Tests | Core suite and UI suite green locally (exact counts in `TEST_REPORT.md`); CI runs both headless before APK build | Device/emulator QA; CI green after push; physical-device verification |
+| Tests | Core **1041/0** + UI **217/0** last verified locally (2026-12-26, before/around latest local changes; see `TEST_REPORT.md`); CI runs both headless before APK build | Re-run after uncommitted polish settles; CI green after push; device/emulator QA; physical-device verification |
 | Build | CI Android workflow builds/signs debug APK | Local export crashes under PRoot (blocker); no local APK in this batch |
 
 ## Near-term (next autonomous batches)
 
 ### 1. Verification and release hygiene
-- Push green batch, confirm GitHub Actions Android build succeeds on CI.
+- Stabilise/review local uncommitted stoppage/polish work; keep docs honest; do not mix debug scratch files (`_debug_*.gd`, `opencode.jsonc`) into commits.
+- Re-run core+UI tests when code changes settle, then push green batch and confirm GitHub Actions Android build succeeds on CI.
 - Physical-device test plan (install, launch, new career, live match at 1x/4x, pinch zoom, touchline buttons, HT/FT flow, save/load) — **requires user device/action; currently unavailable**.
 - Recapture match UI screenshots after device/emulator run; update docs.
 
@@ -32,7 +33,7 @@ A complete, premium Android football management game: real playable world footba
 - Profile `Match2D._draw` on target Mali GPU; cache static pitch layers or throttle redraws if needed.
 
 ### 3. Match engine depth
-- Stoppage/added time (honest clock + engine ticks), then extra time/penalties for knockout cup ties.
+- Stoppage/added time baseline exists; remaining: extra time/penalties for knockout cup ties in positional flow (stat cup resolves draws by pens but no ET play).
 - Further AI/tactics/ball-physics realism with deterministic tests; keep timeline↔presentation sync and live re-simulation intact.
 - TeamTalk/live-change coverage in both halves; edge cases for injuries/sent-off players and auto-subs.
 

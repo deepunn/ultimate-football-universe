@@ -123,10 +123,19 @@ static func summary(tactics: Dictionary, stamina: float, morale: int, result_mor
 	var parts: Array = []
 	var tr: bool = lang == "tr"
 	var lab := {"mentality": "zihniyet", "pressing": "pres", "passing_risk": "pas riski"} if tr else TACTIC_LABELS
-	for k in tactics.keys():
+	# Canonical order keeps output deterministic regardless of dictionary insertion order.
+	for k in ["mentality", "pressing", "passing_risk"]:
+		if not tactics.has(k):
+			continue
 		var v: int = int(tactics[k])
 		if v != 0:
 			parts.append("%s %+d" % [str(lab.get(k, k)), v])
+	for k in tactics.keys():
+		if k == "mentality" or k == "pressing" or k == "passing_risk":
+			continue
+		var v2: int = int(tactics[k])
+		if v2 != 0:
+			parts.append("%s %+d" % [str(lab.get(k, k)), v2])
 	if is_equal_approx(stamina, 0.0):
 		parts.append("enerji değişmez" if tr else "stamina unchanged")
 	else:

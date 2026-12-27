@@ -144,10 +144,14 @@ func _run() -> void:
 	if replayed:
 		await _frames(2)
 		_check(float(ms._match._minute) < replay_before, "replay rewinds to before the goal")
+		for _ri in range(120):
+			if not bool(ms._match._replay_active):
+				break
+			await _frames(1)
 	_check(bool(ms._result.get("interactive", false)), "match screen receives the interactive first-half result")
 	_check(is_equal_approx(float(ms._match._speed), 90.0 / 5400.0), "2.5D match clock runs a real 90-minute simulation at 1x")
 	_check(ms._live_tactics_btn != null and ms._live_shout_btn != null and ms._live_tactics_btn.visible and ms._live_shout_btn.visible, "top-right touchline buttons are visible during the match")
-	_check(ms._live_tactics_btn.text == "CHANGE TACTICS" and ms._live_shout_btn.text == "SHOUT AT PLAYERS", "touchline buttons use the live action labels")
+	_check(ms._live_tactics_btn.text == "TACTICS" and ms._live_shout_btn.text == "SHOUT", "touchline buttons use the live action labels")
 	_check(ms._xi_panel != null and ms._xi_panel.visible and ms._xi_row.get_child_count() == 11, "bottom own-XI strip shows all 11 players")
 	ms._on_toggle_pause()
 	_check(ms._match.get_speed() <= 0.01 and ms._pause_btn.text == "PLAY", "pause freezes the match clock")

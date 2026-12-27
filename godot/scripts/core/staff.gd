@@ -88,17 +88,21 @@ static func hire(career, candidate_id: String) -> Dictionary:
 	if not ROLES.has(role):
 		return {"ok": false, "reason": "Unknown staff role."}
 	if career.staff.has(role):
-		return {"ok": false, "reason": "You already employ a %s. Dismiss him first." % ROLE_LABELS[role]}
+		return {"ok": false, "reason": "You already employ a %s. Dismiss him first." % ROLE_LABELS.get(role, role)}
 	var club = career.current_club()
-	if int(club.wage_budget) > 0 and weekly_wage(career) + int(cand.get("wage", 0)) > int(club.wage_budget):
-		return {"ok": false, "reason": "The wage budget cannot cover another salary."}
+	if club == null:
+		return {"ok": false, "reason": "No active club."}
+	var new_staff_wage: int = weekly_wage(career) + int(cand.get("wage", 0))
+	# Staff wages are a club commitment; keep total wage commitments within budget.
+	if int(club.wage_budget) > 0 and (_player_wage_bill(career) + new_staff_wage) > int(club.wage_budget):
+		return {"ok": false, "reason": "The wage budget cannot cover this staff salary."}
 	career.staff[role] = {
 		"id": str(cand["id"]), "name": str(cand["name"]), "role": role,
 		"quality": int(cand["quality"]), "wage": int(cand["wage"]),
 		"years": int(cand.get("years", CONTRACT_YEARS)),
 	}
 	career.staff_pool.remove_at(idx)
-	career.add_news("Staff: %s hired as %s (quality %d)." % [str(cand["name"]), ROLE_LABELS[role], int(cand["quality"])])
+	career.add_news("Staff: %s hired as %s (quality %d)." % [str(cand["name"]), ROLE_LABELS.get(role, role), int(cand["quality"])])
 	return {"ok": true, "role": role, "name": str(cand["name"])}
 
 
@@ -115,6 +119,18 @@ static func weekly_wage(career) -> int:
 	var total := 0
 	for role in career.staff.keys():
 		total += int(career.staff[role].get("wage", 0))
+	return total
+
+
+static func _player_wage_bill(career) -> int:
+	var total := 0
+	var world = career.world
+	var club = career.current_club()
+	if world == null or club == null:
+		return 0
+	for pid in club.player_ids:
+		if world.players.has(pid):
+			total += int(world.players[pid].wage)
 	return total
 
 
@@ -169,10 +185,17 @@ static func medical_weekly(world, career) -> Array:
 static func season_rollover(career) -> Array:
 	## Contracts tick down; expired staff leave and their role reopens.
 	var lines: Array = []
-	for role in career.staff.keys().duplicate():
-		var m: Dictionary = career.staff[role]
+	var roles: Array = career.staff.keys()
+	roles.sort() # deterministic
+	for role in roles:
+		var m: Dictionary = career.staff.get(role, {})
+		if m.is_empty():
+			continue
 		m["years"] = int(m.get("years", CONTRACT_YEARS)) - 1
+		career.staff[role] = m
 		if int(m["years"]) <= 0:
-			lines.append("Staff: %s's contract expired (%s)." % [str(m.get("name", "")), ROLE_LABELS.get(role, role)])
+			lines.append("Staff: %s's contract expired (%s)." % [str(m.get("name", "Staff member")), ROLE_LABELS.get(role, role)])
 			career.staff.erase(role)
+	# Force a fresh candidate pool next time it is requested.
+	career.staff_pool = []
 	return lines

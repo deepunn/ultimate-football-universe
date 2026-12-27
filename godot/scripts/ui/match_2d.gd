@@ -228,7 +228,11 @@ func _load_result_data(result: Dictionary, cutoff: float, second_context: bool) 
 		if str(ev.get("type", "")) == "half":
 			has_half_marker = true
 			break
-	var apply_ht_subs: bool = has_half_marker and cutoff >= 45.0 and cutoff < 46.0
+	var interactive_first_half: bool = bool(_result.get("interactive", false))
+	var at1: int = int(_result.get("added_time_1", _result.get("halftime", {}).get("added_time", 0)))
+	var ht_end: float = 45.99 if at1 > 0 else 45.0
+	var in_second_half: bool = has_half_marker and (not interactive_first_half) and cutoff >= ht_end
+	var apply_ht_subs: bool = in_second_half and cutoff < 46.0
 	var next_index := 0
 	for i in range(_events.size()):
 		var ev: Dictionary = _events[i]
@@ -259,13 +263,21 @@ func _load_result_data(result: Dictionary, cutoff: float, second_context: bool) 
 				break
 			if str(ev2.get("type", "")) == "sub" and em2 > cutoff:
 				_sub_lineup_silent(ev2)
-	if has_half_marker and cutoff <= 45.5:
-		last_ev = {}
+		# Avoid replaying HT subs when play crosses minute 46.
+		while _event_index < _events.size():
+			var evn: Dictionary = _events[_event_index]
+			var emn: float = float(evn.get("minute", 0))
+			if emn > 46.0:
+				break
+			if str(evn.get("type", "")) == "sub" and emn > cutoff:
+				_event_index += 1
+				continue
+			break
 	if not last_ev.is_empty():
 		last_event_minute = int(last_ev.get("minute", 0))
 		last_event_team = str(last_ev.get("team", ""))
 		last_event_text = Commentary.line(last_ev, _world, str(_result.get("home_name", "Home")), str(_result.get("away_name", "Away")), _home_goals, _away_goals)
-	elif second_context or (has_half_marker and cutoff >= 45.0):
+	elif in_second_half:
 		last_event_text = "Second half"
 	else:
 		last_event_text = "Kick-off"
@@ -290,7 +302,9 @@ func refresh_result(result: Dictionary, keep_minute: bool = true) -> void:
 	## minute so nothing already shown is replayed or lost.
 	_cancel_replay()
 	var cutoff: float = _minute if keep_minute else 0.0
-	_load_result_data(result, cutoff, cutoff > 45.0)
+	var at1: int = int(result.get("added_time_1", _result.get("halftime", {}).get("added_time", 0)))
+	var ht_end: float = 45.99 if at1 > 0 else 45.0
+	_load_result_data(result, cutoff, cutoff > ht_end)
 	_replay_pending = 0.0
 	_celebrate = 0.0
 	_action_time = 0.0
@@ -480,7 +494,10 @@ func _process(delta: float) -> void:
 			_minute = _replay_return_minute
 			_speed = _replay_return_speed
 		return
-	var max_minute: float = 90.0 + float(_result.get("added_time_2", _result.get("added_time", 0))) * 0.99
+	var at2: int = int(_result.get("added_time_2", _result.get("added_time", 0)))
+	var max_minute: float = 90.99 if at2 > 0 else 90.0
+	if _pause_at > 0.0 and _pause_at < 90.0:
+		max_minute = _pause_at
 	_minute = minf(max_minute, _minute + delta * _speed * _speed_mult)
 	if _pause_at > 0.0 and _minute >= _pause_at:
 		_minute = _pause_at
@@ -499,7 +516,7 @@ func _process(delta: float) -> void:
 			_halted_sent = true
 			halted.emit()
 		return
-	var end_limit: float = 90.0 + float(_result.get("added_time_2", _result.get("added_time", 0))) * 0.99
+	var end_limit: float = 90.99 if at2 > 0 else 90.0
 	if _minute >= end_limit and _event_index >= _events.size():
 		_minute = end_limit
 		_finished = true
@@ -646,10 +663,27 @@ func _rig_index_for(player_id: String, team: String) -> int:
 	return 11 + _away_lineup.find(player_id)
 
 
+func _minute_to_tick(m: float) -> float:
+	# Map display minute to the actual timeline tick index. Stoppage time is
+	# simulated as extra ticks but displayed in a compressed 45-46 / 90-91 window.
+	var at1: int = int(_result.get("added_time_1", _result.get("added_time", _result.get("halftime", {}).get("added_time", 0))))
+	var at2: int = int(_result.get("added_time_2", 0))
+	var r1_total: float = float(2700 + at1 * 60)
+	if m <= 45.0:
+		return clampf(m * 60.0, 0.0, 2700.0)
+	if at1 > 0 and m < 46.0:
+		return 2700.0 + clampf((m - 45.0) / 0.99, 0.0, 1.0) * float(at1 * 60)
+	# Second half: r2 starts at timeline index r1_total; r2 minute_offset was 45.
+	var m2: float = maxf(m, 45.0)
+	if at2 > 0 and m2 > 90.0:
+		return r1_total + 2700.0 + clampf((m2 - 90.0) / 0.99, 0.0, 1.0) * float(at2 * 60)
+	return r1_total + clampf((m2 - 45.0) * 60.0, 0.0, 2700.0)
+
+
 func _sample_timeline(delta: float) -> void:
 	if _tl_frames <= 0:
 		return
-	var tick: float = _minute * 60.0
+	var tick: float = _minute_to_tick(_minute)
 	var fi: float = tick / float(_tl_record)
 	var i0: int = clampi(int(floor(fi)), 0, _tl_frames - 1)
 	var i1: int = mini(i0 + 1, _tl_frames - 1)
@@ -1059,23 +1093,39 @@ func _draw_pitch() -> void:
 		# Goal frame + net.
 		var g1 := _screen(Vector2(-3.66, goal_x))
 		var g2 := _screen(Vector2(3.66, goal_x))
-		var depth: float = 2.0 * _scale * side
-		var net_col := Color(1, 1, 1, 0.42)
-		# Net shading fill.
-		var net_poly := PackedVector2Array([g1, g2, g2 + Vector2(depth, 0), g1 + Vector2(depth, 0)])
-		draw_colored_polygon(net_poly, Color(1, 1, 1, 0.07))
-		for k in range(1, 9):
-			var x: float = lerpf(g1.x, g2.x, float(k) / 9.0)
+		var depth: float = 2.2 * _scale * side
+		var net_col := Color(1, 1, 1, 0.46)
+		# Goal mouth depth: dark interior + layered net for a clearer 2.5D pocket.
+		var back1 := g1 + Vector2(depth, 0)
+		var back2 := g2 + Vector2(depth, 0)
+		var mouth_poly := PackedVector2Array([g1, g2, back2, back1])
+		draw_colored_polygon(mouth_poly, Color(0.04, 0.06, 0.08, 0.28))
+		draw_colored_polygon(PackedVector2Array([g1, g2, g2 + Vector2(depth * 0.45, 0), g1 + Vector2(depth * 0.45, 0)]), Color(1, 1, 1, 0.07))
+		draw_line(g1, g2, Color(0, 0, 0, 0.18), maxf(1.0, lw * 0.8))
+		for k in range(1, 10):
+			var x: float = lerpf(g1.x, g2.x, float(k) / 10.0)
 			draw_line(Vector2(x, g1.y), Vector2(x, g1.y) + Vector2(depth, 0), net_col, 1.0)
-		for k in range(1, 4):
-			var yy: float = float(k) / 4.0
-			draw_line(Vector2(g1.x, g1.y) + Vector2(depth * yy, 0), Vector2(g2.x, g2.y) + Vector2(depth * yy, 0), net_col, 1.0)
+		for k in range(1, 5):
+			var yy: float = float(k) / 5.0
+			draw_line(Vector2(g1.x, g1.y) + Vector2(depth * yy, 0), Vector2(g2.x, g2.y) + Vector2(depth * yy, 0), Color(1, 1, 1, 0.28 + 0.10 * (1.0 - yy)), 1.0)
+		# Small ground shadow at the goal mouth to sell depth.
+		draw_line(g1 + Vector2(0, 1.0), g2 + Vector2(0, 1.0), Color(0, 0, 0, 0.16), maxf(1.0, lw * 0.9))
 		# Posts + crossbar.
 		draw_line(g1 + Vector2(1.0, 1.5), g2 + Vector2(1.0, 1.5), Color(0, 0, 0, 0.35), maxf(3.0, lw * 1.9))
-		draw_line(g1, g2, Color.WHITE, maxf(2.4, lw * 1.6))
-		draw_line(g1, g1 + Vector2(depth, 0), Color.WHITE, maxf(2.0, lw * 1.3))
-		draw_line(g2, g2 + Vector2(depth, 0), Color.WHITE, maxf(2.0, lw * 1.3))
-		draw_line(g1 + Vector2(depth, 0), g2 + Vector2(depth, 0), Color(1, 1, 1, 0.75), maxf(1.4, lw))
+		draw_line(g1, g2, Color.WHITE, maxf(2.6, lw * 1.7))
+		draw_line(g1, g1 + Vector2(depth, 0), Color.WHITE, maxf(2.1, lw * 1.35))
+		draw_line(g2, g2 + Vector2(depth, 0), Color.WHITE, maxf(2.1, lw * 1.35))
+		draw_line(back1, back2, Color(1, 1, 1, 0.78), maxf(1.4, lw))
+		draw_line(g1, back1, Color(1, 1, 1, 0.55), maxf(1.0, lw * 0.7))
+		draw_line(g2, back2, Color(1, 1, 1, 0.55), maxf(1.0, lw * 0.7))
+	# Technical areas (subtle broadcast/detail touch).
+	var ta_col := Color(1, 1, 1, 0.30)
+	var ta_w := 5.0
+	var ta_d := 0.8
+	for ty in [-10.0, 1.0]:
+		_line_px(_screen(Vector2(-HALF_W, ty)), _screen(Vector2(-HALF_W + ta_d, ty)), ta_col, maxf(1.0, lw * 0.7))
+		_line_px(_screen(Vector2(-HALF_W, ty + ta_w)), _screen(Vector2(-HALF_W + ta_d, ty + ta_w)), ta_col, maxf(1.0, lw * 0.7))
+		_line_px(_screen(Vector2(-HALF_W + ta_d, ty)), _screen(Vector2(-HALF_W + ta_d, ty + ta_w)), ta_col, maxf(1.0, lw * 0.7))
 	# --- floodlight pools at the four corners ---
 	if _glow_tex != null:
 		var gs: float = pitch.size.y * 1.05
@@ -1147,6 +1197,17 @@ func _draw_crowd_strip(r: Rect2, tint: Color, vertical: bool = false) -> void:
 				draw_texture_rect_region(_crowd_tex, Rect2(r.position.x + i * step_x, r.position.y, step_x + 1.0, r.size.y), Rect2(sx2, sy2, sw2, sh2), tint)
 	# Depth shading: darker toward the back of the tier.
 	draw_rect(r, Color(0, 0, 0, 0.10))
+	# Subtle ambient crowd movement (cheap shimmer, no extra assets).
+	if not reduced_motion and r.size.x > 8.0 and r.size.y > 4.0:
+		var t: float = _time * 0.35
+		if vertical:
+			for i in range(3):
+				var yy: float = r.position.y + fposmod(t * (18.0 + float(i) * 7.0) + float(i) * 53.0, maxf(1.0, r.size.y))
+				draw_rect(Rect2(r.position.x, yy, r.size.x, 2.0), Color(1, 1, 1, 0.018))
+		else:
+			for i in range(4):
+				var xx: float = r.position.x + fposmod(t * (24.0 + float(i) * 9.0) + float(i) * 71.0, maxf(1.0, r.size.x))
+				draw_rect(Rect2(xx, r.position.y, 2.0, r.size.y), Color(1, 1, 1, 0.015))
 
 
 func _draw_ad_ring(pitch: Rect2) -> void:
@@ -1157,22 +1218,26 @@ func _draw_ad_ring(pitch: Rect2) -> void:
 	var words: Array = [str(_result.get("home_name", "HOME")).to_upper(), "UFU", str(_result.get("away_name", "AWAY")).to_upper(), "ULTIMATE FOOTBALL", "GODOT 4.8", "LIVE"]
 	var seg_w := 104.0
 	var band_h: float = 10.0
+	var pulse: float = 0.0 if reduced_motion else (0.5 + 0.5 * sin(_time * 1.8)) * 0.06
 	for side in [-1.0, 1.0]:
 		var x: float = inner.position.x
 		var idx := 0 if side < 0.0 else 2
 		while x < inner.end.x - 0.5:
 			var w: float = minf(seg_w, inner.end.x - x)
 			var col: Color = colors[idx % colors.size()]
+			col = col.lightened(pulse if idx % 2 == 0 else 0.0)
 			var y: float = outer.position.y if side < 0.0 else inner.end.y
 			draw_rect(Rect2(x, y, w - 1.5, band_h), col)
-			draw_rect(Rect2(x, y, w - 1.5, 1.0), Color(1, 1, 1, 0.14))
+			draw_rect(Rect2(x, y, w - 1.5, 1.0), Color(1, 1, 1, 0.20))
 			draw_rect(Rect2(x, y + band_h - 1.0, w - 1.5, 1.0), Color(0, 0, 0, 0.35))
+			# Top lip gives the board a bit of physical depth.
+			draw_rect(Rect2(x, y - 1.0, w - 1.5, 1.0), Color(0, 0, 0, 0.25))
 			var word: String = words[idx % words.size()]
 			if _font != null:
 				var fs: int = 8
 				var tw: float = _font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 				if tw < w - 10.0:
-					var tc: Color = Color("101418") if col.get_luminance() > 0.62 else Color(1, 1, 1, 0.86)
+					var tc: Color = Color("101418") if col.get_luminance() > 0.62 else Color(1, 1, 1, 0.90)
 					draw_string(_font, Vector2(x + (w - tw) * 0.5, y + 8.0), word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tc)
 			x += seg_w
 			idx += 1
@@ -1182,9 +1247,10 @@ func _draw_ad_ring(pitch: Rect2) -> void:
 		while y2 < inner.end.y - 0.5:
 			var h2: float = minf(seg_w, inner.end.y - y2)
 			var col2: Color = colors[idx2 % colors.size()]
+			col2 = col2.lightened(pulse if idx2 % 2 == 1 else 0.0)
 			var x2: float = outer.position.x if side < 0.0 else inner.end.x
 			draw_rect(Rect2(x2, y2, band_h, h2 - 1.5), col2)
-			draw_rect(Rect2(x2, y2, 1.0, h2 - 1.5), Color(1, 1, 1, 0.10))
+			draw_rect(Rect2(x2, y2, 1.0, h2 - 1.5), Color(1, 1, 1, 0.14))
 			y2 += seg_w
 			idx2 += 1
 
@@ -1461,12 +1527,36 @@ func _draw_player(p: Vector2, kit: Color, alt: Color, is_gk: bool, num: int, spe
 		var bc: Vector2 = shoulder_l.lerp(hand_l, 0.34)
 		draw_line(bc + Vector2(-r * 0.16, -r * 0.04), bc + Vector2(r * 0.16, r * 0.04), Color("FFD54F"), maxf(2.4, r * 0.28))
 	# Shirt number with a dark outline for legibility.
-	if num > 0 and _font != null and r >= 4.6:
-		var fs: int = clampi(int(r * 0.92), 6, 18)
+	if num > 0 and _font != null and r >= 4.0:
+		var fs: int = clampi(int(r * 0.96), 7, 18)
 		var nx: float = base.x - r
 		var ny: float = base.y + fs * 0.32 + r * 0.05
-		draw_string(_font, Vector2(nx + 1.0, ny + 1.2), str(num), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(0, 0, 0, 0.55))
-		draw_string(_font, Vector2(nx, ny), str(num), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(1, 1, 1, 0.96))
+		var num_text := str(num)
+		var outline := Color(0, 0, 0, 0.72)
+		for o in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1)]:
+			draw_string(_font, Vector2(nx, ny) + o, num_text, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, outline)
+		draw_string(_font, Vector2(nx, ny), num_text, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, fs, Color(1, 1, 1, 0.98))
+	# Small name label for key players (carrier/action/scorer) when readable.
+	var show_name: bool = _font != null and r >= 5.2 and (idx == _carrier_idx or idx == _action_idx or (celebrate_me and _celebrate > 0.0))
+	if show_name:
+		var pname := ""
+		if _world != null:
+			var is_home_p: bool = idx < 11
+			var ci_p: int = idx if is_home_p else idx - 11
+			var lu_p: Array = _home_lineup if is_home_p else _away_lineup
+			if ci_p >= 0 and ci_p < lu_p.size():
+				var pp = _world.players.get(str(lu_p[ci_p]))
+				if pp != null:
+					pname = pp.short_name()
+		if pname != "":
+			var nfs: int = clampi(int(r * 0.58), 7, 12)
+			var nw: float = _font.get_string_size(pname, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs).x
+			var tag := Rect2(base.x - nw * 0.5 - 4.0, base.y - r * 2.35 - nfs - 4.0, nw + 8.0, nfs + 5.0)
+			var tag_col: Color = kit.darkened(0.15)
+			tag_col.a = 0.72
+			draw_rect(tag, tag_col)
+			draw_rect(Rect2(tag.position.x, tag.position.y, 2.0, tag.size.y), Color(alt.r, alt.g, alt.b, 0.9))
+			draw_string(_font, Vector2(tag.position.x + 5.0, tag.position.y + nfs + 1.0), pname, HORIZONTAL_ALIGNMENT_LEFT, -1, nfs, Color(1, 1, 1, 0.96))
 	# ---- head ----
 	var hr: float = r * 0.55
 	var head_c: Vector2 = base + Vector2(dir * r * 0.05, -r * 1.02)
@@ -1616,16 +1706,25 @@ func _draw_ball() -> void:
 			var fade: float = float(i + 1) / float(_ball_trail.size())
 			var tp := _screen(Vector2(tb.x, tb.z)) - Vector2(0, tb.y * _scale)
 			draw_circle(tp, r * (0.35 + 0.45 * fade), Color(1, 1, 1, 0.06 + 0.13 * fade))
-	# Shadow shrinks and fades with height.
-	var shadow_k: float = clampf(1.0 - _ball.y * 0.12, 0.35, 1.0)
-	draw_circle(ground + Vector2(r * 0.2, r * 0.25), r * 1.15 * shadow_k, Color(0, 0, 0, 0.30 * shadow_k))
-	# Ball panel pattern.
-	draw_circle(s, r + maxf(1.0, r * 0.18), Color("14181F"))
-	draw_circle(s, r, Color("F7F7F2"))
-	draw_circle(s + Vector2(-r * 0.28, -r * 0.24), r * 0.36, Color("171B22"))
-	draw_circle(s + Vector2(r * 0.42, r * 0.34), r * 0.22, Color(0.10, 0.11, 0.13, 0.8))
-	draw_circle(s + Vector2(-r * 0.46, r * 0.42), r * 0.18, Color(0.10, 0.11, 0.13, 0.65))
-	draw_circle(s + Vector2(-r * 0.32, -r * 0.34), r * 0.16, Color(1, 1, 1, 0.85))
+	# Height cue: shadow shrinks/fades with height and a faint vertical guide for lofted balls.
+	var shadow_k: float = clampf(1.0 - _ball.y * 0.11, 0.28, 1.0)
+	var sh_r: float = r * (0.95 + 0.35 * (1.0 - shadow_k))
+	var sh_col: Color = Color(0, 0, 0, 0.16 + 0.18 * shadow_k)
+	_ellipse(ground + Vector2(r * 0.18, r * 0.22), sh_r * 1.25 * shadow_k, sh_r * 0.62 * shadow_k, sh_col)
+	_ellipse(ground + Vector2(r * 0.10, r * 0.14), sh_r * 0.72 * shadow_k, sh_r * 0.34 * shadow_k, Color(0, 0, 0, 0.10 + 0.10 * shadow_k))
+	if _ball.y > 0.55:
+		var h_a: float = clampf((_ball.y - 0.55) / 2.8, 0.0, 1.0)
+		draw_line(ground, ground.lerp(s, 0.22), Color(1, 1, 1, 0.10 * h_a), maxf(1.0, r * 0.12))
+		draw_arc(ground, r * (1.2 + 0.25 * h_a), 0.0, TAU, 18, Color(1, 1, 1, 0.07 * h_a), 1.0)
+	# Ball panel pattern (slightly larger when high for depth readability).
+	var draw_r: float = r * (1.0 + clampf(_ball.y, 0.0, 2.2) * 0.03)
+	draw_circle(s + Vector2(0, 1.0), draw_r + maxf(1.0, draw_r * 0.18), Color(0, 0, 0, 0.18))
+	draw_circle(s, draw_r + maxf(1.0, draw_r * 0.18), Color("14181F"))
+	draw_circle(s, draw_r, Color("F7F7F2"))
+	draw_circle(s + Vector2(-draw_r * 0.28, -draw_r * 0.24), draw_r * 0.36, Color("171B22"))
+	draw_circle(s + Vector2(draw_r * 0.42, draw_r * 0.34), draw_r * 0.22, Color(0.10, 0.11, 0.13, 0.8))
+	draw_circle(s + Vector2(-draw_r * 0.46, draw_r * 0.42), draw_r * 0.18, Color(0.10, 0.11, 0.13, 0.65))
+	draw_circle(s + Vector2(-draw_r * 0.32, -draw_r * 0.34), draw_r * 0.16, Color(1, 1, 1, 0.85))
 
 
 func _draw_weather() -> void:
@@ -1664,8 +1763,10 @@ func _draw_weather() -> void:
 func _draw_overlay() -> void:
 	_draw_confetti()
 	if _goal_flash > 0.0:
-		var a: float = clampf(_goal_flash / 2.2, 0.0, 1.0)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.22 * a))
+		var t_in: float = clampf((2.2 - _goal_flash) / 0.18, 0.0, 1.0)
+		var t_out: float = clampf(_goal_flash / 0.45, 0.0, 1.0)
+		var a: float = t_in * t_out
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.20 * a))
 		var fs: int = clampi(int(size.y * 0.105), 24, 76)
 		var text := "GOAL!"
 		var team_is_home: bool = _scorer_idx >= 0 and _scorer_idx < 11
@@ -1685,6 +1786,25 @@ func _draw_overlay() -> void:
 			draw_rect(pill, Color(0.04, 0.06, 0.09, 0.72 * a))
 			draw_rect(Rect2(pill.position.x, pill.position.y, 5.0, pill.size.y), Color(accent.r, accent.g, accent.b, a))
 			draw_string(_font, Vector2((size.x - sw) * 0.5, ty + fs * 0.34 + sfs + 5.0), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, sfs, Color(1, 1, 1, a))
+	# Replay label makes the slow-motion replay state obvious on TV presentation.
+	if _font != null and (_replay_active or _replay_pending > 0.0):
+		var label := "REPLAY" if _replay_active else "REPLAY..."
+		var lfs: int = clampi(int(size.y * 0.028), 12, 20)
+		var lw2: float = _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x
+		var pad := 12.0
+		var box_w: float = lw2 + pad * 2.0 + (10.0 if _replay_active else 0.0)
+		var bx := size.x - box_w - 18.0
+		var by := 18.0
+		var pulse: float = 0.85 + 0.15 * sin(_time * 6.0)
+		var bg := Color(0.55, 0.06, 0.08, 0.88) if _replay_active else Color(0.10, 0.12, 0.16, 0.78)
+		draw_rect(Rect2(bx, by, box_w, lfs + 10.0), bg)
+		draw_rect(Rect2(bx, by, 4.0, lfs + 10.0), Color(1.0, 0.85, 0.2, pulse))
+		if _replay_active:
+			var dot_a: float = 0.35 + 0.65 * (0.5 + 0.5 * sin(_time * 10.0))
+			draw_circle(Vector2(bx + 12.0, by + (lfs + 10.0) * 0.5), 3.5, Color(1.0, 0.3, 0.3, dot_a))
+			draw_string(_font, Vector2(bx + 22.0, by + lfs + 2.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, Color(1, 1, 1, 0.96))
+		else:
+			draw_string(_font, Vector2(bx + pad, by + lfs + 2.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, Color(1, 1, 1, 0.90))
 	# Key-event / key-chance pill below the top safe area (goal has its own flash).
 	if _toast_time > 0.0 and _font != null and _toast_text != "":
 		var elapsed: float = _toast_total - _toast_time
@@ -1756,8 +1876,10 @@ func resume_with(result: Dictionary) -> void:
 	_paused = false
 	_halted_sent = false
 	_finished = false
-	_minute = maxf(_minute, 45.0)
-	_load_result_data(result, 45.0, true)
+	var at1r: int = int(result.get("added_time_1", result.get("added_time", result.get("halftime", {}).get("added_time", 0))))
+	var ht_min: float = 45.99 if at1r > 0 else 45.0
+	_minute = 46.0
+	_load_result_data(result, ht_min, true)
 	_celebrate = 0.0
 	_goal_flash = 0.0
 	_frustration_time = 0.0
@@ -1795,7 +1917,8 @@ func skip() -> void:
 	while _event_index < _events.size():
 		_apply_event(_events[_event_index])
 		_event_index += 1
-	var end_limit: float = 90.0 + float(_result.get("added_time_2", _result.get("added_time", 0))) * 0.99
+	var at2s: int = int(_result.get("added_time_2", 0))
+	var end_limit: float = 90.99 if at2s > 0 else 90.0
 	_minute = end_limit
 	_finished = true
 	last_event_text = "Full time"

@@ -139,14 +139,15 @@ static func post_match_update(world, res: Dictionary) -> void:
 	## dressing-room relationships for the two squads. Deterministic.
 	if world == null or res.is_empty():
 		return
-	var home_id: String = str(res.get("home_id", ""))
-	var away_id: String = str(res.get("away_id", ""))
 	var hg: int = int(res.get("home_goals", 0))
 	var ag: int = int(res.get("away_goals", 0))
 	var team_of := {}
 	var club_of := {}
-	var ratings: Array = res.get("player_ratings", [])
+	var ratings_raw = res.get("player_ratings", [])
+	var ratings: Array = ratings_raw if ratings_raw is Array else []
 	for entry in ratings:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
 		var pid: String = str(entry.get("id", ""))
 		var p = world.players.get(pid)
 		if p == null:
@@ -203,25 +204,26 @@ static func post_match_update(world, res: Dictionary) -> void:
 				var nxt: int = cur
 				if drift != 0:
 					nxt += drift
-				# Long-term teammates bond a little each week; big clashes only
-				# sour when the team is losing and both are poor professionals.
-				if cur == REL_NEUTRAL and (won or not lost):
-					nxt = REL_NEUTRAL + (1 if won else 0)
-				elif cur < REL_NEUTRAL:
+				# Long-term teammates bond a little each week; bad-tempered losses
+				# can sour relations, while repeated wins build trust.
+				if cur == REL_NEUTRAL and won:
+					nxt = REL_NEUTRAL + 1
+				elif cur < REL_NEUTRAL and (won or not lost):
 					nxt += 1
 				elif cur > REL_NEUTRAL and won:
-					nxt = mini(nxt, REL_MAX)
+					nxt = mini(nxt + 1, REL_MAX)
 				if lost and int(pa.attr("temperament")) < 40 and int(pb.attr("temperament")) < 40 and cur <= REL_NEUTRAL:
 					nxt -= 2
 				nxt = clampi(nxt, REL_MIN, REL_MAX)
-				set_relationship(world, a, b, nxt)
+				if nxt != cur:
+					set_relationship(world, a, b, nxt)
 
 
 static func weekly(world, career, rng) -> Array:
 	## Weekly dressing-room dynamics for the user's club: leadership
 	## mentoring of youngsters, chemistry/morale drift and recovery.
 	var lines: Array = []
-	if world == null or career == null:
+	if world == null or career == null or rng == null:
 		return lines
 	var club = career.current_club()
 	if club == null:
@@ -248,7 +250,7 @@ static func weekly(world, career, rng) -> Array:
 			var y = world.players.get(pid)
 			if y == null or int(y.age) > 22:
 				continue
-			if relationship(world, leader.id, pid) < 55 or protege == null:
+			if relationship(world, leader.id, str(pid)) < 55 or protege == null:
 				protege = y
 		if protege != null and rng.chance(0.35):
 			adjust_relationship(world, leader.id, protege.id, 3)
@@ -262,7 +264,7 @@ static func weekly(world, career, rng) -> Array:
 			var p2 = world.players.get(pid)
 			if p2 != null:
 				p2.morale = maxi(0, int(p2.morale) - 1)
-		if rng.chance(0.3):
+		if rng != null and rng.chance(0.3):
 			lines.append("Dressing room tension is affecting morale (chemistry %.0f)." % chem)
 	elif chem > 70.0 and rng.chance(0.2):
 		for pid in club.player_ids:

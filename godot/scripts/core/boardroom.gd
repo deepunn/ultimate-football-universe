@@ -93,43 +93,45 @@ static func request_funds(career, kind: String) -> Dictionary:
 		return {"ok": false, "granted": 0, "reason": "Unknown request."}
 	var check: Dictionary = can_request_funds(career)
 	if not check["ok"]:
-		return {"ok": false, "granted": 0, "reason": str(check["reason"])}
+		return {"ok": false, "granted": 0, "reason": str(check["reason"]), "wait": int(check.get("wait", 0))}
 	var club = career.current_club()
 	var round_idx: int = int(career.current_league().round_index)
 	var amounts: Dictionary = request_amounts(career)
-	var ask: int = int(amounts[kind])
-	var conf: int = int(club.board_confidence)
+	var ask: int = maxi(0, int(amounts.get(kind, 0)))
+	var conf: int = clampi(int(club.board_confidence), 0, 100)
 	var granted := 0
 	var note := ""
 	if conf >= FUND_APPROVAL_CONFIDENCE:
 		granted = ask
 		club.board_confidence = maxi(0, conf - 2)
-		note = "The board approved the request in full."
+		note = "The board approved the full request but expects responsible use of the funds."
 	elif conf >= PARTIAL_APPROVAL_CONFIDENCE:
 		var half: float = float(ask) * 0.5
 		granted = int(round(half / 1000.0)) * 1000
 		if kind == "transfer":
 			granted = int(round(half / 50000.0)) * 50000
 		club.board_confidence = maxi(0, conf - 1)
-		note = "The board approved half of the request."
+		note = "The board approved a reduced package and asked for clearer justification."
 	else:
 		club.board_confidence = maxi(0, conf - 2)
-		note = "The board rejected the request and questioned your spending plans."
+		note = "The board rejected the request, citing low confidence in the current plan."
+	if granted <= 0 and conf >= PARTIAL_APPROVAL_CONFIDENCE:
+		granted = ask
 	career.board_request_round = round_idx
 	if granted > 0:
 		if kind == "transfer":
 			club.budget = int(club.budget) + granted
 		else:
 			club.wage_budget = int(club.wage_budget) + granted
-	var label := "transfer budget" if kind == "transfer" else "wage budget"
+	var label := "transfer budget" if kind == "transfer" else "weekly wage budget"
 	var text := ""
 	if granted > 0:
-		text = "Boardroom: %s added to the %s. %s" % [_short_money(granted), label, note]
+		text = "Boardroom: approved %s for the %s. %s" % [_short_money(granted), label, note]
 	else:
-		text = "Boardroom: request for more %s rejected. %s" % [label, note]
-	_record(career, {"date": career.date_string(), "text": text, "kind": "funds", "request": kind, "granted": granted})
+		text = "Boardroom: declined the %s request. %s" % [label, note]
+	_record(career, {"date": career.date_string(), "text": text, "kind": "funds", "request": kind, "granted": granted, "confidence": int(club.board_confidence)})
 	career.add_news(text)
-	return {"ok": granted > 0, "granted": granted, "text": text, "reason": "" if granted > 0 else note, "kind": kind, "wait": int(check["wait"])}
+	return {"ok": granted > 0, "granted": granted, "text": text, "reason": "" if granted > 0 else note, "kind": kind, "wait": 0}
 
 
 static func _record(career, entry: Dictionary) -> void:
@@ -158,17 +160,20 @@ static func medical_weekly(world, career) -> Array:
 	## Weekly medical update for the user's squad: injured players recover
 	## faster with a better Medical Centre and fit players get a small boost.
 	var lines: Array = []
-	var days: int = medical_recovery_days(career)
+	var club = career.current_club()
+	if club == null or world == null:
+		return lines
+	var days: int = maxi(1, medical_recovery_days(career))
 	var bonus: int = level(career, "medical")
-	for pid in career.current_club().player_ids:
+	for pid in club.player_ids:
 		var p = world.players.get(pid)
 		if p == null:
 			continue
 		if int(p.injury_days) > 0:
 			p.injury_days = maxi(0, int(p.injury_days) - days)
 			if int(p.injury_days) == 0:
-				lines.append("Medical: %s has recovered and is available again." % p.short_name())
-		elif bonus > 0:
+				lines.append("Medical centre: %s has recovered and is available for selection." % p.short_name())
+		elif bonus > 0 and int(p.fitness) < 100:
 			p.fitness = mini(100, int(p.fitness) + bonus)
 	return lines
 
@@ -187,77 +192,102 @@ static func _short_money(v: int) -> String:
 static func debt_level(career) -> Dictionary:
 	## Current debt state for the user's club.
 	var club = career.current_club()
-	var debt: int = int(career.club_debt.get(club.id, 0))
-	var interest_rate: float = 0.015   # 1.5% per week on outstanding debt
+	if club == null:
+		return {"debt": 0, "interest_rate": 0.015, "weekly_interest": 0, "sustainable": true, "max_debt": 0, "headroom": 0}
+	var debt: int = maxi(0, int(career.club_debt.get(club.id, 0)))
+	var interest_rate: float = 0.015 # 1.5% per week on outstanding debt
 	var weekly_interest: int = int(round(float(debt) * interest_rate))
-	return {"debt": debt, "interest_rate": interest_rate, "weekly_interest": weekly_interest,
-		"sustainable": debt <= int(club.reputation) * 250000}
+	var max_debt: int = maxi(0, int(club.reputation) * 250000)
+	return {
+		"debt": debt,
+		"interest_rate": interest_rate,
+		"weekly_interest": weekly_interest,
+		"max_debt": max_debt,
+		"headroom": maxi(0, max_debt - debt),
+		"sustainable": debt <= max_debt,
+	}
 
 
 static func borrow_money(career, amount: int) -> Dictionary:
 	## Borrow money from the board/bank. Board confidence must be sufficient.
-	## Debt cannot exceed reputation * 250k (sustainability limit).
+	## Debt cannot exceed the club's sustainability limit.
+	if career.season_over():
+		return {"ok": false, "granted": 0, "reason": "The season is complete."}
+	amount = maxi(0, int(amount))
 	if amount <= 0:
 		return {"ok": false, "granted": 0, "reason": "Enter a positive amount to borrow."}
 	var club = career.current_club()
 	var d: Dictionary = debt_level(career)
-	var max_debt: int = int(club.reputation) * 250000
-	var headroom: int = maxi(0, max_debt - int(d["debt"]))
+	var debt: int = int(d.get("debt", 0))
+	var headroom: int = int(d.get("headroom", 0))
 	if headroom <= 0:
-		return {"ok": false, "granted": 0, "reason": "Debt sustainability limit reached. Cannot borrow more."}
+		return {"ok": false, "granted": 0, "reason": "The club has reached its debt limit. Repay existing debt before borrowing more."}
 	if int(club.board_confidence) < 50:
-		return {"ok": false, "granted": 0, "reason": "Board confidence too low (need 50%+) to borrow."}
+		return {"ok": false, "granted": 0, "reason": "The board will not sanction borrowing while confidence is below 50%."}
 	amount = mini(amount, headroom)
+	amount = int(round(float(amount) / 50000.0)) * 50000
+	if amount <= 0:
+		amount = mini(headroom, 50000)
 	club.budget = int(club.budget) + amount
-	career.club_debt[club.id] = int(d["debt"]) + amount
+	var new_debt: int = debt + amount
+	career.club_debt[club.id] = new_debt
 	club.board_confidence = maxi(0, int(club.board_confidence) - 1)
-	var text := "Boardroom: borrowed %s. Total debt now %s." % [_short_money(amount), _short_money(int(d["debt"]) + amount)]
-	_record(career, {"date": career.date_string(), "text": text, "kind": "debt", "action": "borrow", "amount": amount})
+	var text := "Boardroom: approved a %s loan. Outstanding debt is now %s (weekly service %s)." % [_short_money(amount), _short_money(new_debt), _short_money(int(round(float(new_debt) * 0.015)))]
+	_record(career, {"date": career.date_string(), "text": text, "kind": "debt", "action": "borrow", "amount": amount, "debt": new_debt})
 	career.add_news(text)
-	return {"ok": true, "granted": amount, "text": text}
+	return {"ok": true, "granted": amount, "text": text, "reason": "", "debt": new_debt}
 
 
 static func repay_debt(career, amount: int) -> Dictionary:
 	## Repay debt from the transfer budget.
+	if career.season_over():
+		return {"ok": false, "repaid": 0, "reason": "The season is complete."}
+	amount = maxi(0, int(amount))
 	if amount <= 0:
 		return {"ok": false, "repaid": 0, "reason": "Enter a positive amount to repay."}
 	var club = career.current_club()
 	var d: Dictionary = debt_level(career)
-	var debt: int = int(d["debt"])
+	var debt: int = int(d.get("debt", 0))
 	if debt <= 0:
-		return {"ok": false, "repaid": 0, "reason": "No outstanding debt."}
+		return {"ok": false, "repaid": 0, "reason": "There is no outstanding debt to repay."}
 	amount = mini(amount, debt)
 	if int(club.budget) < amount:
 		return {"ok": false, "repaid": 0, "reason": "Not enough transfer budget to repay %s." % _short_money(amount)}
 	club.budget = int(club.budget) - amount
-	career.club_debt[club.id] = debt - amount
-	if career.club_debt[club.id] == 0:
+	var remaining: int = debt - amount
+	if remaining <= 0:
 		career.club_debt.erase(club.id)
-	var text := "Boardroom: repaid %s of debt. Remaining: %s." % [_short_money(amount), _short_money(maxi(0, debt - amount))]
-	_record(career, {"date": career.date_string(), "text": text, "kind": "debt", "action": "repay", "amount": amount})
+		remaining = 0
+	else:
+		career.club_debt[club.id] = remaining
+	club.board_confidence = mini(100, int(club.board_confidence) + (1 if remaining == 0 else 0))
+	var text := "Boardroom: repaid %s of club debt. Outstanding balance: %s." % [_short_money(amount), _short_money(remaining)]
+	_record(career, {"date": career.date_string(), "text": text, "kind": "debt", "action": "repay", "amount": amount, "debt": remaining})
 	career.add_news(text)
-	return {"ok": true, "repaid": amount, "text": text}
+	return {"ok": true, "repaid": amount, "text": text, "reason": "", "debt": remaining}
 
 
 static func apply_debt_interest(career) -> Array:
-	## Apply weekly interest on outstanding debt. Returns news lines.
+	## Weekly debt review. Interest is already charged through the club ledger;
+	## this check only reports pressure when debt becomes unsustainable and does
+	## not mutate budget or debt to avoid double-counting.
 	var lines: Array = []
-	for cid in career.club_debt.keys().duplicate():
-		if cid != career.club_id:
-			continue
-		var club = career.current_club()
-		if club == null:
-			continue
-		var debt: int = int(career.club_debt[cid])
-		if debt <= 0:
-			continue
-		var interest: int = int(round(float(debt) * 0.015))
-		club.budget = maxi(0, int(club.budget) - interest)
-		career.club_debt[cid] = debt + interest
-		lines.append("Debt interest: %s added. Total debt: %s." % [_short_money(interest), _short_money(debt + interest)])
-		if int(club.board_confidence) > 10 and float(debt + interest) > float(int(club.reputation)) * 200000.0:
-			club.board_confidence = maxi(0, int(club.board_confidence) - 1)
-			lines.append("Board concerned about rising debt levels.")
+	var club = career.current_club()
+	if club == null:
+		return lines
+	var cid: String = str(club.id)
+	var debt: int = int(career.club_debt.get(cid, 0))
+	if debt <= 0:
+		return lines
+	var info: Dictionary = debt_level(career)
+	var max_safe: int = int(club.reputation) * 250000
+	if debt > max_safe:
+		club.board_confidence = maxi(0, int(club.board_confidence) - 1)
+		var text := "Boardroom: the board is concerned about debt at %s (above the sustainable %s level)." % [_short_money(debt), _short_money(max_safe)]
+		_record(career, {"date": career.date_string(), "text": text, "kind": "debt", "action": "warning", "amount": debt})
+		lines.append(text)
+	elif int(info.get("weekly_interest", 0)) > 0 and int(club.budget) < int(info["weekly_interest"]):
+		lines.append("Boardroom: debt service is %s per week; cash is tight." % _short_money(int(info["weekly_interest"])))
 	return lines
 
 
@@ -266,78 +296,108 @@ static func apply_debt_interest(career) -> Array:
 static func sponsorships(career) -> Array:
 	## List of active sponsorship deals for the user's club.
 	var club = career.current_club()
-	var deals: Array = career.club_sponsorships.get(club.id, []).duplicate()
-	return deals
+	if club == null:
+		return []
+	var raw = career.club_sponsorships.get(club.id, [])
+	if raw is Array:
+		return (raw as Array).duplicate()
+	return []
 
 
 static func sponsorship_slots(career) -> int:
 	## Maximum concurrent sponsorships based on stadium capacity and reputation.
 	var club = career.current_club()
-	var base: int = 1 + int(club.reputation / 30)
-	var cap_bonus: int = int(club.stadium_capacity / 10000)
-	return mini(6, base + cap_bonus)
+	if club == null:
+		return 0
+	var base: int = 1 + int(int(club.reputation) / 30)
+	var cap_bonus: int = int(int(club.stadium_capacity) / 10000)
+	return clampi(base + cap_bonus, 1, 6)
+
+
+static func _sponsorship_tier_label(tier: int) -> String:
+	match tier:
+		1: return "Local"
+		2: return "Regional"
+		3: return "National"
+		4: return "Continental"
+		5: return "Global"
+	return "Commercial"
 
 
 static func negotiate_sponsorship(career, tier: int) -> Dictionary:
 	## Negotiate a new sponsorship deal. Tier 1=local, 2=regional, 3=national, 4=continental, 5=global.
-	## Higher tiers pay more but are harder to obtain and last fewer weeks.
+	## Higher tiers pay more but require stronger board confidence and last fewer weeks.
 	var club = career.current_club()
-	var existing: Array = career.club_sponsorships.get(club.id, [])
+	if club == null:
+		return {"ok": false, "granted": 0, "reason": "No active club."}
+	if career.season_over():
+		return {"ok": false, "granted": 0, "reason": "The season is complete."}
+	tier = clampi(int(tier), 1, 5)
+	var existing_raw = career.club_sponsorships.get(club.id, [])
+	var existing: Array = []
+	if existing_raw is Array:
+		for d in existing_raw:
+			if d is Dictionary:
+				existing.append(d)
 	var slots: int = sponsorship_slots(career)
 	if existing.size() >= slots:
-		return {"ok": false, "granted": 0, "reason": "Sponsorship slots full (%d/%d)." % [existing.size(), slots]}
-	if int(club.board_confidence) < 40 + tier * 10:
-		return {"ok": false, "granted": 0, "reason": "Board confidence too low for tier %d sponsorship." % tier}
-	if career.season_over():
-		return {"ok": false, "granted": 0, "reason": "Season is complete."}
+		return {"ok": false, "granted": 0, "reason": "All sponsorship slots are filled (%d/%d). Wait for a deal to expire." % [existing.size(), slots]}
+	var min_conf: int = 40 + tier * 10
+	if int(club.board_confidence) < min_conf:
+		return {"ok": false, "granted": 0, "reason": "The board needs at least %d%% confidence for a %s sponsorship." % [min_conf, _sponsorship_tier_label(tier).to_lower()]}
 
-	# Base weekly payment scales with tier and reputation
+	# Base weekly payment scales with tier and reputation.
 	var rep: float = float(int(club.reputation))
 	var base_weekly: float = 0.0
 	var duration: int = 0
 	match tier:
 		1:
-			base_weekly = rep * 40
+			base_weekly = rep * 40.0
 			duration = 12
 		2:
-			base_weekly = rep * 80
+			base_weekly = rep * 80.0
 			duration = 10
 		3:
-			base_weekly = rep * 150
+			base_weekly = rep * 150.0
 			duration = 8
 		4:
-			base_weekly = rep * 280
+			base_weekly = rep * 280.0
 			duration = 6
 		5:
-			base_weekly = rep * 500
+			base_weekly = rep * 500.0
 			duration = 4
-		_:
-			return {"ok": false, "granted": 0, "reason": "Invalid tier."}
 
-	var weekly: int = int(round(base_weekly / 5000.0)) * 5000
-	if weekly < 5000:
-		weekly = 5000
-
-	var deal: Dictionary = {"tier": tier, "weekly": weekly, "weeks_left": duration,
-		"started": career.date_string(), "tier_label": ["", "Local", "Regional", "National", "Continental", "Global"][tier]}
-	if existing.is_empty():
-		career.club_sponsorships[club.id] = []
-	career.club_sponsorships[club.id].push_back(deal)
-	club.board_confidence = maxi(0, int(club.board_confidence) - 2)
-	var text := "Sponsorship: %s deal secured – %s/week for %d weeks." % [deal["tier_label"], _short_money(weekly), duration]
-	_record(career, {"date": career.date_string(), "text": text, "kind": "sponsorship", "tier": tier, "weekly": weekly})
+	var weekly: int = maxi(5000, int(round(base_weekly / 5000.0)) * 5000)
+	var deal: Dictionary = {
+		"tier": tier,
+		"weekly": weekly,
+		"weeks_left": duration,
+		"started": career.date_string(),
+		"tier_label": _sponsorship_tier_label(tier),
+	}
+	existing.push_back(deal)
+	career.club_sponsorships[club.id] = existing
+	club.board_confidence = maxi(0, int(club.board_confidence) - 1)
+	var text := "Boardroom: secured a %s sponsorship worth %s per week for %d weeks." % [deal["tier_label"].to_lower(), _short_money(weekly), duration]
+	_record(career, {"date": career.date_string(), "text": text, "kind": "sponsorship", "tier": tier, "weekly": weekly, "weeks_left": duration})
 	career.add_news(text)
-	return {"ok": true, "granted": weekly, "text": text, "tier": tier, "weeks_left": duration}
+	return {"ok": true, "granted": weekly, "text": text, "tier": tier, "weeks_left": duration, "reason": ""}
 
 
 static func sponsorship_income_total(career) -> int:
 	## Weekly income from active sponsorship deals (read-only; does not advance weeks).
 	var club = career.current_club()
-	var deals: Array = career.club_sponsorships.get(club.id, [])
+	if club == null:
+		return 0
+	var raw = career.club_sponsorships.get(club.id, [])
+	if not (raw is Array):
+		return 0
 	var total: int = 0
-	for deal in deals:
+	for deal in raw:
+		if not (deal is Dictionary):
+			continue
 		if int(deal.get("weeks_left", 0)) > 0:
-			total += int(deal.get("weekly", 0))
+			total += maxi(0, int(deal.get("weekly", 0)))
 	return total
 
 
@@ -347,15 +407,25 @@ static func apply_sponsorship_income(career) -> int:
 	## function does not touch the budget itself (crediting here would double
 	## count the deal in the ledger).
 	var club = career.current_club()
-	var deals: Array = career.club_sponsorships.get(club.id, [])
+	if club == null:
+		return 0
+	var raw = career.club_sponsorships.get(club.id, [])
+	if not (raw is Array):
+		career.club_sponsorships[club.id] = []
+		return 0
 	var total: int = 0
 	var still_active: Array = []
-	for deal in deals:
+	for item in raw:
+		if not (item is Dictionary):
+			continue
+		var deal: Dictionary = item
 		var weeks: int = int(deal.get("weeks_left", 0))
+		if weeks <= 0:
+			continue
+		weeks -= 1
+		deal["weeks_left"] = weeks
+		total += maxi(0, int(deal.get("weekly", 0)))
 		if weeks > 0:
-			weeks -= 1
-			deal["weeks_left"] = weeks
-			total += int(deal.get("weekly", 0))
 			still_active.push_back(deal)
 	career.club_sponsorships[club.id] = still_active
 	return total
@@ -370,13 +440,24 @@ static func stadium_expansion_weeks(seats: int) -> int:
 
 static func stadium_expand(career, seats: int) -> Dictionary:
 	## Order a stadium expansion of `seats`. The cost is paid now and the new
-	## seats open when construction finishes (see Career.advance_stadium_projects).
+	## seats open when construction finishes (see advance_stadium_projects).
+	if career.season_over():
+		return {"ok": false, "added": 0, "reason": "The season is complete."}
+	seats = maxi(0, int(seats))
 	if seats <= 0:
 		return {"ok": false, "added": 0, "reason": "Enter a positive number of seats."}
+	seats = mini(seats, 50000)
 	var club = career.current_club()
+	if club == null:
+		return {"ok": false, "added": 0, "reason": "No active club."}
 	if int(club.board_confidence) < 60:
-		return {"ok": false, "added": 0, "reason": "Board confidence too low (need 60%+) for stadium expansion."}
-	var current_cap: int = int(club.stadium_capacity)
+		return {"ok": false, "added": 0, "reason": "The board needs at least 60% confidence to approve stadium expansion."}
+	if not (career.stadium_projects is Array):
+		career.stadium_projects = []
+	var pending: int = stadium_projects_seats(career)
+	if pending > 0:
+		return {"ok": false, "added": 0, "reason": "A stadium expansion is already under construction (%d seats remaining to deliver)." % pending}
+	var current_cap: int = maxi(0, int(club.stadium_capacity))
 	var cost_per_seat: float = 1500.0 + float(int(club.reputation)) * 10.0
 	var cost: int = int(round(float(seats) * cost_per_seat / 50000.0)) * 50000
 	if cost <= 0:
@@ -385,34 +466,35 @@ static func stadium_expand(career, seats: int) -> Dictionary:
 		return {"ok": false, "added": 0, "reason": "Not enough transfer budget (need %s)." % _short_money(cost)}
 	var weeks: int = stadium_expansion_weeks(seats)
 	club.budget = int(club.budget) - cost
-	club.board_confidence = maxi(0, int(club.board_confidence) - 2)
-	if not career.stadium_projects is Array:
-		career.stadium_projects = []
-	career.stadium_projects.push_back({"seats": seats, "weeks_left": weeks, "ordered": career.date_string()})
-	var text := "Stadium: %d-seat expansion ordered for %s. Construction takes %d weeks (current capacity %d)." % [seats, _short_money(cost), weeks, current_cap]
+	club.board_confidence = maxi(0, int(club.board_confidence) - 1)
+	career.stadium_projects.push_back({"seats": seats, "weeks_left": weeks, "ordered": career.date_string(), "cost": cost})
+	var text := "Boardroom: approved a %d-seat stadium expansion for %s. Construction will complete in %d weeks (current capacity %d)." % [seats, _short_money(cost), weeks, current_cap]
 	_record(career, {"date": career.date_string(), "text": text, "kind": "stadium", "seats": seats, "cost": cost, "weeks": weeks})
 	career.add_news(text)
-	return {"ok": true, "added": 0, "ordered": seats, "cost": cost, "weeks": weeks, "text": text}
+	return {"ok": true, "added": 0, "ordered": seats, "cost": cost, "weeks": weeks, "text": text, "reason": ""}
 
 
 static func advance_stadium_projects(career) -> Array:
 	## Advance stadium construction by one week. Finished projects add their
 	## seats to the club's stadium. Returns news lines for finished projects.
 	var lines: Array = []
-	if not career.stadium_projects is Array or career.stadium_projects.is_empty():
+	if not (career.stadium_projects is Array) or career.stadium_projects.is_empty():
 		return lines
 	var club = career.current_club()
+	if club == null:
+		return lines
 	var still_building: Array = []
 	for proj in career.stadium_projects:
-		if typeof(proj) != TYPE_DICTIONARY:
+		if not (proj is Dictionary):
 			continue
 		var weeks: int = int(proj.get("weeks_left", 0)) - 1
 		proj["weeks_left"] = maxi(0, weeks)
 		if weeks <= 0:
-			var seats: int = int(proj.get("seats", 0))
-			club.stadium_capacity = int(club.stadium_capacity) + seats
-			var text := "Stadium: construction finished. Capacity is now %d." % int(club.stadium_capacity)
-			_record(career, {"date": career.date_string(), "text": text, "kind": "stadium_complete", "seats": seats})
+			var seats: int = maxi(0, int(proj.get("seats", 0)))
+			club.stadium_capacity = maxi(0, int(club.stadium_capacity)) + seats
+			club.fan_confidence = mini(100, int(club.fan_confidence) + 1)
+			var text := "Boardroom: stadium expansion completed. Capacity increased by %d seats to %d." % [seats, int(club.stadium_capacity)]
+			_record(career, {"date": career.date_string(), "text": text, "kind": "stadium_complete", "seats": seats, "capacity": int(club.stadium_capacity)})
 			career.add_news(text)
 			lines.append(text)
 		else:
@@ -426,8 +508,8 @@ static func stadium_projects_seats(career) -> int:
 	var total: int = 0
 	if career.stadium_projects is Array:
 		for proj in career.stadium_projects:
-			if typeof(proj) == TYPE_DICTIONARY:
-				total += int(proj.get("seats", 0))
+			if proj is Dictionary:
+				total += maxi(0, int(proj.get("seats", 0)))
 	return total
 
 
@@ -437,25 +519,27 @@ static func broadcasting_income(career) -> int:
 	## Weekly broadcast revenue based on league tier and club reputation.
 	var club = career.current_club()
 	var league = career.current_league()
+	if club == null or league == null:
+		return 0
 	var tier: int = int(league.tier)
-	var rep: float = float(int(club.reputation))
-	# Base per tier (higher tier = more TV money)
+	var rep: float = float(maxi(0, int(club.reputation)))
+	# Base per tier (higher tier = more TV money).
 	var base: float = 0.0
 	match tier:
-		1: base = rep * 90
-		2: base = rep * 55
-		3: base = rep * 35
-		4: base = rep * 22
-		_: base = rep * 15
-	# Performance bonus: top half of table gets extra
+		1: base = rep * 90.0
+		2: base = rep * 55.0
+		3: base = rep * 35.0
+		4: base = rep * 22.0
+		_: base = rep * 15.0
+	# Performance bonus: top half of table gets extra.
 	var table: Array = career.league_table()
 	var user_pos: int = 1
-	var total: int = table.size()
+	var total: int = maxi(1, table.size())
 	for row in table:
-		if str(row.get("club_id", "")) == str(club.id):
+		if row is Dictionary and str(row.get("club_id", "")) == str(club.id):
 			user_pos = int(row.get("pos", user_pos))
 			break
 	var perf_bonus: float = 0.0
-	if user_pos <= total / 2:
-		perf_bonus = rep * 20
-	return int(round((base + perf_bonus) / 5000.0)) * 5000
+	if total > 0 and user_pos <= int(ceil(float(total) / 2.0)):
+		perf_bonus = rep * 20.0
+	return maxi(0, int(round((base + perf_bonus) / 5000.0)) * 5000)

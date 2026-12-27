@@ -31,7 +31,9 @@ static func youth_squad(world, club, career) -> Array:
 			if not world.players.has(pid):
 				continue
 			var p = world.players[pid]
-			if int(p.age) > YOUTH_AGE_MAX:
+			if p == null:
+				continue
+			if int(p.age) > YOUTH_AGE_MAX or int(p.injury_days) > 0:
 				continue
 			out.append(pid)
 	else:
@@ -40,6 +42,8 @@ static func youth_squad(world, club, career) -> Array:
 			if not world.players.has(pid):
 				continue
 			var p = world.players[pid]
+			if p == null:
+				continue
 			if int(p.age) > YOUTH_AGE_MAX or int(p.injury_days) > 0:
 				continue
 			out.append(pid)
@@ -77,13 +81,16 @@ static func youth_squad_for_club(world, career, club, rng, allow_trialists: bool
 static func youth_lineup(world, youth_ids: Array) -> Array:
 	## Pick a starting XI (plus subs) from the youth squad. Prioritizes older
 	## and higher-rated prospects.
-	var ids: Array = youth_ids.duplicate()
+	var ids: Array = []
+	for pid in youth_ids:
+		if world != null and world.players.has(pid) and world.players[pid] != null:
+			ids.append(pid)
 	ids.sort_custom(func(a, b):
 		var pa = world.players[a]
 		var pb = world.players[b]
 		if int(pa.age) != int(pb.age):
-			return int(pb.age) - int(pa.age)
-		return int(pb.overall) - int(pa.overall)
+			return int(pa.age) > int(pb.age)
+		return int(pa.overall) > int(pb.overall)
 	)
 	var xi: Array = []
 	for i in range(mini(YOUTH_SQUAD_MAX, ids.size())):
@@ -137,20 +144,24 @@ static func simulate_youth_match(world, home_ids: Array, away_ids: Array, rng) -
 	## Simulate a youth match between two clubs' youth squads using the
 	## positional engine. Returns a match result dictionary compatible with
 	## the career match result format.
+	if world == null or rng == null:
+		return {"home_goals": 0, "away_goals": 0, "events": [], "stats": {}, "player_stats": {}}
 	var home_lineup: Array = youth_lineup(world, home_ids)
 	var away_lineup: Array = youth_lineup(world, away_ids)
 	if home_lineup.size() < YOUTH_SQUAD_MIN or away_lineup.size() < YOUTH_SQUAD_MIN:
 		return {"home_goals": 0, "away_goals": 0, "events": [], "stats": {}, "player_stats": {}}
 	var home_club_id := ""
 	var away_club_id := ""
-	if home_ids.size() > 0:
-		var hp = world.players[home_ids[0]]
-		if hp != null:
-			home_club_id = hp.club_id
-	if away_ids.size() > 0:
-		var ap = world.players[away_ids[0]]
-		if ap != null:
-			away_club_id = ap.club_id
+	for pid in home_ids:
+		var hp = world.players.get(pid)
+		if hp != null and str(hp.club_id) != "":
+			home_club_id = str(hp.club_id)
+			break
+	for pid in away_ids:
+		var ap = world.players.get(pid)
+		if ap != null and str(ap.club_id) != "":
+			away_club_id = str(ap.club_id)
+			break
 	# Build fake club objects for the positional engine (it needs club.id, tactics, etc.)
 	var home_club = _dummy_club(home_club_id, home_lineup, world)
 	var away_club = _dummy_club(away_club_id, away_lineup, world)
@@ -206,6 +217,8 @@ static func apply_match_development(world, career, match: Dictionary, youth_ids:
 	## minutes and good performances (goals, assists, clean sheets) improve
 	## attributes faster than academy training alone.
 	var lines: Array = []
+	if world == null or match.is_empty():
+		return lines
 	var player_stats: Dictionary = match.get("player_stats", {})
 	if rng == null:
 		rng = Rng.new(int(world.seed_value) * 29 + int(world.season) * 101 + 7)
@@ -219,35 +232,21 @@ static func apply_match_development(world, career, match: Dictionary, youth_ids:
 		if minutes <= 0:
 			continue
 		var p = world.players[pid]
-		var improved: bool = false
+		if p == null or int(p.injury_days) > 0:
+			continue
+		if int(p.overall) >= int(p.potential):
+			continue
 		# Playing time itself gives a small chance to improve.
 		if minutes >= 45 and rng_chance(rng, 0.20):
-			var key: String = _best_attr_for_position(p.position)
-			if int(p.attr(key)) < 95:
-				p.set_attr(key, int(p.attr(key)) + 1)
-				p.overall = p.compute_overall()
-				p.recompute_value()
-				improved = true
-				lines.append("Youth: %s improved %s (%d' played)." % [p.short_name(), key.replace("_", " "), minutes])
+			_try_youth_improve(p, _best_attr_for_position(str(p.position)), lines, "Youth: %s improved %s (%d' played)." % [p.short_name(), "%s", minutes], rng)
 		# Goals/assists give a bigger boost.
-		var goals: int = int(st.get("acts", {}).get("goals", 0))
-		var assists: int = int(st.get("acts", {}).get("assists", 0))
+		var acts: Dictionary = st.get("acts", {})
+		var goals: int = int(acts.get("goals", 0))
+		var assists: int = int(acts.get("assists", 0))
 		if goals > 0 and rng_chance(rng, 0.40):
-			var key: String = _best_attr_for_position(p.position)
-			if int(p.attr(key)) < 95:
-				p.set_attr(key, int(p.attr(key)) + 1)
-				p.overall = p.compute_overall()
-				p.recompute_value()
-				improved = true
-				lines.append("Youth: %s scored %d goal(s) and improved %s." % [p.short_name(), goals, key.replace("_", " ")])
+			_try_youth_improve(p, _best_attr_for_position(str(p.position)), lines, "Youth: %s scored %d goal(s) and improved %s." % [p.short_name(), goals, "%s"], rng)
 		if assists > 0 and rng_chance(rng, 0.40):
-			var key: String = "passing"
-			if int(p.attr(key)) < 95:
-				p.set_attr(key, int(p.attr(key)) + 1)
-				p.overall = p.compute_overall()
-				p.recompute_value()
-				improved = true
-				lines.append("Youth: %s made %d assist(s) and improved passing." % [p.short_name(), assists])
+			_try_youth_improve(p, "passing", lines, "Youth: %s made %d assist(s) and improved passing." % [p.short_name(), assists], rng)
 		# Clean sheet for defenders/goalkeepers: check the goals conceded by
 		# this player's own side (home or away).
 		var team: String = str(st.get("team", "home"))
@@ -255,13 +254,33 @@ static func apply_match_development(world, career, match: Dictionary, youth_ids:
 		if (p.position == "GK" or p.position == "DC" or p.position == "DL" or p.position == "DR") and conceded == 0:
 			if rng_chance(rng, 0.30):
 				var key: String = "reflexes" if p.position == "GK" else "marking"
-				if int(p.attr(key)) < 95:
-					p.set_attr(key, int(p.attr(key)) + 1)
-					p.overall = p.compute_overall()
-					p.recompute_value()
-					improved = true
-					lines.append("Youth: %s kept a clean sheet and improved %s." % [p.short_name(), key.replace("_", " ")])
+				_try_youth_improve(p, key, lines, "Youth: %s kept a clean sheet and improved %s." % [p.short_name(), "%s"], rng)
 	return lines
+
+
+static func _try_youth_improve(p, key: String, lines: Array, message: String, rng = null) -> bool:
+	if p == null:
+		return false
+	if not PlayerData.ATTR_INDEX.has(str(key)):
+		return false
+	if int(p.overall) >= int(p.potential):
+		return false
+	var before: int = int(p.attr(key))
+	if before >= 95 or before >= int(p.potential):
+		return false
+	p.set_attr(key, before + 1)
+	var new_overall: int = p.compute_overall()
+	if new_overall > int(p.potential) + 1:
+		p.set_attr(key, before)
+		p.overall = p.compute_overall()
+		return false
+	p.overall = new_overall
+	p.recompute_value()
+	if message.find("%s") != -1:
+		lines.append(message % key.replace("_", " "))
+	else:
+		lines.append(message)
+	return true
 
 
 static func _best_attr_for_position(pos: String) -> String:
@@ -352,7 +371,9 @@ static func league_state(world, career) -> Dictionary:
 	var st = career.youth_league
 	if typeof(st) != TYPE_DICTIONARY:
 		st = {}
-	var league = career.current_league()
+	var league = career.current_league() if career != null else null
+	if league == null or world == null:
+		return st
 	if int(st.get("season", -1)) != int(world.season) or str(st.get("league_id", "")) != str(league.id) or not st.get("table", []) is Array:
 		st = _new_state(world, career)
 		career.youth_league = st
@@ -367,6 +388,8 @@ static func advance_week(world, career, rng) -> Array:
 	## result updates the youth league table and history, individual match
 	## development applies, and news lines are returned.
 	var lines: Array = []
+	if world == null or career == null or rng == null:
+		return lines
 	var club = career.current_club()
 	if club == null:
 		return lines
@@ -375,16 +398,27 @@ static func advance_week(world, career, rng) -> Array:
 	if squad.size() < YOUTH_SQUAD_MIN:
 		# Not enough youth players for a match; just train them.
 		for pid in squad:
-			if world.players.has(pid):
-				var p = world.players[pid]
-				if int(p.overall) < int(p.potential) - 1 and rng.chance(0.15):
-					var key: String = _best_attr_for_position(p.position)
-					if int(p.attr(key)) < 95:
-						p.set_attr(key, int(p.attr(key)) + 1)
-						p.overall = p.compute_overall()
+			if not world.players.has(pid):
+				continue
+			var p = world.players[pid]
+			if p == null or int(p.injury_days) > 0:
+				continue
+			if int(p.overall) < int(p.potential) and rng.chance(0.15):
+				var key: String = _best_attr_for_position(str(p.position))
+				if PlayerData.ATTR_INDEX.has(key) and int(p.attr(key)) < 95 and int(p.attr(key)) < int(p.potential):
+					var before: int = int(p.attr(key))
+					p.set_attr(key, before + 1)
+					var new_overall: int = p.compute_overall()
+					if new_overall <= int(p.potential) + 1:
+						p.overall = new_overall
 						p.recompute_value()
+					else:
+						p.set_attr(key, before)
+						p.overall = p.compute_overall()
 		return lines
 	var league = career.current_league()
+	if league == null:
+		return lines
 	var opp_ids: Array = []
 	for cid in league.club_ids:
 		if str(cid) != str(club.id):
@@ -431,11 +465,15 @@ static func advance_week(world, career, rng) -> Array:
 	elif ag > hg:
 		outcome = "lost to"
 	var opp_name: String = str(opp_club.name) if opp_club != null else opp_id
-	var table: Array = st["table"]
-	apply_result(table, club.id, opp_id, hg, ag)
+	var table: Array = st.get("table", [])
+	if not table is Array:
+		table = init_youth_table(league.club_ids.duplicate())
+	apply_result(table, str(club.id), opp_id, hg, ag)
 	st["week"] = week + 1
 	st["table"] = table
 	var results: Array = st.get("results", [])
+	if not results is Array:
+		results = []
 	results.push_front({"week": week + 1, "opponent": opp_name, "opponent_id": opp_id, "hg": hg, "ag": ag,
 		"home": str(club.name), "season": int(world.season)})
 	if results.size() > 24:

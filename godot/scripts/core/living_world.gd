@@ -67,26 +67,36 @@ static func ai_manager_satisfaction(club, world) -> float:
 
 
 static func should_dismiss_ai_manager(club, world) -> bool:
+	if club == null:
+		return false
 	var satisfaction: float = ai_manager_satisfaction(club, world)
-	var board_conf: float = float(club.board_confidence) / 100.0
+	var board_conf: float = float(int(club.board_confidence)) / 100.0
 	return satisfaction < 0.25 and board_conf < 0.30
 
 
 static func ai_manager_dismissal(world, career, rng = null) -> Array:
 	var lines: Array = []
+	if world == null or career == null:
+		return lines
 	for cid in world.clubs.keys():
-		if cid == career.club_id:
+		if str(cid) == str(career.club_id):
 			continue
-		var club = world.clubs[cid]
+		var club = world.clubs.get(cid)
 		if club == null:
 			continue
-		if should_dismiss_ai_manager(club, world):
-			var roll: float = rng.randf() if rng != null else randf()
-			var new_quality: float = clampf(roll * 0.4 + 0.6, 0.6, 1.0)
-			var old_quality: float = ai_manager_quality(club)
-			if new_quality > old_quality + 0.1:
-				club.board_confidence = clampi(int(club.board_confidence) + 5, 0, 100)
-				lines.push_back("%s dismissed their manager. New appointment: %s." % [club.name, _manager_quality_label(new_quality)])
+		if not should_dismiss_ai_manager(club, world):
+			continue
+		var chance: float = 0.35
+		if rng != null:
+			if not rng.chance(chance):
+				continue
+		elif randf() >= chance:
+			continue
+		var roll: float = rng.randf() if rng != null else randf()
+		var new_quality: float = clampf(roll * 0.4 + 0.6, 0.6, 1.0)
+		var old_quality: float = ai_manager_quality(club)
+		club.board_confidence = clampi(int(club.board_confidence) + (5 if new_quality >= old_quality else 2), 0, 100)
+		lines.push_back("World news: %s parted ways with their manager and appointed a %s replacement." % [str(club.name), _manager_quality_label(new_quality)])
 	return lines
 
 
@@ -110,16 +120,20 @@ const REFEREE_STRICTNESS := {
 }
 
 
-static func referee_profile() -> Dictionary:
+static func referee_profile(rng = null) -> Dictionary:
 	var refs: Array = [
 		{"name": "Mark Clattenburg", "style": "lenient", "personality": "player-manager"},
 		{"name": "Pierluigi Collina", "style": "strict", "personality": "authoritative"},
 		{"name": "Howard Webb", "style": "standard", "personality": "communicator"},
 		{"name": "Bjorn Kuipers", "style": "lenient", "personality": "player-manager"},
-		{"name": "Cuneyt Cakir", "style": "strict", "personality": "authoritative"}
+		{"name": "Cuneyt Cakir", "style": "strict", "personality": "authoritative"},
+		{"name": "Stephanie Frappart", "style": "standard", "personality": "calm"},
+		{"name": "Daniele Orsato", "style": "strict", "personality": "authoritative"},
+		{"name": "Anthony Taylor", "style": "standard", "personality": "communicator"},
 	]
-	var r = Rng.new()
-	return refs[r.range_i(0, refs.size())].duplicate()
+	var picker = rng if rng != null else Rng.new()
+	var idx: int = picker.range_i(0, refs.size() - 1)
+	return (refs[idx] as Dictionary).duplicate()
 
 
 static func referee_card_factor(ref_style: String) -> float:
@@ -129,45 +143,53 @@ static func referee_card_factor(ref_style: String) -> float:
 ## ------------------------------------------------------------------ Ownership events
 
 static func ownership_event(club, world, rng) -> Dictionary:
+	if club == null or rng == null:
+		return {}
 	var events: Array = [
 		{"type": "investment", "prob": 0.05, "effect": {"budget": 0.2, "conf": 5}},
 		{"type": "takeover", "prob": 0.02, "effect": {"budget": 0.5, "conf": 10}},
 		{"type": "financial_trouble", "prob": 0.03, "effect": {"budget": -0.3, "conf": -10}},
-		{"type": "stadium_investment", "prob": 0.04, "effect": {"capacity": 0.1, "conf": 5}}
+		{"type": "stadium_investment", "prob": 0.04, "effect": {"capacity": 0.1, "conf": 5}},
 	]
 	var roll: float = rng.range_f(0.0, 1.0)
 	var cumulative: float = 0.0
 	for ev in events:
-		cumulative += ev["prob"]
+		cumulative += float(ev.get("prob", 0.0))
 		if roll <= cumulative:
 			return apply_ownership_event(club, ev)
 	return {}
 
 
 static func apply_ownership_event(club, ev: Dictionary) -> Dictionary:
+	if club == null or ev.is_empty():
+		return {}
 	var eff: Dictionary = ev.get("effect", {})
 	var text: String = ""
-	if ev["type"] == "investment":
-		var amount: int = int(float(club.budget) * eff.get("budget", 0.0))
-		club.budget = int(club.budget) + amount
-		club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
-		text = "New investment: %s injected into %s." % [_short_money(amount), club.name]
-	elif ev["type"] == "takeover":
-		var amount: int = int(float(club.budget) * eff.get("budget", 0.0))
-		club.budget = int(club.budget) + amount
-		club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
-		text = "New ownership: %s invested in %s." % [_short_money(amount), club.name]
-	elif ev["type"] == "financial_trouble":
-		var amount: int = int(float(club.budget) * abs(eff.get("budget", 0.0)))
-		club.budget = maxi(0, int(club.budget) - amount)
-		club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
-		text = "Financial trouble: %s lost from %s budget." % [_short_money(amount), club.name]
-	elif ev["type"] == "stadium_investment":
-		var seats: int = int(float(club.stadium_capacity) * eff.get("capacity", 0.0))
-		club.stadium_capacity = int(club.stadium_capacity) + seats
-		club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
-		text = "Stadium investment: %s expanded by %d seats." % [club.name, seats]
-	return {"text": text, "type": ev["type"]}
+	var kind: String = str(ev.get("type", ""))
+	match kind:
+		"investment":
+			var amount: int = maxi(0, int(round(float(club.budget) * float(eff.get("budget", 0.0)))))
+			club.budget = int(club.budget) + amount
+			club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
+			text = "Ownership update: minority investment brings %s into %s." % [_short_money(amount), str(club.name)]
+		"takeover":
+			var amount: int = maxi(0, int(round(float(club.budget) * float(eff.get("budget", 0.0)))))
+			club.budget = int(club.budget) + amount
+			club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
+			text = "Ownership update: new ownership group commits %s to %s." % [_short_money(amount), str(club.name)]
+		"financial_trouble":
+			var amount: int = maxi(0, int(round(float(club.budget) * abs(float(eff.get("budget", 0.0))))))
+			club.budget = maxi(0, int(club.budget) - amount)
+			club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
+			text = "Ownership update: financial restructuring costs %s at %s." % [_short_money(amount), str(club.name)]
+		"stadium_investment":
+			var seats: int = maxi(0, int(round(float(club.stadium_capacity) * float(eff.get("capacity", 0.0)))))
+			club.stadium_capacity = maxi(0, int(club.stadium_capacity) + seats)
+			club.board_confidence = clampi(int(club.board_confidence) + int(eff.get("conf", 0)), 0, 100)
+			text = "Ownership update: stadium project adds %d seats at %s." % [seats, str(club.name)]
+		_:
+			return {}
+	return {"text": text, "type": kind}
 
 
 static func _short_money(v: int) -> String:
@@ -182,30 +204,41 @@ static func _short_money(v: int) -> String:
 
 static func weekly_living_world(world, career, rng) -> Array:
 	var lines: Array = []
+	if world == null or career == null:
+		return lines
 	var dismissal_lines: Array = ai_manager_dismissal(world, career, rng)
 	for line in dismissal_lines:
-		lines.push_back(line)
-	if rng.chance(0.02):
+		lines.push_back(str(line))
+	if rng != null and rng.chance(0.02):
 		var event: Dictionary = ownership_event(career.current_club(), world, rng)
-		if not event.is_empty():
-			lines.push_back(event["text"])
-	for pid in career.current_club().player_ids:
+		if not event.is_empty() and str(event.get("text", "")) != "":
+			lines.push_back(str(event["text"]))
+	var club = career.current_club()
+	if club == null:
+		return lines
+	for pid in club.player_ids:
 		var p = world.players.get(pid)
 		if p == null:
 			continue
 		for key in p.season_stats.keys():
-			if str(key).begins_with("rel_"):
-				var rel: int = int(p.season_stats[key])
-				if rel > 50:
-					p.season_stats[key] = rel - 1
-				elif rel < 50:
-					p.season_stats[key] = rel + 1
+			var k := str(key)
+			if not k.begins_with("rel_"):
+				continue
+			var rel: int = clampi(int(p.season_stats[key]), -100, 100)
+			if rel > 50:
+				p.season_stats[key] = rel - 1
+			elif rel < 50:
+				p.season_stats[key] = rel + 1
 	return lines
 
 
 ## ------------------------------------------------------------------ Rivalry/derby match bonus
 
 static func rivalry_bonus(home_name: String, away_name: String) -> float:
+	var h := str(home_name).strip_edges().to_lower()
+	var a := str(away_name).strip_edges().to_lower()
+	if h == "" or a == "":
+		return 0.0
 	var derbies: Array = [
 		["Galatasaray", "Fenerbahçe"],
 		["Galatasaray", "Besiktas"],
@@ -214,7 +247,9 @@ static func rivalry_bonus(home_name: String, away_name: String) -> float:
 		["Manchester United", "Manchester City"],
 		["Liverpool", "Manchester United"],
 		["FC Barcelona", "Real Madrid"],
+		["FC Barcelona", "Espanyol"],
 		["Bayern Munchen", "Borussia Dortmund"],
+		["Bayern München", "Borussia Dortmund"],
 		["Juventus", "Inter Milan"],
 		["AC Milan", "Inter Milan"],
 		["Paris Saint-Germain", "Olympique de Marseille"],
@@ -226,6 +261,8 @@ static func rivalry_bonus(home_name: String, away_name: String) -> float:
 		["Galatasaray", "Trabzonspor"]
 	]
 	for pair in derbies:
-		if (home_name == pair[0] and away_name == pair[1]) or (home_name == pair[1] and away_name == pair[0]):
+		var p0 := str(pair[0]).strip_edges().to_lower()
+		var p1 := str(pair[1]).strip_edges().to_lower()
+		if (h == p0 and a == p1) or (h == p1 and a == p0):
 			return 0.15
 	return 0.0

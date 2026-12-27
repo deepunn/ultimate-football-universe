@@ -319,8 +319,8 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}) -> Dic
 			"side": tkey, "tactics": talk_applied["tactics"], "stamina": float(talk_applied["stamina"]),
 			"morale": dm,
 		}
-		res["events"].append({"minute": 45, "type": "talk", "team": tkey, "player": "", "assist": "", "x": 0.0, "z": 52.5, "text": "Team talk: %s" % str(talk_applied["label"])})
-		res["events"].sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
+		res["events"].append({"minute": 45.998, "type": "talk", "team": tkey, "player": "", "assist": "", "x": 0.0, "z": 52.5, "text": "Team talk: %s" % str(talk_applied["label"])})
+		res["events"].sort_custom(func(a, b): return float(a.get("minute", 0)) < float(b.get("minute", 0)))
 	res["weather"] = plans_in.get("weather", {}).duplicate(true)
 	return res
 
@@ -358,12 +358,14 @@ func run_half(world, home, away, rng, minute_offset: int, half_plan: Dictionary 
 	var chg_i := 0
 	for tick in range(HALF_TICKS):
 		_minute = minute_offset + int(float(tick) * DT / 60.0)
-		while sub_i < pending.size() and int(pending[sub_i]["minute"]) <= _minute:
-			_execute_sub(pending[sub_i])
-			sub_i += 1
-		while chg_i < pending_changes.size() and int(pending_changes[chg_i].get("minute", 0)) <= _minute:
-			_apply_live_change(pending_changes[chg_i])
-			chg_i += 1
+		# Allow subs/changes at natural breaks (not mid-restart) for realism.
+		if _pause <= 0:
+			while sub_i < pending.size() and int(pending[sub_i]["minute"]) <= _minute:
+				_execute_sub(pending[sub_i])
+				sub_i += 1
+			while chg_i < pending_changes.size() and int(pending_changes[chg_i].get("minute", 0)) <= _minute:
+				_apply_live_change(pending_changes[chg_i])
+				chg_i += 1
 		_tick(tick)
 		_ball_frames.append(float(_ball["pos"].x))
 		_ball_frames.append(float(_ball["pos"].y))
@@ -371,24 +373,40 @@ func run_half(world, home, away, rng, minute_offset: int, half_plan: Dictionary 
 		if tick % RECORD_EVERY == 0:
 			_record()
 	# Stoppage time: deterministic extra minutes simulated after regulation.
+	# Added time is calculated from regulation-time events only (announced at
+	# 45'/90'), so the extra period is bounded and does not extend itself.
 	var stoppage_minutes: int = _calc_added_time(minute_offset)
-	var stoppage_ticks: int = stoppage_minutes * 60
+	var stoppage_ticks: int = maxi(0, stoppage_minutes) * 60
 	for st in range(stoppage_ticks):
 		var frac: float = (float(st) + 1.0) / float(maxi(1, stoppage_ticks))
+		# Keep event minutes compressed inside the half's added-time window so
+		# merged timelines do not collide with the other half's minute range.
 		_minute = float(minute_offset + 45) + frac * 0.99
-		while sub_i < pending.size() and int(pending[sub_i]["minute"]) <= int(floor(_minute)):
-			_execute_sub(pending[sub_i])
-			sub_i += 1
-		while chg_i < pending_changes.size() and int(pending_changes[chg_i].get("minute", 0)) <= int(floor(_minute)):
-			_apply_live_change(pending_changes[chg_i])
-			chg_i += 1
+		# But trigger scheduled subs/changes by logical stoppage minute (45+1, 45+2...).
+		var stoppage_logical_minute: int = minute_offset + 45 + int(floor(float(st) / 60.0))
+		if _pause <= 0:
+			while sub_i < pending.size() and int(pending[sub_i]["minute"]) <= stoppage_logical_minute:
+				_execute_sub(pending[sub_i])
+				sub_i += 1
+			while chg_i < pending_changes.size() and int(pending_changes[chg_i].get("minute", 0)) <= stoppage_logical_minute:
+				_apply_live_change(pending_changes[chg_i])
+				chg_i += 1
 		_tick(HALF_TICKS + st)
 		_ball_frames.append(float(_ball["pos"].x))
 		_ball_frames.append(float(_ball["pos"].y))
 		_ball_frames.append(float(_ball["pos"].z))
 		if (HALF_TICKS + st) % RECORD_EVERY == 0:
 			_record()
-	var end_minute: int = minute_offset + 45 + stoppage_minutes
+	# Flush any due subs/changes deferred by a restart pause (rare edge case).
+	_pause = 0
+	var final_logical: int = minute_offset + 45 + maxi(0, stoppage_minutes)
+	while sub_i < pending.size() and int(pending[sub_i]["minute"]) <= final_logical:
+		_execute_sub(pending[sub_i])
+		sub_i += 1
+	while chg_i < pending_changes.size() and int(pending_changes[chg_i].get("minute", 0)) <= final_logical:
+		_apply_live_change(pending_changes[chg_i])
+		chg_i += 1
+	var end_minute: int = final_logical
 	_finalize_all(end_minute)
 	var hr: Dictionary = _build_half_result(home, away)
 	hr["added_time"] = stoppage_minutes
@@ -400,17 +418,26 @@ static func merge_halves(r1: Dictionary, r2: Dictionary, home, away, ht_plans: D
 	## stats, player ratings and the position timeline are stitched back together.
 	var hg: int = int(r1["home_goals"]) + int(r2["away_goals"])
 	var ag: int = int(r1["away_goals"]) + int(r2["home_goals"])
+	# Build the timeline with an explicit half boundary so the marker can never
+	# appear before the last first-half stoppage event (and HT subs stay at 46).
+	var at1: int = int(r1.get("added_time", 0))
 	var events: Array = []
+	var r1_events: Array = []
 	for ev in r1["events"]:
-		events.append(ev.duplicate(true))
+		r1_events.append(ev.duplicate(true))
+	_stable_sort_events(r1_events)
+	var r2_events: Array = []
 	for ev in r2["events"]:
 		var e: Dictionary = ev.duplicate(true)
 		e["team"] = "away" if str(e["team"]) == "home" else "home"
-		events.append(e)
-	# Insert the half-time marker after the first-half events.
-	var halftime := {"minute": 45, "type": "half", "team": "home", "player": "", "assist": "", "x": 0.0, "z": 52.5, "text": "Half time  %d-%d" % [int(r1["home_goals"]), int(r1["away_goals"])]}
-	events.append(halftime)
-	# Half-time substitutions decided at the break.
+		r2_events.append(e)
+	_stable_sort_events(r2_events)
+	# Place marker just after the compressed stoppage window (stoppage events use
+	# 45.0 + frac*0.99, so max 45.99) but before HT-sub markers at 46.
+	var half_minute: float = 45.999 if at1 > 0 else 45.0
+	var half_event := {"minute": half_minute, "type": "half", "team": "home", "player": "", "assist": "", "x": 0.0, "z": 52.5, "text": "Half time  %d-%d" % [int(r1["home_goals"]), int(r1["away_goals"])]}
+	# Half-time substitutions decided at the break (kept at minute 46).
+	var ht_sub_events: Array = []
 	for key in ["home", "away"]:
 		for sub in ht_plans.get(key, {}).get("ht_subs", []):
 			var out_id: String = str(sub.get("out", ""))
@@ -421,8 +448,29 @@ static func merge_halves(r1: Dictionary, r2: Dictionary, home, away, ht_plans: D
 			var inn = world.players.get(in_id) if world != null else null
 			var out_name: String = on.short_name() if on != null else out_id
 			var in_name: String = inn.short_name() if inn != null else in_id
-			events.append({"minute": 46, "type": "sub", "team": key, "player": in_id, "out": out_id, "assist": "", "x": 0.0, "z": 52.5, "text": "Sub: %s for %s" % [in_name, out_name]})
-	events.sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
+			ht_sub_events.append({"minute": 46, "type": "sub", "team": key, "player": in_id, "out": out_id, "assist": "", "x": 0.0, "z": 52.5, "text": "Sub: %s for %s" % [in_name, out_name]})
+	# Merge HT subs with second-half events by minute (HT subs first on ties) so
+	# their minute stays 46 while the half marker remains before all of them.
+	var merged2: Array = []
+	var hi: int = 0
+	var rj: int = 0
+	while hi < ht_sub_events.size() and rj < r2_events.size():
+		# HT subs happen at the break, before any 2nd-half play at the same minute.
+		if float(ht_sub_events[hi].get("minute", 0)) <= float(r2_events[rj].get("minute", 0)):
+			merged2.append(ht_sub_events[hi])
+			hi += 1
+		else:
+			merged2.append(r2_events[rj])
+			rj += 1
+	while hi < ht_sub_events.size():
+		merged2.append(ht_sub_events[hi])
+		hi += 1
+	while rj < r2_events.size():
+		merged2.append(r2_events[rj])
+		rj += 1
+	events.append_array(r1_events)
+	events.append(half_event)
+	events.append_array(merged2)
 	var stats := {"home": _sum_stats(r1["stats"]["home"], r2["stats"]["away"]), "away": _sum_stats(r1["stats"]["away"], r2["stats"]["home"])}
 	stats["home"]["possession"] = int(round((float(r1["stats"]["home"]["possession"]) + float(r2["stats"]["away"]["possession"])) * 0.5))
 	stats["away"]["possession"] = 100 - int(stats["home"]["possession"])
@@ -565,6 +613,18 @@ static func merge_halves(r1: Dictionary, r2: Dictionary, home, away, ht_plans: D
 		"added_time_1": added_1, "added_time_2": added_2, "added_time": added_2,
 		"timeline": {"dt": DT, "record_every": RECORD_EVERY, "ticks": TICKS, "players": players_all, "ball": ball_all},
 	}
+
+
+static func _stable_sort_events(arr: Array) -> void:
+	## Stable insertion sort by minute so same-minute events keep simulation order.
+	for i in range(1, arr.size()):
+		var key: Dictionary = arr[i]
+		var km: float = float(key.get("minute", 0.0))
+		var j: int = i - 1
+		while j >= 0 and float(arr[j].get("minute", 0.0)) > km:
+			arr[j + 1] = arr[j]
+			j -= 1
+		arr[j + 1] = key
 
 
 static func _sum_stats(a: Dictionary, b: Dictionary) -> Dictionary:
@@ -2231,7 +2291,15 @@ func _foul(fouler, victim) -> void:
 	var sign := 1.0 if side == 0 else -1.0
 	var own_goal := Vector2(0, -sign * HALF_L)
 	var penalty: bool = pos.distance_to(own_goal) < 13.0 and absf(pos.x) < 20.16
-	if _rng.chance(0.07 if penalty else 0.20):
+	var card_chance: float = 0.07 if penalty else 0.20
+	# Slightly more bookings as tension rises late in the match (realism, small).
+	var late_bonus: float = 0.0
+	if _minute >= 75:
+		late_bonus += 0.03
+	if _minute >= 88:
+		late_bonus += 0.02
+	card_chance = clampf(card_chance + late_bonus, 0.0, 0.35)
+	if _rng.chance(card_chance):
 		fouler["yellow"] = int(fouler["yellow"]) + 1
 		st["yellow"] += 1
 		_add_event("yellow", side, _players.find(fouler), "%d'  Yellow card  %s" % [_minute, fouler["p"].short_name()], pos.x, pos.y)
@@ -2246,7 +2314,10 @@ func _foul(fouler, victim) -> void:
 		_penalty(victim, side)
 	else:
 		_free_kick(victim, pos)
-	if _rng.chance(0.04):
+	var injury_chance: float = 0.04
+	if _minute >= 70:
+		injury_chance += 0.01
+	if _rng.chance(injury_chance):
 		_injure_random(victim)
 
 
@@ -3180,25 +3251,38 @@ func _record() -> void:
 # ------------------------------------------------------------------ result
 
 func _calc_added_time(minute_offset: int) -> int:
-	## Deterministic stoppage time from match events (1..5 min first half, 1..6 second).
+	## Deterministic stoppage time from match events. Base is 1 minute in the
+	## first half and 2 in the second; added for goals, cards, injuries and
+	## substitutions already recorded this half. Bounded and deterministic (no RNG).
 	var goals := 0
-	var cards := 0
+	var yellows := 0
+	var reds := 0
 	var injuries := 0
 	var subs := 0
+	var penalty_awards := 0
 	for ev in _events:
 		match str(ev.get("type", "")):
-			"goal", "penalty":
+			"goal":
 				goals += 1
-			"yellow", "red":
-				cards += 1
+			"penalty":
+				# Penalty award/setup delay (a scored penalty also logs a "goal").
+				penalty_awards += 1
+			"yellow":
+				yellows += 1
+			"red":
+				reds += 1
 			"injury":
 				injuries += 1
 			"sub":
 				subs += 1
-	var base: int = 1 + int(floor(float(goals) * 0.35)) + int(floor(float(cards) * 0.25)) + int(floor(float(injuries) * 0.8)) + int(floor(float(subs) * 0.25))
-	if minute_offset >= 45:
-		base += 1
-	return clampi(base, 1, 6)
+	# Realistic allowances (fractions of a minute): goal ~30s, penalty setup ~20s,
+	# yellow ~15s, red ~45s, injury ~60s, substitution ~20s.
+	var extra: float = float(goals) * 0.5 + float(penalty_awards) * 0.33 + float(yellows) * 0.25 + float(reds) * 0.75 + float(injuries) * 1.0 + float(subs) * 0.33
+	var base: int = 2 if minute_offset >= 45 else 1
+	var total: int = base + int(floor(extra))
+	# Keep it bounded: 1-4 first half, 2-7 second half.
+	var max_added: int = 7 if minute_offset >= 45 else 4
+	return clampi(total, 1, max_added)
 
 
 func _build_half_result(home, away) -> Dictionary:
@@ -3213,7 +3297,7 @@ func _build_half_result(home, away) -> Dictionary:
 		s["pass_accuracy"] = clampi(int(round(100.0 * float(s.get("completed", 0)) / maxf(1.0, float(s["passes"])))), 0, 100)
 		var opp_p: float = float(s.get("opp_passes_own_half", 0))
 		s["ppda"] = snappedf(float(s.get("def_actions_opp_half", 0)) / opp_p, 0.01) if opp_p > 0.0 else 0.0
-	_events.sort_custom(func(a, b): return int(a["minute"]) < int(b["minute"]))
+	_stable_sort_events(_events)
 	return {
 		"home_id": home.id, "away_id": away.id,
 		"home_name": home.name, "away_name": away.name,
@@ -3262,6 +3346,7 @@ func _team_rating(side: int) -> float:
 
 static func rating_for(acts: Dictionary, minutes: int, team_goals: int, opp_goals: int, is_gk: bool, yellow: int = 0, red: int = 0, assists: int = 0) -> float:
 	## Player match rating (3.0 - 10.0) from the actions recorded in the simulation.
+	var mins: int = maxi(0, minutes)
 	var r := 6.0
 	var goals: int = int(acts.get("goals", 0))
 	var shots: int = int(acts.get("shots", 0))
@@ -3272,7 +3357,7 @@ static func rating_for(acts: Dictionary, minutes: int, team_goals: int, opp_goal
 	var pass_ok: int = int(acts.get("pass_ok", 0))
 	r += float(goals) * 1.0 + float(assists) * 0.6 + minf(float(saves) * 0.3, 1.2) + minf(float(tackles) * 0.12, 0.8)
 	if pass_try >= 8:
-		r += clampf((float(pass_ok) / float(pass_try) - 0.7) * 1.6, -0.4, 0.6)
+		r += clampf((float(pass_ok) / float(maxi(1, pass_try)) - 0.7) * 1.6, -0.4, 0.6)
 	elif pass_ok > 0:
 		r += minf(float(pass_ok) * 0.04, 0.2)
 	if is_gk:
@@ -3286,8 +3371,8 @@ static func rating_for(acts: Dictionary, minutes: int, team_goals: int, opp_goal
 	else:
 		r -= 0.1
 	r -= float(yellow) * 0.15 + float(red) * 0.6
-	if minutes < 15:
-		r = 6.0 + (r - 6.0) * (0.4 + float(minutes) / 25.0)
+	if mins < 15:
+		r = 6.0 + (r - 6.0) * clampf(0.4 + float(mins) / 25.0, 0.1, 1.0)
 	return clampf(snappedf(r, 0.1), 3.0, 10.0)
 
 

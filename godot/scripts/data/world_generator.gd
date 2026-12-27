@@ -110,6 +110,9 @@ static func generate_real(seed_value: int) -> WorldData:
 	world.seed_value = seed_value
 	world.season = int(src.get("season", 2026))
 	world.source = "real"
+	if src.is_empty():
+		push_warning("WorldGenerator.generate_real: real world source is missing or invalid.")
+		return world
 	world.countries = src.get("countries", []).duplicate(true)
 	var player_counter := 0
 	for ldef in src.get("leagues", []):
@@ -167,7 +170,8 @@ static func generate_real(seed_value: int) -> WorldData:
 
 
 static func _make_real_player(id: int, seed_value: int, club, league_strength: int, nr: RandomNumberGenerator) -> PlayerData:
-	var entry: Array = _real_players[id - 1]
+	var idx: int = id - 1
+	var entry: Array = _real_players[idx] if idx >= 0 and idx < _real_players.size() else ["Free", "Agent", "", "MC", 0, 24, "", 50, 70]
 	var p = PlayerData.new()
 	p.id = "P%05d" % id
 	p.first_name = entry[0]
@@ -243,6 +247,7 @@ static func generate(seed_value: int, country_codes: Array = [], clubs_per_leagu
 			league.country_code = code
 			league.tier = tier
 			league.season = world.season
+			league.strength = 72 if tier == 1 else 58
 
 			var cities: Array = cdef["cities"].duplicate()
 			rng.shuffle(cities)
@@ -293,7 +298,7 @@ static func generate(seed_value: int, country_codes: Array = [], clubs_per_leagu
 			world.league_order.append(league_id)
 
 	for lid in world.league_order:
-		LeagueSim.start_season(world, world.leagues[lid], Rng.new(seed_value + hash(lid)))
+		LeagueSim.start_season(world, world.leagues[lid], Rng.new(LeagueSim.fixture_seed(seed_value, world.season, lid)))
 	return world
 
 
@@ -430,22 +435,8 @@ static func _make_player(id: int, pos: String, club, cdef: Dictionary, rng) -> P
 		upside = rng.range_i(0, 3)
 	p.potential = clampi(p.overall + upside, p.overall, 95)
 
-	# Market value (EUR), age curve and potential premium.
-	var age_factor := 1.0
-	if p.age <= 23:
-		age_factor = 1.25
-	elif p.age <= 28:
-		age_factor = 1.0
-	elif p.age <= 31:
-		age_factor = 0.7
-	elif p.age <= 34:
-		age_factor = 0.4
-	else:
-		age_factor = 0.2
-	var pot_factor := 1.0 + float(p.potential - p.overall) * 0.015
-	var raw_value := pow(float(p.overall), 3.0) * 20.0 * age_factor * pot_factor
-	p.value = int(raw_value / 5000.0) * 5000
-	p.wage = max(500, int(p.value * 0.002 / 100.0) * 100)
+	# Market value (EUR) and wage derived from overall, age and potential.
+	p.recompute_value()
 	p.contract_years = rng.range_i(1, 5)
 	p.morale = rng.range_i(55, 85)
 	p.form = rng.range_i(45, 75)

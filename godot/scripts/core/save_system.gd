@@ -10,10 +10,16 @@ extends RefCounted
 const SAVE_DIR := "user://saves"
 const VERSION := 2
 const FORMAT := "ufu-bin-gz"
+const MIN_SLOT := 1
+const MAX_SLOT := 99
 
 
 static func _ensure_dir() -> void:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+
+
+static func _valid_slot(slot: int) -> bool:
+	return slot >= MIN_SLOT and slot <= MAX_SLOT
 
 
 static func slot_path(slot: int) -> String:
@@ -28,29 +34,72 @@ static func _legacy_path(slot: int) -> String:
 	return "%s/slot_%d.json" % [SAVE_DIR, slot]
 
 
+static func _tmp_path(slot: int) -> String:
+	return "%s/slot_%d.tmp.sav" % [SAVE_DIR, slot]
+
+
+static func _safe_remove(path: String) -> void:
+	if path != "" and FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+
+
 static func _sha256_hex(bytes: PackedByteArray) -> String:
 	var ctx := HashingContext.new()
-	ctx.start(HashingContext.HASH_SHA256)
+	if ctx.start(HashingContext.HASH_SHA256) != OK:
+		return ""
 	ctx.update(bytes)
 	return ctx.finish().hex_encode()
 
 
 static func save_slot(slot: int, data: Dictionary, meta: Dictionary = {}) -> bool:
+	if not _valid_slot(slot):
+		return false
+	if typeof(data) != TYPE_DICTIONARY or data.is_empty():
+		return false
 	_ensure_dir()
+	var safe_meta: Dictionary = meta.duplicate(true) if typeof(meta) == TYPE_DICTIONARY else {}
 	var payload_bytes := var_to_bytes(data)
+	if payload_bytes.is_empty():
+		return false
+	var checksum := _sha256_hex(payload_bytes)
+	if checksum == "":
+		return false
 	var header := {
-		"version": VERSION, "format": FORMAT, "checksum": _sha256_hex(payload_bytes),
-		"meta": meta, "saved_at": Time.get_datetime_string_from_system(),
+		"version": VERSION,
+		"format": FORMAT,
+		"checksum": checksum,
+		"meta": safe_meta,
+		"saved_at": Time.get_datetime_string_from_system(),
 	}
 	var path := slot_path(slot)
-	if FileAccess.file_exists(path):
-		DirAccess.copy_absolute(path, backup_path(slot))
-	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_GZIP)
+	var tmp := _tmp_path(slot)
+	var bak := backup_path(slot)
+	# Write to a temp file first so a crash/power loss cannot corrupt the main save.
+	_safe_remove(tmp)
+	var f := FileAccess.open_compressed(tmp, FileAccess.WRITE, FileAccess.COMPRESSION_GZIP)
 	if f == null:
 		return false
 	f.store_var(header, false)
 	f.store_buffer(payload_bytes)
 	f.close()
+	# Verify the temp file is readable before promoting it.
+	var written := _read_v2(tmp)
+	if written.is_empty():
+		_safe_remove(tmp)
+		return false
+	if FileAccess.file_exists(path):
+		_safe_remove(bak)
+		var copy_err := DirAccess.copy_absolute(path, bak)
+		if copy_err != OK:
+			# Keep going: a failed backup copy should not block saving.
+			pass
+	_safe_remove(path)
+	var rename_err := DirAccess.rename_absolute(tmp, path)
+	if rename_err != OK:
+		# Fallback: try a direct copy when rename is unavailable.
+		var copy_main_err := DirAccess.copy_absolute(tmp, path)
+		_safe_remove(tmp)
+		return copy_main_err == OK and FileAccess.file_exists(path)
 	return true
 
 
@@ -61,12 +110,19 @@ static func _read_v2(path: String) -> Dictionary:
 	if f == null:
 		return {}
 	var header = f.get_var(false)
-	if typeof(header) != TYPE_DICTIONARY or str(header.get("format", "")) != FORMAT:
+	if typeof(header) != TYPE_DICTIONARY:
 		f.close()
 		return {}
-	var payload_bytes := f.get_buffer(f.get_length())
+	if str(header.get("format", "")) != FORMAT:
+		f.close()
+		return {}
+	var remaining := maxi(0, f.get_length() - f.get_position())
+	var payload_bytes := f.get_buffer(remaining) if remaining > 0 else PackedByteArray()
 	f.close()
-	if _sha256_hex(payload_bytes) != str(header.get("checksum", "")):
+	if payload_bytes.is_empty():
+		return {}
+	var expected_checksum := str(header.get("checksum", ""))
+	if expected_checksum == "" or _sha256_hex(payload_bytes) != expected_checksum:
 		return {}
 	var data = bytes_to_var(payload_bytes)
 	if typeof(data) != TYPE_DICTIONARY:
@@ -83,15 +139,20 @@ static func _read_legacy(path: String) -> Dictionary:
 		return {}
 	var raw := f.get_as_text()
 	f.close()
+	if raw.is_empty():
+		return {}
 	var nl := raw.find("\n")
 	if nl <= 0:
 		return {}
-	var header_line := raw.substr(0, nl)
+	var header_line := raw.substr(0, nl).strip_edges()
 	var payload := raw.substr(nl + 1)
+	if header_line.is_empty() or payload.is_empty():
+		return {}
 	var header = JSON.parse_string(header_line)
 	if typeof(header) != TYPE_DICTIONARY:
 		return {}
-	if str(header.get("checksum", "")) != payload.sha256_text():
+	var expected_checksum := str(header.get("checksum", ""))
+	if expected_checksum == "" or expected_checksum != payload.sha256_text():
 		return {}
 	var data = JSON.parse_string(payload)
 	if typeof(data) != TYPE_DICTIONARY:
@@ -101,33 +162,46 @@ static func _read_legacy(path: String) -> Dictionary:
 
 static func _read_file(path: String) -> Dictionary:
 	## Returns {"header": Dictionary, "data": Dictionary} or {} if invalid.
-	if not FileAccess.file_exists(path):
+	if path == "" or not FileAccess.file_exists(path):
 		return {}
 	if path.ends_with(".sav"):
-		return _read_v2(path)
+		var v2 := _read_v2(path)
+		if not v2.is_empty():
+			return v2
+		# Defensive fallback: accept legacy payloads that were saved with a .sav name.
+		return _read_legacy(path)
 	return _read_legacy(path)
 
 
 static func _candidate_paths(slot: int) -> Array:
-	return [slot_path(slot), backup_path(slot), _legacy_path(slot), _legacy_path(slot).replace(".json", ".bak.json")]
+	if not _valid_slot(slot):
+		return []
+	var legacy := _legacy_path(slot)
+	return [slot_path(slot), backup_path(slot), legacy, legacy.replace(".json", ".bak.json")]
 
 
 static func load_slot(slot: int) -> Dictionary:
 	## Returns the saved data dictionary, or {} when missing/corrupt.
 	## Falls back to the backup file when the main file fails its checksum.
+	if not _valid_slot(slot):
+		return {}
 	for path in _candidate_paths(slot):
 		var r := _read_file(path)
-		if not r.is_empty():
+		if not r.is_empty() and typeof(r.get("data", null)) == TYPE_DICTIONARY:
 			return r["data"]
 	return {}
 
 
 static func read_meta(slot: int) -> Dictionary:
+	if not _valid_slot(slot):
+		return {}
 	for path in _candidate_paths(slot):
 		var r := _read_file(path)
 		if not r.is_empty():
-			var meta: Dictionary = r["header"].get("meta", {})
-			meta["saved_at"] = r["header"].get("saved_at", "")
+			var header: Dictionary = r.get("header", {})
+			var meta_val = header.get("meta", {})
+			var meta: Dictionary = meta_val.duplicate(true) if typeof(meta_val) == TYPE_DICTIONARY else {}
+			meta["saved_at"] = str(header.get("saved_at", meta.get("saved_at", "")))
 			return meta
 	return {}
 
@@ -135,13 +209,16 @@ static func read_meta(slot: int) -> Dictionary:
 static func list_slots(max_slots: int = 8) -> Array:
 	## Returns an array of slot descriptors: {slot, exists, meta...}.
 	var out: Array = []
-	for slot in range(1, max_slots + 1):
+	var limit := clampi(max_slots, 0, MAX_SLOT)
+	for slot in range(MIN_SLOT, limit + 1):
 		var meta := read_meta(slot)
 		out.append({"slot": slot, "exists": not meta.is_empty(), "meta": meta})
 	return out
 
 
 static func delete_slot(slot: int) -> void:
+	if not _valid_slot(slot):
+		return
 	for path in _candidate_paths(slot):
-		if FileAccess.file_exists(path):
-			DirAccess.remove_absolute(path)
+		_safe_remove(path)
+	_safe_remove(_tmp_path(slot))

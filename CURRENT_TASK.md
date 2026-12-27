@@ -1,23 +1,22 @@
 # CURRENT TASK
 
-**Task:** Match/UI redesign + live-intervention + DB/asset/doc batch (local verification complete; ready to commit/push as green update).
+**Task:** Stoppage-time + 2.5D match flow bugfix/polish pass (local verified, **uncommitted**). Agent work in progress on the working tree; docs are being kept honest/synced.
 
-**Latest pushed baseline:** `ed0a4b2` (v1.2.4) on `main`.
-**Local verified tests (2026-12-26):** 967 core passed, 0 failed; 216 UI passed, 0 failed.
+**Latest pushed baseline:** `18028b2` on `main`.
+**Local verified tests (2026-12-26, before/around latest local changes):** core **1041 passed, 0 failed** (`tests/run_tests.gd`); UI **217 passed, 0 failed** (`tests/test_ui.gd`). Not re-run by this docs-only pass.
 
-**Completed this batch:**
-- Real DB rebuilt and wired: 124 countries / 166 leagues / 2,517 clubs / 62,915 players; pipeline/count assertions updated; `leagues_extended.json` refreshed.
-- Career/App live match API: replay/apply/start-second-half/finalize flow (RNG-snapshot re-sim, no double commit).
-- Positional engine: live changes/subs/talk events, stamina export, merge/second-half deferral fixes.
-- Match2D: real 90-min 1x clock, event_applied/refresh_result, 6 cameras + zoom, key-event overlays, Taso-style procedural player looks/animations.
-- MatchScreen: FM Touch-style touchline controls (top-right tactics/shout + bottom own-XI action sheet), live tactics modal, halftime/full-time panels, score/clock sync, localization fixes.
-- Licensed assets/attribution: 124 flags mapped, 13 portraits recorded in TSV.
-- Docs updated: PROJECT_STATUS, TEST_REPORT, CHANGELOG, ROADMAP, PERFORMANCE_REPORT, UI_UX_AUDIT, VISUAL_STYLE_GUIDE, MATCH_ENGINE_ARCHITECTURE, ASSET_CATALOG, ATTRIBUTION, CURRENT_TASK.
+**Completed locally (uncommitted):**
+- Stoppage time simulation: deterministic added minutes after each half (`added_time_1/2`), extra ticks simulated, 45+/90+ clock support.
+- 2.5D/timeline fix: display-minute to timeline-tick mapping (`_minute_to_tick`) so stoppage frames/events play correctly (not frozen/compressed to wrong ticks).
+- First-half/HT/2nd-half flow: halftime pause respects stoppage end; second-half resume starts cleanly; HT subs not re-applied; refresh/live re-sim keeps pause point consistent.
+- Match screen: 45+X/90+X display, float-minute score/event handling, pause->HT->start-second-half no longer starts stuck at 0x speed.
+- Engine ordering: float event sort, half marker placed after stoppage before HT talk/subs.
+- Docs touched: `MATCH_ENGINE_ARCHITECTURE.md`, `PC_HANDOFF.md` (stoppage status).
 
 **Not claimed done (honest):**
-- Android physical-device test/export not run locally (PRoot export segfault; no device). CI must confirm APK build.
-- Stoppage time/extra time/knockout penalties not simulated.
-- Real-data target 158/298/4393 not reached (no fabricated data).
-- Full Turkish localization and device visual QA still incomplete.
+- Real-device Android test/export not run (skipped by request / no device in this environment). CI must confirm APK build.
+- Cup knockout extra time / penalties not simulated in positional flow (stat cup resolves draws by pens, but no extra-time play).
+- Real-data target 158/298/4393 not reached (no fabricated data; current 124/166/2517).
+- Full Turkish localization and visual QA still incomplete.
 
-**Next safe step:** commit green batch, push `main` with existing token helper flow, confirm CI Android Build.
+**Next safe step:** commit green batch when allowed, push `main`, confirm CI; then cup ET/penalties UX/logic and real-data expansion.

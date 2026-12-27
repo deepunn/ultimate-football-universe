@@ -62,6 +62,11 @@ static func can_loan(world, career, player_id: String) -> Dictionary:
 	if parent.player_ids.size() < 24 and parent.best_xi(world.players).has(player_id):
 		base["reason"] = "%s consider him a key player and will not loan him out." % parent.name
 		return base
+	# Unsettled players are less likely to be loaned out; very unhappy players may still be allowed.
+	# (No randomness: this is a deterministic realism guard based on morale.)
+	if int(p.morale) < 25 and parent.player_ids.size() < 26:
+		base["reason"] = "%s will not sanction a loan while the player is unsettled." % parent.name
+		return base
 	base["ok"] = true
 	return base
 
@@ -80,6 +85,9 @@ static func take(world, career, player_id: String) -> Dictionary:
 	p.club_id = club.id
 	p.squad_number = Transfers._free_number(world, club)
 	p.morale = mini(100, int(p.morale) + 5)
+	# A player on loan should not remain on the transfer market list.
+	p.transfer_listed = false
+	p.transfer_listed_price = 0
 	career.loans[player_id] = {"parent_club_id": parent.id, "season": int(world.season), "wage": int(p.wage)}
 	world.invalidate_strength(club.id)
 	world.invalidate_strength(parent.id)
@@ -91,7 +99,9 @@ static func return_all(world, career) -> Array:
 	## Returns news lines. A player whose parent no longer exists becomes a
 	## free agent instead of leaking out of the world.
 	var lines: Array = []
-	for pid in career.loans.keys():
+	var loan_ids: Array = career.loans.keys()
+	loan_ids.sort() # deterministic
+	for pid in loan_ids:
 		var entry: Dictionary = career.loans[pid]
 		var p = world.players.get(pid)
 		if p == null:
@@ -102,12 +112,20 @@ static func return_all(world, career) -> Array:
 			world.invalidate_strength(current.id)
 		var parent = world.clubs.get(str(entry.get("parent_club_id", "")))
 		if parent != null:
-			p.club_id = parent.id
-			if not parent.player_ids.has(pid):
-				parent.player_ids.append(pid)
-			p.squad_number = Transfers._free_number(world, parent)
-			world.invalidate_strength(parent.id)
-			lines.append("Loan ended: %s returns to %s." % [p.full_name(), parent.name])
+			if parent.player_ids.size() >= Transfers.MAX_SQUAD and not parent.player_ids.has(pid):
+				# Defensive fallback: do not overflow the parent squad.
+				p.club_id = ""
+				p.squad_number = 0
+				if not career.free_agent_ids.has(pid):
+					career.free_agent_ids.append(pid)
+				lines.append("Loan ended: %s could not return to %s (squad full) and became a free agent." % [p.full_name(), parent.name])
+			else:
+				p.club_id = parent.id
+				if not parent.player_ids.has(pid):
+					parent.player_ids.append(pid)
+				p.squad_number = Transfers._free_number(world, parent)
+				world.invalidate_strength(parent.id)
+				lines.append("Loan ended: %s returns to %s." % [p.full_name(), parent.name])
 		else:
 			p.club_id = ""
 			p.squad_number = 0

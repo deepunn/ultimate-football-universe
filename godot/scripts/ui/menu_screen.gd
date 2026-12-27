@@ -1,5 +1,5 @@
 extends Control
-## Main menu: New Career, Load Career, Quit — set over a night stadium key art.
+## Main menu: career entry points over a night stadium key art.
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
@@ -40,13 +40,13 @@ func _ready() -> void:
 	margin.add_child(root)
 
 	# Left column: brand + menu actions
-	var left := UI.vbox(12)
+	var left := UI.vbox(10)
 	if not narrow:
 		left.custom_minimum_size = Vector2(430, 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(left)
 
-	var brand_tag := UI.label("FOOTBALL MANAGEMENT  ·  MATCH ENGINE  ·  CAREER", 13, UI.GOLD, true)
+	var brand_tag := UI.label(I18N.tr2("CAREER FOOTBALL MANAGEMENT", "KARİYER FUTBOL MENAJERLİĞİ"), 13, UI.GOLD, true)
 	left.add_child(brand_tag)
 	var title := UI.label("ULTIMATE", 62 if narrow else 82, UI.TEXT, true)
 	title.add_theme_font_override("font", UI.display_black_font())
@@ -61,13 +61,14 @@ func _ready() -> void:
 	rule.custom_minimum_size = Vector2(96, 3)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(rule)
-	left.add_child(UI.label(I18N.t("TAKE CHARGE. BUILD A LEGACY.") if I18N.lang == "en" else "TAKIMI DEVRAL. MIRAS BIRAK.", 15, Color(UI.TEXT.r, UI.TEXT.g, UI.TEXT.b, 0.86), true))
+	left.add_child(UI.label(I18N.tr2("Pick a club. Shape the season.", "Bir kulüp seç. Sezonu şekillendir."), 15, Color(UI.TEXT.r, UI.TEXT.g, UI.TEXT.b, 0.84)))
 	left.add_child(UI.spacer())
 
-	var menu := UI.vbox(12)
+	var menu := UI.vbox(10)
 	menu.custom_minimum_size = Vector2(330, 0)
 	menu.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(menu)
+	menu.add_child(UI.label(I18N.tr2("CAREER", "KARİYER"), 12, UI.MUTED, true))
 
 	var has_save := false
 	for slot in SaveSystem.list_slots(8):
@@ -80,19 +81,22 @@ func _ready() -> void:
 	menu.add_child(new_btn)
 	var load_btn := UI.button(I18N.t("LOAD CAREER"), Callable(self, "_on_toggle_load"), false, 58)
 	menu.add_child(load_btn)
-	var settings_btn := UI.button(I18N.t("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 58)
-	menu.add_child(settings_btn)
-	var quit_btn := UI.button(I18N.t("QUIT"), Callable(self, "_on_quit"), false, 58)
-	menu.add_child(quit_btn)
-	var lang_btn := UI.small_button(("DİL: TÜRKÇE" if I18N.lang == "tr" else "LANG: ENGLISH"), Callable(self, "_on_toggle_lang"))
-	menu.add_child(lang_btn)
 
 	_load_box = UI.vbox(8)
 	_load_box.visible = false
 	menu.add_child(_load_box)
 
+	menu.add_child(UI.divider())
+	menu.add_child(UI.label(I18N.tr2("OPTIONS", "SEÇENEKLER"), 12, UI.MUTED, true))
+	var settings_btn := UI.button(I18N.t("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 52)
+	menu.add_child(settings_btn)
+	var lang_btn := UI.small_button(("DİL: TÜRKÇE" if I18N.lang == "tr" else "LANG: ENGLISH"), Callable(self, "_on_toggle_lang"))
+	menu.add_child(lang_btn)
+	var quit_btn := UI.small_button(I18N.t("QUIT"), Callable(self, "_on_quit"))
+	menu.add_child(quit_btn)
+
 	left.add_child(UI.spacer())
-	left.add_child(UI.label("%s  ·  Godot 4.8  ·  Offline single-player" % _version_text(), 13, Color(UI.MUTED.r, UI.MUTED.g, UI.MUTED.b, 0.9)))
+	left.add_child(UI.label("%s  ·  %s" % [_version_text(), I18N.tr2("Offline career mode", "Çevrimdışı kariyer modu")], 13, Color(UI.MUTED.r, UI.MUTED.g, UI.MUTED.b, 0.9)))
 
 	# Right column: feature card (hidden on narrow phones where art fills the screen)
 	if not narrow:
@@ -106,16 +110,18 @@ func _ready() -> void:
 		right.add_child(card)
 		var cv := UI.vbox(10)
 		card.add_child(cv)
-		cv.add_child(UI.label("YOUR CLUB. YOUR CAREER.", 22, UI.GOLD, true))
-		cv.add_child(UI.wrapped_label("Take charge of a club in a living football world. Build the squad, set the tactics, manage the board and the fans, and watch your matches unfold in a premium 2.5D broadcast view.", 16, UI.TEXT))
+		cv.add_child(UI.label(I18N.tr2("THE MANAGER'S OFFICE", "TEKNİK DİREKTÖR ODASI"), 13, UI.GOLD, true))
+		cv.add_child(UI.label(I18N.tr2("Take control on matchday.", "Maç gününde kontrol sende."), 24, UI.TEXT, true))
+		cv.add_child(UI.wrapped_label(I18N.tr2("Run a real club through the season: set your squad, make the calls on tactics, and follow every fixture in the live 2.5D match engine.", "Gerçek bir kulübü sezon boyunca yönet: kadronu kur, taktik kararlarını ver ve her maçı canlı 2.5D maç motorunda takip et."), 15, Color(UI.TEXT.r, UI.TEXT.g, UI.TEXT.b, 0.92)))
 		cv.add_child(UI.divider())
+		cv.add_child(UI.label(I18N.tr2("DATABASE", "VERİ TABANI"), 12, UI.MUTED, true))
 		if WorldGenerator.real_world_available():
 			var rs: Dictionary = WorldGenerator.real_summary()
-			cv.add_child(UI.label("%d countries  ·  %d leagues  ·  %d clubs  ·  %s players" % [int(rs["countries"]), int(rs["leagues"]), int(rs["clubs"]), _thousands(int(rs["players"]))], 15, UI.MUTED))
-			cv.add_child(UI.label("Real clubs, squads and stadiums  ·  Deterministic simulation", 15, UI.MUTED))
+			cv.add_child(UI.label(I18N.tr2("%d countries  ·  %d leagues  ·  %d clubs  ·  %s players", "%d ülke  ·  %d lig  ·  %d kulüp  ·  %s oyuncu") % [int(rs["countries"]), int(rs["leagues"]), int(rs["clubs"]), _thousands(int(rs["players"]))], 15, UI.TEXT))
+			cv.add_child(UI.label(I18N.tr2("Real clubs, squads and stadiums. Deterministic match simulation.", "Gerçek kulüpler, kadrolar ve stadyumlar. Belirleyici maç simülasyonu."), 14, UI.MUTED))
 		else:
-			cv.add_child(UI.label("6 countries  ·  12 leagues  ·  192 clubs  ·  4,608 players", 15, UI.MUTED))
-			cv.add_child(UI.label("Deterministic simulation  ·  Full season cycle  ·  Save slots", 15, UI.MUTED))
+			cv.add_child(UI.label(I18N.tr2("6 countries  ·  12 leagues  ·  192 clubs  ·  4,608 players", "6 ülke  ·  12 lig  ·  192 kulüp  ·  4.608 oyuncu"), 15, UI.TEXT))
+			cv.add_child(UI.label(I18N.tr2("Full season cycle with local save slots. Deterministic match simulation.", "Yerel kayıt yuvalarıyla tam sezon döngüsü. Belirleyici maç simülasyonu."), 14, UI.MUTED))
 
 
 func _thousands(n: int) -> String:
@@ -165,13 +171,13 @@ func _on_toggle_load() -> void:
 		var text := "Slot %d  ·  %s  ·  %s  ·  %s" % [int(s["slot"]), str(meta.get("manager", "?")), str(meta.get("club", "?")), str(meta.get("date", ""))]
 		_load_box.add_child(UI.small_button(text, Callable(self, "_on_load_slot").bind(int(s["slot"]))))
 	if not any:
-		_load_box.add_child(UI.label("No saved careers yet.", 14, UI.MUTED))
+		_load_box.add_child(UI.label(I18N.tr2("No saved careers yet.", "Henüz kayıtlı kariyer yok."), 14, UI.MUTED))
 	_load_box.visible = true
 
 
 func _on_load_slot(slot: int) -> void:
 	if not _app.load_career(slot):
-		var lbl := UI.label("That save could not be loaded.", 14, UI.RED)
+		var lbl := UI.label(I18N.tr2("That save could not be loaded.", "Bu kayıt yüklenemedi."), 14, UI.RED)
 		_load_box.add_child(lbl)
 
 

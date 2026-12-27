@@ -24,8 +24,12 @@ static func _clamp_tac(v: int) -> int:
 
 static func choose_formation(world, club) -> String:
 	## Picks the formation that gets the most quality on the pitch.
+	## Keeps the current shape when alternatives are only marginally better,
+	## so AI clubs show tactical identity instead of flipping every week.
 	var best_f := "4-3-3"
 	var best_score := -1.0
+	var current_f: String = str(club.formation) if club.FORMATION_SLOTS.has(str(club.formation)) else "4-3-3"
+	var current_score := -1.0
 	for f in ["4-3-3", "4-4-2", "4-2-3-1", "3-5-2"]:
 		var slots: Array = club.FORMATION_SLOTS[f]
 		var used := {}
@@ -49,9 +53,14 @@ static func choose_formation(world, club) -> String:
 			if best_p != null:
 				used[best_p] = true
 				score += best_v
+		if f == current_f:
+			current_score = score
 		if score > best_score:
 			best_score = score
 			best_f = f
+	# Small inertia: only switch when the new shape is clearly a better fit.
+	if current_score >= 0.0 and best_f != current_f and best_score <= current_score * 1.03:
+		return current_f
 	return best_f
 
 
@@ -62,6 +71,21 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 	var diff: float = float(club.reputation) - opp_rep + (2.0 if is_home else 0.0)
 	var seed_hash: int = absi(hash(club.id + "|" + str(world.season)))
 	var jitter: int = (seed_hash % 3) - 1  # -1, 0, +1
+	var style_bias: int = seed_hash % 5 # stable club personality (0..4)
+
+	# Squad profile: athletic/technical teams can sustain a higher press/tempo.
+	var athletic := 0.0
+	var technical := 0.0
+	var n := 0
+	for pid in club.player_ids:
+		var p = world.players.get(pid)
+		if p == null or str(p.position) == "GK":
+			continue
+		athletic += float(p.attr("stamina")) * 0.5 + float(p.attr("work_rate")) * 0.3 + float(p.attr("natural_fitness")) * 0.2
+		technical += float(p.attr("passing")) * 0.4 + float(p.attr("first_touch")) * 0.3 + float(p.attr("composure")) * 0.3
+		n += 1
+	var ath_avg: float = athletic / maxf(1.0, float(n))
+	var tech_avg: float = technical / maxf(1.0, float(n))
 
 	var mentality := 3
 	if diff >= 10.0:
@@ -78,20 +102,42 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 		pressing = 4
 	elif diff <= -12.0:
 		pressing = 2
+	if ath_avg >= 62.0 and pressing < 5:
+		pressing += 1
+	elif ath_avg <= 45.0 and pressing > 1:
+		pressing -= 1
 	if jitter > 0 and pressing < 5 and diff > -8.0:
 		pressing += 1
+	elif jitter < 0 and pressing > 1 and diff < 8.0:
+		pressing -= 1
 
 	var tempo := 3
 	if diff >= 8.0:
 		tempo = 4
 	elif diff <= -10.0:
 		tempo = 2
+	if ath_avg >= 64.0 and tempo < 5 and mentality >= 3:
+		tempo += 1
+	elif ath_avg <= 44.0 and tempo > 1:
+		tempo -= 1
+	if style_bias == 0 and tempo > 1:
+		tempo -= 1
+	elif style_bias == 4 and tempo < 5:
+		tempo += 1
 
 	var passing_risk := 3
 	if diff >= 12.0:
 		passing_risk = 4
 	elif diff <= -12.0:
 		passing_risk = 2
+	if tech_avg >= 62.0 and passing_risk < 5 and mentality >= 3:
+		passing_risk += 1
+	elif tech_avg <= 45.0 and passing_risk > 1:
+		passing_risk -= 1
+	if style_bias == 1 and passing_risk < 5:
+		passing_risk += 1
+	elif style_bias == 2 and passing_risk > 1:
+		passing_risk -= 1
 
 	var width := 3
 	match club.formation:
@@ -103,6 +149,8 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 			width = 3
 	if jitter < 0 and width < 5:
 		width += 1
+	elif jitter > 0 and width > 1 and club.formation == "3-5-2":
+		width -= 1
 
 	return {
 		"mentality": _clamp_tac(mentality),

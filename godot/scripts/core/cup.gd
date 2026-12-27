@@ -44,6 +44,7 @@ static func start_season(world, career) -> Dictionary:
 		"prize_earned": 0, "log": [], "notice": "",
 	}
 	_prepare_round(career)
+	_set_draw_notice(world, career)
 	return career.cup
 
 
@@ -77,6 +78,35 @@ static func user_tie(career) -> Dictionary:
 
 static func prize_for_round(round_index: int) -> int:
 	return int(PRIZES[mini(round_index, PRIZES.size() - 1)])
+
+
+static func round_name(round_index: int, rounds_total: int) -> String:
+	if rounds_total <= 0:
+		return "Round %d" % (round_index + 1)
+	var remaining := rounds_total - round_index
+	if remaining <= 1:
+		return "Final"
+	if remaining == 2:
+		return "Semi-final"
+	if remaining == 3:
+		return "Quarter-final"
+	return "Round %d" % (round_index + 1)
+
+
+static func _set_draw_notice(world, career) -> void:
+	var cup: Dictionary = career.cup
+	if cup.is_empty() or str(cup.get("winner", "")) != "" or bool(cup.get("user_out", false)):
+		return
+	var tie := user_tie(career)
+	if tie.is_empty():
+		return
+	var rname := round_name(int(cup.get("round_index", 0)), int(cup.get("rounds_total", 0)))
+	var home = world.clubs.get(str(tie["home"]))
+	var away = world.clubs.get(str(tie["away"]))
+	var hn: String = str(home.short_name) if home != null else str(tie["home"])
+	var an: String = str(away.short_name) if away != null else str(tie["away"])
+	var venue := "home" if str(tie["home"]) == str(career.club_id) else "away"
+	cup["notice"] = "%s %s draw: %s v %s (you play %s)." % [str(cup.get("name", "Cup")), rname, hn, an, venue]
 
 
 static func _prepare_round(career) -> void:
@@ -126,7 +156,10 @@ static func _sim_tie(world, home_id: String, away_id: String, rng) -> Dictionary
 	var home = world.clubs.get(home_id)
 	var away = world.clubs.get(away_id)
 	if home == null or away == null:
-		return {"home_goals": 0, "away_goals": 0, "pens": [0, 0], "winner": home_id if home != null else away_id}
+		var fallback_winner := home_id if home != null else away_id
+		if fallback_winner == "":
+			fallback_winner = home_id
+		return {"home_goals": 0, "away_goals": 0, "pens": [0, 0], "winner": fallback_winner}
 	var res: Dictionary = MatchEngine.simulate(world, home, away, rng)
 	var hg: int = int(res.get("home_goals", 0))
 	var ag: int = int(res.get("away_goals", 0))
@@ -138,7 +171,11 @@ static func _sim_tie(world, home_id: String, away_id: String, rng) -> Dictionary
 		winner = away_id
 	else:
 		pens = _shootout(rng)
-		winner = home_id if int(pens[0]) >= int(pens[1]) else away_id
+		winner = home_id if int(pens[0]) > int(pens[1]) else away_id
+	if winner == "":
+		# Safety: knockout ties must never remain undecided.
+		pens = _shootout(rng)
+		winner = home_id if int(pens[0]) > int(pens[1]) else away_id
 	return {"home_goals": hg, "away_goals": ag, "pens": pens, "winner": winner}
 
 
@@ -156,8 +193,13 @@ static func _from_user_result(world, home_id: String, away_id: String, user_res:
 	elif ag > hg:
 		winner = away_id
 	else:
+		# Knockout cup: level scores after 90 minutes are decided by penalties.
 		pens = _shootout(rng)
-		winner = home_id if int(pens[0]) >= int(pens[1]) else away_id
+		winner = home_id if int(pens[0]) > int(pens[1]) else away_id
+	if winner == "":
+		# Safety: knockout ties must never remain undecided.
+		pens = _shootout(rng)
+		winner = home_id if int(pens[0]) > int(pens[1]) else away_id
 	return {"home_goals": hg, "away_goals": ag, "pens": pens, "winner": winner}
 
 
@@ -167,7 +209,9 @@ static func _tie_line(world, home_id: String, away_id: String, outcome: Dictiona
 	var txt := "%s %d-%d %s" % [hn, int(outcome["home_goals"]), int(outcome["away_goals"]), an]
 	var pens: Array = outcome.get("pens", [0, 0])
 	if int(pens[0]) > 0 or int(pens[1]) > 0:
-		txt += " (pens %d-%d)" % [int(pens[0]), int(pens[1])]
+		txt += " (level after 90 minutes; decided on penalties %d-%d)" % [int(pens[0]), int(pens[1])]
+	else:
+		txt += " (decided in regulation time)"
 	return txt
 
 
@@ -184,6 +228,8 @@ static func resolve_round(world, career, rng, user_result: Dictionary = {}) -> A
 		if cup.get("ties", []).is_empty():
 			return lines
 	var round_idx := int(cup.get("round_index", 0))
+	var rounds_total := int(cup.get("rounds_total", 0))
+	var rname := round_name(round_idx, rounds_total)
 	var user_club: String = str(career.club_id)
 	var winners: Array = []
 	var user_outcome: Dictionary = {}
@@ -204,7 +250,14 @@ static func resolve_round(world, career, rng, user_result: Dictionary = {}) -> A
 			user_tie_pair = [home_id, away_id]
 		else:
 			outcome = _sim_tie(world, home_id, away_id, rng)
-		winners.append(str(outcome["winner"]))
+		var decided_winner := str(outcome.get("winner", ""))
+		if decided_winner == "":
+			# Safety: a knockout tie must always produce a winner.
+			var fallback := _shootout(rng)
+			outcome["pens"] = fallback
+			decided_winner = home_id if int(fallback[0]) > int(fallback[1]) else away_id
+			outcome["winner"] = decided_winner
+		winners.append(decided_winner)
 	# Prize money for every club that advances (byes included).
 	var prize := prize_for_round(round_idx)
 	for wid in winners:
@@ -217,14 +270,25 @@ static func resolve_round(world, career, rng, user_result: Dictionary = {}) -> A
 	if not user_outcome.is_empty():
 		var winner := str(user_outcome["winner"])
 		var line := _tie_line(world, str(user_tie_pair[0]), str(user_tie_pair[1]), user_outcome)
-		cup["notice"] = line
+		var pens: Array = user_outcome.get("pens", [0, 0])
+		var decided_on_pens := int(pens[0]) > 0 or int(pens[1]) > 0
 		if winner == user_club:
 			career.current_club().board_confidence = mini(100, int(career.current_club().board_confidence) + 2)
-			lines.append("Cup: %s advance with a %s win (%s)." % [career.current_club().name, line, Transfers._short_money(prize)])
+			if decided_on_pens:
+				cup["notice"] = "%s, %s: %s advanced on penalties. %s" % [str(cup.get("name", "Cup")), rname, career.current_club().name, line]
+				lines.append("Cup (%s): %s advanced on penalties. %s Prize: %s." % [rname, career.current_club().name, line, Transfers._short_money(prize)])
+			else:
+				cup["notice"] = "%s, %s: %s advanced in regulation time. %s" % [str(cup.get("name", "Cup")), rname, career.current_club().name, line]
+				lines.append("Cup (%s): %s advanced in regulation time. %s Prize: %s." % [rname, career.current_club().name, line, Transfers._short_money(prize)])
 		else:
 			cup["user_out"] = true
 			career.current_club().board_confidence = maxi(0, int(career.current_club().board_confidence) - 2)
-			lines.append("Cup: %s are knocked out (%s)." % [career.current_club().name, line])
+			if decided_on_pens:
+				cup["notice"] = "%s, %s: %s eliminated on penalties. %s" % [str(cup.get("name", "Cup")), rname, career.current_club().name, line]
+				lines.append("Cup (%s): %s eliminated on penalties. %s" % [rname, career.current_club().name, line])
+			else:
+				cup["notice"] = "%s, %s: %s eliminated in regulation time. %s" % [str(cup.get("name", "Cup")), rname, career.current_club().name, line]
+				lines.append("Cup (%s): %s eliminated in regulation time. %s" % [rname, career.current_club().name, line])
 	cup.set("log", cup.get("log", []) + [{"round": round_idx, "winners": winners.size(), "user": bool(cup.get("user_out", false))}])
 	cup["teams"] = winners
 	cup["round_index"] = round_idx + 1
@@ -232,8 +296,9 @@ static func resolve_round(world, career, rng, user_result: Dictionary = {}) -> A
 	_prepare_round(career)
 	if str(cup.get("winner", "")) != "":
 		var champ = world.clubs.get(str(cup["winner"]))
-		cup["notice"] = "Cup winners: %s" % (champ.name if champ != null else cup["winner"])
-		lines.append("Cup winners: %s." % (champ.name if champ != null else cup["winner"]))
+		var champ_name: String = str(champ.name) if champ != null else str(cup["winner"])
+		cup["notice"] = "%s: %s are the cup winners." % [str(cup.get("name", "Cup")), champ_name]
+		lines.append("Cup: %s won the %s." % [champ_name, str(cup.get("name", "Cup"))])
 		if str(cup["winner"]) == user_club:
 			career.current_club().board_confidence = mini(100, int(career.current_club().board_confidence) + 5)
 	return lines
@@ -275,16 +340,23 @@ static func user_status(career) -> String:
 	var cup: Dictionary = career.cup
 	if cup.is_empty():
 		return "No cup this season."
+	var cup_name_str := str(cup.get("name", "Cup"))
 	if str(cup.get("winner", "")) != "":
 		var champ = career.world.clubs.get(str(cup["winner"]))
-		return "%s: %s" % [str(cup.get("name", "Cup")), ("won by " + champ.name) if champ != null else "finished"]
+		var champ_name: String = str(champ.name) if champ != null else str(cup["winner"])
+		return "%s: winner decided - %s." % [cup_name_str, champ_name]
+	var rname := round_name(int(cup.get("round_index", 0)), int(cup.get("rounds_total", 0)))
 	if bool(cup.get("user_out", false)):
-		return "%s: knocked out in round %d." % [str(cup.get("name", "Cup")), int(cup.get("round_index", 0))]
+		var exit_round := maxi(0, int(cup.get("round_index", 0)) - 1)
+		var exit_name := round_name(exit_round, int(cup.get("rounds_total", 0)))
+		return "%s: eliminated in %s (knockout tie decided)." % [cup_name_str, exit_name]
 	var tie: Dictionary = user_tie(career)
 	if tie.is_empty():
-		return "%s: round %d." % [str(cup.get("name", "Cup")), int(cup.get("round_index", 0)) + 1]
+		return "%s: %s (no active tie)." % [cup_name_str, rname]
 	var home = career.world.clubs.get(str(tie["home"]))
 	var away = career.world.clubs.get(str(tie["away"]))
-	var hn: String = home.short_name if home != null else str(tie["home"])
-	var an: String = away.short_name if away != null else str(tie["away"])
-	return "%s: round %d vs %s (%s)." % [str(cup.get("name", "Cup")), int(cup.get("round_index", 0)) + 1, an if str(tie["home"]) == str(career.club_id) else hn, "home" if str(tie["home"]) == str(career.club_id) else "away"]
+	var hn: String = str(home.short_name) if home != null else str(tie["home"])
+	var an: String = str(away.short_name) if away != null else str(tie["away"])
+	var venue := "home" if str(tie["home"]) == str(career.club_id) else "away"
+	var opp: String = an if str(tie["home"]) == str(career.club_id) else hn
+	return "%s: %s draw - %s v %s (you play %s vs %s; tie decided by penalties if level after 90 minutes)." % [cup_name_str, rname, hn, an, venue, opp]

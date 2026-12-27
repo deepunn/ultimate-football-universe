@@ -1004,11 +1004,15 @@ func _process(delta: float) -> void:
 			_minute = _replay_return_minute
 			_speed = _replay_return_speed
 		return
-	_minute = minf(90.0, _minute + delta * _speed)
+	var at2: int = _added_time_2()
+	var max_minute: float = 90.99 if at2 > 0 else 90.0
+	if _pause_at > 0.0 and _pause_at < 90.0:
+		max_minute = _pause_at
+	_minute = minf(max_minute, _minute + delta * _speed)
 	if _pause_at > 0.0 and _minute >= _pause_at:
 		_minute = _pause_at
-	while _event_index < _events.size() and float(_events[_event_index]["minute"]) <= _minute:
-		_apply_event(_events[_event_index])
+	while _event_index < _events.size() and float((_events[_event_index] as Dictionary).get("minute", 0)) <= _minute:
+		_apply_event(_events[_event_index] as Dictionary)
 		_event_index += 1
 	if _replay_pending > 0.0:
 		_replay_pending = maxf(0.0, _replay_pending - delta)
@@ -1024,8 +1028,9 @@ func _process(delta: float) -> void:
 			_halted_sent = true
 			halted.emit()
 		return
-	if _minute >= 90.0 and _event_index >= _events.size():
-		_minute = 90.0
+	var end_limit: float = 90.99 if at2 > 0 else 90.0
+	if _minute >= end_limit and _event_index >= _events.size():
+		_minute = end_limit
 		_finished = true
 		last_event_text = "Full time"
 		last_event_minute = 90
@@ -1034,15 +1039,16 @@ func _process(delta: float) -> void:
 
 func _apply_event(ev: Dictionary) -> void:
 	var team: String = str(ev.get("team", "home"))
-	last_event_minute = int(ev.get("minute", 0))
+	var ev_minute: float = float(ev.get("minute", 0))
+	last_event_minute = int(ev_minute)
 	last_event_team = team
-	match str(ev["type"]):
+	match str(ev.get("type", "")):
 		"goal":
 			if team == "home":
 				_home_goals += 1
 			else:
 				_away_goals += 1
-			_last_goal_minute = float(last_event_minute)
+			_last_goal_minute = ev_minute
 			_replay_pending = 0.0 if reduced_motion else 3.0
 			_celebrate_timer = 0.0 if reduced_motion else 2.6
 			_scorer_rig = _rig_for_player(str(ev.get("player", "")), team)
@@ -1070,11 +1076,36 @@ func _rig_for_player(player_id: String, team: String):
 	return null
 
 
+func _added_time_1() -> int:
+	return int(_result.get("added_time_1", _result.get("added_time", _result.get("halftime", {}).get("added_time", 0))))
+
+
+func _added_time_2() -> int:
+	return int(_result.get("added_time_2", 0))
+
+
+func _minute_to_tick(m: float) -> float:
+	# Map display minute to the actual timeline tick index. Stoppage time is
+	# simulated as extra ticks but displayed in a compressed 45-46 / 90-91 window.
+	var at1: int = _added_time_1()
+	var at2: int = _added_time_2()
+	var r1_total: float = float(2700 + at1 * 60)
+	if m <= 45.0:
+		return clampf(m * 60.0, 0.0, 2700.0)
+	if at1 > 0 and m < 46.0:
+		return 2700.0 + clampf((m - 45.0) / 0.99, 0.0, 1.0) * float(at1 * 60)
+	# Second half: r2 starts at timeline index r1_total; r2 minute_offset was 45.
+	var m2: float = maxf(m, 45.0)
+	if at2 > 0 and m2 > 90.0:
+		return r1_total + 2700.0 + clampf((m2 - 90.0) / 0.99, 0.0, 1.0) * float(at2 * 60)
+	return r1_total + clampf((m2 - 45.0) * 60.0, 0.0, 2700.0)
+
+
 func _update_from_timeline(delta: float) -> void:
 	if _tl_frames <= 0:
 		return
-	var tick: float = _minute * 60.0   # DT = 1 match second per tick
-	var fi: float = tick / float(_tl_record)
+	var tick: float = _minute_to_tick(_minute)
+	var fi: float = tick / float(maxi(1, _tl_record))
 	var i0: int = clampi(int(floor(fi)), 0, _tl_frames - 1)
 	var i1: int = mini(i0 + 1, _tl_frames - 1)
 	var t: float = clampf(fi - float(i0), 0.0, 1.0)
@@ -1082,13 +1113,17 @@ func _update_from_timeline(delta: float) -> void:
 	for k in range(22):
 		var o0: int = (i0 * 22 + k) * 2
 		var o1: int = (i1 * 22 + k) * 2
+		if o0 + 1 >= _tl_players.size() or o1 + 1 >= _tl_players.size():
+			continue
 		var a := Vector2(_tl_players[o0], _tl_players[o0 + 1])
 		var b := Vector2(_tl_players[o1], _tl_players[o1 + 1])
 		var target: Vector2 = a.lerp(b, t)
-		var mt_speed: float = a.distance_to(b) / float(_tl_record)
+		var mt_speed: float = a.distance_to(b) / float(maxi(1, _tl_record))
 		_rig_speed[k] = lerpf(_rig_speed[k], clampf(mt_speed, 0.0, 10.0), smooth)
 		_rig_pos[k] = (_rig_pos[k] as Vector2).lerp(target, smooth)
 	# Ball follows the recorded physical trajectory.
+	if _tl_ball_frames <= 0 or _tl_ball.size() < 3:
+		return
 	var bi: int = clampi(int(tick), 0, _tl_ball_frames - 1)
 	var bj: int = mini(bi + 1, _tl_ball_frames - 1)
 	var bt: float = clampf(tick - float(bi), 0.0, 1.0)
@@ -1236,10 +1271,14 @@ func resume_with(result: Dictionary) -> void:
 	_events = result.get("events", []).duplicate(true)
 	_event_index = 0
 	# First-half goals were fast-forwarded, so remember the last one for replay.
+	var at1r: int = int(_result.get("added_time_1", _result.get("added_time", _result.get("halftime", {}).get("added_time", 0))))
+	var ht_min: float = 45.99 if at1r > 0 else 45.0
 	for ev in _events:
-		if int(ev.get("minute", 0)) <= 44 and str(ev.get("type", "")) == "goal":
-			_last_goal_minute = float(ev["minute"])
-	while _event_index < _events.size() and int(_events[_event_index].get("minute", 0)) <= 44:
+		var evd: Dictionary = ev as Dictionary
+		var m: float = float(evd.get("minute", 0))
+		if m <= ht_min and str(evd.get("type", "")) == "goal":
+			_last_goal_minute = m
+	while _event_index < _events.size() and float((_events[_event_index] as Dictionary).get("minute", 0)) <= ht_min:
 		_event_index += 1
 	var tl: Dictionary = result.get("timeline", {})
 	if not tl.is_empty():
@@ -1252,6 +1291,7 @@ func resume_with(result: Dictionary) -> void:
 	_paused = false
 	_halted_sent = false
 	_finished = false
+	_minute = 46.0
 	last_event_text = "Second half"
 
 
@@ -1261,8 +1301,8 @@ func skip() -> void:
 		return
 	if _pause_at > 0.0 and _pause_at < 90.0 and _minute < _pause_at:
 		_minute = _pause_at
-		while _event_index < _events.size() and float(_events[_event_index]["minute"]) <= _minute:
-			_apply_event(_events[_event_index])
+		while _event_index < _events.size() and float((_events[_event_index] as Dictionary).get("minute", 0)) <= _minute:
+			_apply_event(_events[_event_index] as Dictionary)
 			_event_index += 1
 		_paused = true
 		if not _halted_sent:
@@ -1270,9 +1310,11 @@ func skip() -> void:
 			halted.emit()
 		return
 	while _event_index < _events.size():
-		_apply_event(_events[_event_index])
+		_apply_event(_events[_event_index] as Dictionary)
 		_event_index += 1
-	_minute = 90.0
+	var at2: int = _added_time_2()
+	var end_limit: float = 90.99 if at2 > 0 else 90.0
+	_minute = end_limit
 	_finished = true
 	last_event_text = "Full time"
 	last_event_minute = 90
@@ -1285,3 +1327,7 @@ func get_minute() -> int:
 
 func is_finished() -> bool:
 	return _finished
+
+
+func is_paused() -> bool:
+	return _paused

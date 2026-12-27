@@ -99,7 +99,16 @@ static func weekly_recovery(world, league) -> void:
 			if not world.players.has(pid):
 				continue
 			var p = world.players[pid]
-			p.fitness = mini(100, p.fitness + 6)
+			# Older or less naturally fit players recover a touch slower.
+			var recovery: int = 6
+			var nat_fit: int = int(p.attr("natural_fitness"))
+			if nat_fit <= 0:
+				nat_fit = 50
+			if p.age >= 32 or nat_fit < 45:
+				recovery = 5
+			elif p.age <= 24 and nat_fit >= 65:
+				recovery = 7
+			p.fitness = mini(100, int(p.fitness) + recovery)
 			if int(p.injury_days) > 0:
 				p.injury_days = maxi(0, int(p.injury_days) - 3)
 

@@ -35,19 +35,20 @@ const FILES := {
 }
 const LOOPS := ["ambience", "chant", "rain", "theme", "tension"]
 const LEGACY := {
-	"ambience": "crowd", "chant": "crowd", "goal": "cheer", "goal_home": "cheer", "boo": "crowd",
-	"tension": "crowd", "miss": "crowd", "rain": "crowd", "theme": "crowd",
-	"whistle": "whistle", "whistle_long": "whistle", "match_start": "whistle",
-	"kick": "kick", "net": "kick", "post": "kick", "save": "kick",
-	"card": "whistle", "substitution": "whistle", "halftime_sting": "cheer",
-	"victory": "cheer", "notification": "whistle", "click": "whistle", "hover": "whistle", "back": "whistle",
+	"ambience": "crowd", "chant": "crowd", "goal": "cheer", "goal_home": "cheer", "boo": "boo",
+	"tension": "tension", "miss": "miss", "rain": "rain", "theme": "theme",
+	"whistle": "whistle", "whistle_long": "whistle_long", "match_start": "match_start",
+	"kick": "kick", "net": "net", "post": "post", "save": "save",
+	"card": "card", "substitution": "substitution", "halftime_sting": "halftime_sting",
+	"victory": "victory", "notification": "notification", "click": "click", "hover": "hover", "back": "back",
 }
 const ALIASES := {
 	"crowd": "ambience", "cheer": "goal", "whistle_short": "whistle",
 	"full_time": "whistle_long", "half_time": "halftime_sting", "foul": "whistle",
 	"ball_kick": "kick", "swish": "net", "menu": "theme", "music": "theme",
 	"goal_away": "goal", "keeper_save": "save", "yellow_card": "card", "red_card": "card",
-	"sub": "substitution", "ui_back": "back",
+	"sub": "substitution", "ui_back": "back", "start": "match_start", "stadium": "ambience",
+	"ref_whistle": "whistle", "end_whistle": "whistle_long", "woodwork": "post",
 }
 
 static var _cache := {}
@@ -76,10 +77,14 @@ static func stream(kind: String) -> AudioStream:
 				if LOOPS.has(k):
 					wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 					wav.loop_begin = 0
-					wav.loop_end = int(round(wav.get_length() * float(wav.mix_rate)))
+					var loop_end := int(round(wav.get_length() * float(maxi(wav.mix_rate, 1))))
+					wav.loop_end = maxi(loop_end, 0)
+				else:
+					wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
 				st = wav
 	if st == null:
-		st = AudioSynth.stream_for(str(LEGACY.get(k, "crowd")), LOOPS.has(k))
+		var synth_kind := str(LEGACY.get(k, k))
+		st = AudioSynth.stream_for(synth_kind, LOOPS.has(k))
 	_cache[k] = st
 	return st
 

@@ -23,6 +23,7 @@ var _body: VBoxContainer
 var _title: Label
 var _current := "home"
 var _thread_from := ""
+var _read_threads: Dictionary = {}
 
 
 func build(app) -> Control:
@@ -95,23 +96,52 @@ func _go_home() -> void:
 	_clear()
 	if _body == null:
 		return
+	_body.add_child(UI.label(_career.date_string(), 12, UI.MUTED))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
 	_body.add_child(grid)
 	for app in APPS:
-		var card := UI.panel(UI.SURFACE, 16, 10, UI.OUTLINE)
-		card.custom_minimum_size = Vector2(118, 104)
+		var card := UI.panel(UI.SURFACE, 14, 10, UI.OUTLINE)
+		card.custom_minimum_size = Vector2(118, 108)
 		grid.add_child(card)
 		var cv := UI.vbox(6)
 		card.add_child(cv)
-		var icon := UI.label(app["icon"], 30, Color(app["color"]), true)
+
+		var icon_wrap := CenterContainer.new()
+		cv.add_child(icon_wrap)
+		var icon_bg := PanelContainer.new()
+		var icon_style := StyleBoxFlat.new()
+		icon_style.bg_color = Color(app["color"])
+		icon_style.bg_color.a = 0.18
+		icon_style.set_corner_radius_all(14)
+		icon_style.border_color = Color(app["color"])
+		icon_style.border_color.a = 0.35
+		icon_style.set_border_width_all(1)
+		icon_style.content_margin_left = 10
+		icon_style.content_margin_right = 10
+		icon_style.content_margin_top = 6
+		icon_style.content_margin_bottom = 6
+		icon_bg.add_theme_stylebox_override("panel", icon_style)
+		icon_bg.custom_minimum_size = Vector2(52, 44)
+		icon_wrap.add_child(icon_bg)
+		var icon := UI.label(app["icon"], 26, Color(app["color"]), true)
 		icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		cv.add_child(icon)
+		icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		icon_bg.add_child(icon)
+
 		var lbl := UI.label(app["label"], 13, UI.TEXT, true)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cv.add_child(lbl)
+
+		if str(app["id"]) == "messages":
+			var unread := _unread_count()
+			if unread > 0:
+				var badge := UI.label("%d new" % unread, 10, UI.GOLD, true)
+				badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				cv.add_child(badge)
+
 		var btn := Button.new()
 		btn.flat = true
 		btn.focus_mode = Control.FOCUS_NONE
@@ -119,8 +149,21 @@ func _go_home() -> void:
 		card.add_child(btn)
 		btn.pressed.connect(Callable(self, "_open_app").bind(app["id"]))
 	_body.add_child(UI.spacer())
-	var tip := UI.wrapped_label("Everything here is live career data: messages and news come from your season, the bank from your salary, the calendar from your fixtures.", 12, UI.MUTED)
-	_body.add_child(tip)
+	var tip_panel := UI.panel(UI.SURFACE, 12, 10, UI.OUTLINE)
+	_body.add_child(tip_panel)
+	var tip_v := UI.vbox(4)
+	tip_panel.add_child(tip_v)
+	tip_v.add_child(UI.label("MANAGER PHONE", 10, UI.MUTED, true))
+	tip_v.add_child(UI.wrapped_label("Live career data: messages and news from your season, bank from your salary, calendar from your fixtures.", 12, UI.MUTED))
+
+
+func _open_thread(sender: String) -> void:
+	_thread_from = sender
+	_current = "messages"
+	_clear()
+	if _title != null:
+		_title.text = "MESSAGES"
+	_build_messages()
 
 
 func _open_app(id: String) -> void:
@@ -160,6 +203,115 @@ func _on_exit() -> void:
 
 # ------------------------------------------------------------------ apps
 
+func _sender_meta(sender: String) -> Dictionary:
+	match sender:
+		"Agent":
+			return {"icon": "A", "color": "F9A825", "subtitle": "Transfers & contracts"}
+		"Coaching staff":
+			return {"icon": "C", "color": "43A047", "subtitle": "Training & squad"}
+		"Board":
+			return {"icon": "B", "color": "8E24AA", "subtitle": "Club leadership"}
+		"Media":
+			return {"icon": "M", "color": "E53935", "subtitle": "Press & coverage"}
+		_:
+			return {"icon": "C", "color": "1E88E5", "subtitle": "Club updates"}
+
+
+func _thread_message_count(sender: String, threads: Dictionary = {}) -> int:
+	var t: Dictionary = threads if not threads.is_empty() else _message_threads()
+	var msgs: Array = t.get(sender, [])
+	return msgs.size()
+
+
+func _is_thread_unread(sender: String, threads: Dictionary = {}) -> bool:
+	var t: Dictionary = threads if not threads.is_empty() else _message_threads()
+	var count := _thread_message_count(sender, t)
+	var seen := int(_read_threads.get(sender, -1))
+	# Never opened before: treat as unread when there are messages.
+	if seen < 0:
+		return count > 0
+	# New messages arrived since last open.
+	return count > seen
+
+
+func _mark_thread_read(sender: String, threads: Dictionary = {}) -> void:
+	var t: Dictionary = threads if not threads.is_empty() else _message_threads()
+	_read_threads[sender] = _thread_message_count(sender, t)
+
+
+func _unread_count() -> int:
+	var threads := _message_threads()
+	var n := 0
+	for sender in threads.keys():
+		if _is_thread_unread(str(sender), threads):
+			n += 1
+	return n
+
+
+func _make_avatar(initial: String, color: Color, size: int = 40) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.bg_color.a = 0.18
+	style.border_color = color
+	style.border_color.a = 0.45
+	style.set_border_width_all(1)
+	var radius := int(size / 2)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = 0
+	style.content_margin_right = 0
+	style.content_margin_top = 0
+	style.content_margin_bottom = 0
+	panel.add_theme_stylebox_override("panel", style)
+	panel.custom_minimum_size = Vector2(size, size)
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	var center := CenterContainer.new()
+	center.custom_minimum_size = Vector2(size, size)
+	panel.add_child(center)
+
+	var lbl := UI.label(initial.substr(0, 1).to_upper(), 16 if size >= 40 else 14, color, true)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	center.add_child(lbl)
+	return panel
+
+
+func _make_unread_badge() -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = UI.GOLD
+	style.bg_color.a = 0.18
+	style.border_color = UI.GOLD
+	style.border_color.a = 0.45
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	panel.add_theme_stylebox_override("panel", style)
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	panel.add_child(UI.label("NEW", 9, UI.GOLD, true))
+	return panel
+
+
+func _empty_state(title: String, body: String, icon_text: String = "✉") -> PanelContainer:
+	var panel := UI.panel(UI.SURFACE, 18, 18, UI.OUTLINE)
+	var v := UI.vbox(8)
+	panel.add_child(v)
+	var icon := UI.label(icon_text, 28, UI.MUTED, true)
+	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(icon)
+	var t := UI.label(title, 16, UI.TEXT, true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var b := UI.wrapped_label(body, 13, UI.MUTED)
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(b)
+	return panel
+
+
 func _message_threads() -> Dictionary:
 	## Threads derived from the career news feed, grouped by a sender category.
 	var threads := {}
@@ -181,51 +333,157 @@ func _message_threads() -> Dictionary:
 
 
 func _build_messages() -> void:
-	if _thread_from != "":
-		var threads2 := _message_threads()
-		_body.add_child(UI.label(_thread_from, 16, UI.GOLD, true))
-		for msg in threads2.get(_thread_from, []):
-			var panel := UI.panel(UI.SURFACE, 12, 10, UI.OUTLINE)
-			_body.add_child(panel)
-			var pv := UI.vbox(2)
-			panel.add_child(pv)
-			pv.add_child(UI.label(str(msg["date"]), 11, UI.MUTED))
-			pv.add_child(UI.wrapped_label(str(msg["text"]), 14, UI.TEXT))
-		_body.add_child(UI.small_button("‹ All threads", Callable(self, "_open_app").bind("messages")))
-		return
 	var threads := _message_threads()
+
+	if _thread_from != "":
+		var meta := _sender_meta(_thread_from)
+		_mark_thread_read(_thread_from, threads)
+
+		var top := UI.hbox(8)
+		_body.add_child(top)
+		var back_btn := UI.small_button("‹ Back to Inbox", Callable(self, "_open_app").bind("messages"))
+		back_btn.custom_minimum_size = Vector2(140, 34)
+		top.add_child(back_btn)
+		top.add_child(UI.spacer())
+
+		var header := UI.panel(UI.SURFACE2, 14, 12, UI.OUTLINE)
+		_body.add_child(header)
+		var hv := UI.hbox(12)
+		header.add_child(hv)
+		var avatar := _make_avatar(str(meta["icon"]), Color(str(meta["color"])), 44)
+		hv.add_child(avatar)
+		var hcol := UI.vbox(2)
+		hcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hv.add_child(hcol)
+		hcol.add_child(UI.label(_thread_from, 18, UI.TEXT, true))
+		hcol.add_child(UI.label(str(meta["subtitle"]), 12, UI.MUTED))
+
+		var msgs: Array = threads.get(_thread_from, [])
+		_body.add_child(UI.label("%d message%s" % [msgs.size(), "" if msgs.size() == 1 else "s"], 11, UI.MUTED, true))
+
+		if msgs.is_empty():
+			_body.add_child(_empty_state("No messages in this conversation yet.", "New updates from this contact will appear here."))
+		else:
+			for i in range(msgs.size()):
+				var msg: Dictionary = msgs[i]
+				var is_latest := i == msgs.size() - 1
+				var panel := UI.panel(UI.SURFACE2 if is_latest else UI.SURFACE, 14, 12, UI.GOLD if is_latest else UI.OUTLINE)
+				_body.add_child(panel)
+				var pv := UI.vbox(6)
+				panel.add_child(pv)
+
+				var meta_row := UI.hbox(8)
+				pv.add_child(meta_row)
+				var from_lbl := UI.label(_thread_from, 11, Color(str(meta["color"])), true)
+				meta_row.add_child(from_lbl)
+				meta_row.add_child(UI.spacer())
+				meta_row.add_child(UI.label(str(msg.get("date", "")), 11, UI.MUTED))
+
+				pv.add_child(UI.wrapped_label(str(msg.get("text", "")), 14, UI.TEXT))
+
+				if is_latest:
+					var tag := UI.label("LATEST", 10, UI.GOLD, true)
+					pv.add_child(tag)
+		return
+
+	# Inbox list
+	var unread := _unread_count()
+	var title_row := UI.hbox(8)
+	_body.add_child(title_row)
+	title_row.add_child(UI.label("INBOX", 12, UI.MUTED, true))
+	title_row.add_child(UI.spacer())
+	if unread > 0:
+		title_row.add_child(UI.label("%d unread" % unread, 12, UI.GOLD, true))
+	else:
+		title_row.add_child(UI.label("All caught up", 12, UI.MUTED))
+
 	if threads.is_empty():
-		_body.add_child(UI.label("No messages yet.", 14, UI.MUTED))
-	for sender in threads.keys():
-		var last: Dictionary = threads[sender][threads[sender].size() - 1]
-		var row := UI.panel(UI.SURFACE, 12, 10, UI.OUTLINE)
+		_body.add_child(_empty_state("No messages yet", "When your season starts, messages from the board, staff, media, and agents will show up here."))
+		return
+
+	# Show unread threads first, then read; preserve original order within groups.
+	var senders: Array = threads.keys()
+	var ordered: Array = []
+	for s in senders:
+		if _is_thread_unread(str(s), threads):
+			ordered.append(s)
+	for s in senders:
+		if not _is_thread_unread(str(s), threads):
+			ordered.append(s)
+
+	for sender in ordered:
+		var sender_name := str(sender)
+		var meta := _sender_meta(sender_name)
+		var msgs: Array = threads[sender_name]
+		var last: Dictionary = msgs[msgs.size() - 1]
+		var unread_thread := _is_thread_unread(sender_name, threads)
+
+		var row := UI.panel(UI.SURFACE2 if unread_thread else UI.SURFACE, 12, 10, UI.GOLD if unread_thread else UI.OUTLINE)
+		row.custom_minimum_size = Vector2(0, 74)
 		_body.add_child(row)
+
 		var rv := UI.hbox(10)
 		row.add_child(rv)
-		var col := UI.vbox(2)
+
+		var avatar := _make_avatar(str(meta["icon"]), Color(str(meta["color"])), 42)
+		rv.add_child(avatar)
+
+		var col := UI.vbox(3)
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rv.add_child(col)
-		col.add_child(UI.label(sender, 15, UI.TEXT, true))
-		var preview: String = str(last["text"])
-		if preview.length() > 48:
-			preview = preview.substr(0, 48) + "…"
-		col.add_child(UI.label(preview, 12, UI.MUTED))
-		rv.add_child(UI.label(str(threads[sender].size()), 13, UI.GOLD, true))
-		var b := Button.new()
-		b.flat = true
-		b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		row.add_child(b)
-		b.pressed.connect(func(): _thread_from = sender; _open_app("messages"))
+
+		var top_line := UI.hbox(6)
+		col.add_child(top_line)
+		var name_lbl := UI.label(sender_name, 15, UI.TEXT, true)
+		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_lbl.clip_text = true
+		top_line.add_child(name_lbl)
+		top_line.add_child(UI.label(str(last.get("date", "")), 10, UI.MUTED))
+
+		var preview: String = str(last.get("text", ""))
+		preview = preview.replace("\n", " ")
+		if preview.length() > 52:
+			preview = preview.substr(0, 52) + "…"
+		var preview_lbl := UI.label(preview, 12, UI.MUTED if not unread_thread else UI.TEXT)
+		preview_lbl.clip_text = true
+		col.add_child(preview_lbl)
+
+		var bottom_line := UI.hbox(6)
+		col.add_child(bottom_line)
+		bottom_line.add_child(UI.label(str(meta["subtitle"]), 10, UI.MUTED))
+		bottom_line.add_child(UI.spacer())
+		if unread_thread:
+			bottom_line.add_child(_make_unread_badge())
+		bottom_line.add_child(UI.label("%d" % msgs.size(), 11, UI.GOLD if unread_thread else UI.MUTED, true))
+
+		var open_btn := Button.new()
+		open_btn.text = ""
+		open_btn.flat = true
+		open_btn.focus_mode = Control.FOCUS_NONE
+		open_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		open_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		row.add_child(open_btn)
+		open_btn.pressed.connect(func(): _open_thread(sender_name))
 
 
 func _build_news() -> void:
-	for item in _career.news.slice(0, 40):
-		var panel := UI.panel(UI.SURFACE, 12, 10, UI.OUTLINE)
+	_body.add_child(UI.label("LATEST UPDATES", 12, UI.MUTED, true))
+	if _career.news.is_empty():
+		_body.add_child(_empty_state("No news yet", "Match reports, board updates, and season headlines will appear here.", "≡"))
+		return
+	for i in range(mini(40, _career.news.size())):
+		var item: Dictionary = _career.news[i]
+		var panel := UI.panel(UI.SURFACE2 if i == 0 else UI.SURFACE, 14, 10, UI.OUTLINE)
 		_body.add_child(panel)
-		var v := UI.vbox(2)
+		var v := UI.vbox(4)
 		panel.add_child(v)
-		v.add_child(UI.label(str(item["date"]), 11, UI.GOLD))
-		v.add_child(UI.wrapped_label(str(item["text"]), 14, UI.TEXT))
+		var top := UI.hbox(8)
+		v.add_child(top)
+		top.add_child(UI.label(str(item.get("date", "")), 11, UI.GOLD, true))
+		if i == 0:
+			top.add_child(UI.spacer())
+			top.add_child(UI.label("LATEST", 10, UI.MUTED, true))
+		v.add_child(UI.wrapped_label(str(item.get("text", "")), 14, UI.TEXT))
 
 
 func _build_bank() -> void:

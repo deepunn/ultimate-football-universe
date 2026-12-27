@@ -6,17 +6,32 @@ extends RefCounted
 const AppSettings = preload("res://scripts/core/app_settings.gd")
 const AudioLibrary = preload("res://scripts/core/audio_library.gd")
 
-static var BG := Color("0E1116")
-static var SURFACE := Color("161A21")
-static var SURFACE2 := Color("1F242D")
-static var SURFACE3 := Color("2A303C")
+static var BG := Color("0C1015")
+static var SURFACE := Color("151A22")
+static var SURFACE2 := Color("1D232D")
+static var SURFACE3 := Color("27303B")
 static var GOLD := Color("D4AF37")
 static var GREEN := Color("2E7D32")
 static var GREEN_LIGHT := Color("43A047")
 static var TEXT := Color("E8EAED")
-static var MUTED := Color("9AA3B2")
-static var RED := Color("E53935")
-static var OUTLINE := Color("3A4150")
+static var MUTED := Color("98A2B1")
+static var RED := Color("E05A57")
+static var OUTLINE := Color("343C48")
+
+# Typography scale (px) for consistent hierarchy across screens.
+const FONT_SIZE_CAPTION := 12
+const FONT_SIZE_BODY := 15
+const FONT_SIZE_LABEL := 17
+const FONT_SIZE_TITLE := 22
+const FONT_SIZE_HERO := 34
+
+# Spacing / radius tokens (additive helpers; existing call sites unchanged).
+const RADIUS_SM := 8
+const RADIUS_MD := 12
+const RADIUS_LG := 16
+const PAD_SM := 10
+const PAD_MD := 16
+const PAD_LG := 24
 
 const FONT_BODY := "res://assets/fonts/Barlow-Regular.ttf"
 const FONT_BODY_MEDIUM := "res://assets/fonts/Barlow-Medium.ttf"
@@ -53,6 +68,13 @@ static func _load_font(path: String, fallback_weight: int) -> Font:
 static func apply_palette(mode: String) -> void:
 	## Applies a colour mode ("default", "colourblind", "high_contrast").
 	var p: Dictionary = AppSettings.palette(mode)
+	# Refined studio default palette; accessibility palettes remain source-of-truth.
+	if mode == "default":
+		p = {
+			"bg": Color("0C1015"), "surface": Color("151A22"), "surface2": Color("1D232D"), "surface3": Color("27303B"),
+			"gold": Color("D4AF37"), "green": Color("2E7D32"), "green_light": Color("43A047"),
+			"text": Color("E8EAED"), "muted": Color("98A2B1"), "red": Color("E05A57"), "outline": Color("343C48"),
+		}
 	BG = p["bg"]
 	SURFACE = p["surface"]
 	SURFACE2 = p["surface2"]
@@ -111,10 +133,24 @@ static func wrapped_label(text: String, size: int = 15, color = null) -> Label:
 	return l
 
 
+static func caption(text: String, color = null) -> Label:
+	return label(text, FONT_SIZE_CAPTION, MUTED if color == null else color, false)
+
+
+static func section_title(text: String, color = null) -> Label:
+	var l := label(text, FONT_SIZE_CAPTION, MUTED if color == null else color, true)
+	l.uppercase = true
+	return l
+
+
+static func title_label(text: String, color = null) -> Label:
+	return label(text, FONT_SIZE_TITLE, TEXT if color == null else color, true)
+
+
 static func _button_style(bg: Color, border: Color = Color.TRANSPARENT) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.set_corner_radius_all(10)
+	sb.set_corner_radius_all(RADIUS_MD)
 	sb.border_color = border
 	sb.set_border_width_all(1 if border.a > 0.0 else 0)
 	sb.content_margin_left = 18
@@ -128,22 +164,22 @@ static func button(text: String, cb: Callable = Callable(), accent: bool = false
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0, min_h)
-	b.add_theme_font_size_override("font_size", 17)
+	b.add_theme_font_size_override("font_size", FONT_SIZE_LABEL)
 	b.add_theme_font_override("font", bold_font())
 	b.focus_mode = Control.FOCUS_NONE
 	if accent:
-		b.add_theme_stylebox_override("normal", _button_style(GOLD))
-		b.add_theme_stylebox_override("hover", _button_style(Color("E3C35A")))
-		b.add_theme_stylebox_override("pressed", _button_style(Color("B8962E")))
-		b.add_theme_stylebox_override("disabled", _button_style(Color("4A4535")))
+		b.add_theme_stylebox_override("normal", _button_style(GOLD, Color("E3C766")))
+		b.add_theme_stylebox_override("hover", _button_style(Color("DFC458"), Color("F0D97A")))
+		b.add_theme_stylebox_override("pressed", _button_style(Color("B9962D"), Color("CFAF45")))
+		b.add_theme_stylebox_override("disabled", _button_style(Color("4A4535"), Color("5A5442")))
 		b.add_theme_color_override("font_color", BG)
 		b.add_theme_color_override("font_hover_color", BG)
 		b.add_theme_color_override("font_pressed_color", BG)
 		b.add_theme_color_override("font_disabled_color", Color("8A8468"))
 	else:
 		b.add_theme_stylebox_override("normal", _button_style(SURFACE2, OUTLINE))
-		b.add_theme_stylebox_override("hover", _button_style(SURFACE3, OUTLINE))
-		b.add_theme_stylebox_override("pressed", _button_style(Color("151920"), OUTLINE))
+		b.add_theme_stylebox_override("hover", _button_style(SURFACE3, Color("4A5566")))
+		b.add_theme_stylebox_override("pressed", _button_style(Color("141920"), OUTLINE))
 		b.add_theme_stylebox_override("disabled", _button_style(SURFACE, Color("262C36")))
 		b.add_theme_color_override("font_color", TEXT)
 		b.add_theme_color_override("font_hover_color", TEXT)
@@ -275,6 +311,11 @@ static func panel(bg = null, radius: int = 14, pad: int = 16, border: Color = Co
 	sb.content_margin_bottom = pad
 	p.add_theme_stylebox_override("panel", sb)
 	return p
+
+
+static func card(pad: int = PAD_MD) -> PanelContainer:
+	## Standard content card with consistent surface, border and radius.
+	return panel(SURFACE, RADIUS_LG, pad, OUTLINE)
 
 
 static func hbox(sep: int = 12) -> HBoxContainer:

@@ -34,7 +34,7 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 			attrs.append(str(a))
 	var intensity: float = float(def["intensity"])
 	var report := {"focus": focus, "improved": [], "declined": [], "injuries": [], "morale": 0, "fitness": 0}
-	if club == null:
+	if club == null or world == null or rng == null:
 		return report
 	var coach: float = clampf(float(club.reputation) / 70.0, 0.55, 1.35) * clampf(facility_mult, 0.5, 2.5)
 	var xi: Array = club.best_xi(world.players)
@@ -45,22 +45,25 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 		if not world.players.has(pid):
 			continue
 		var p = world.players[pid]
+		if p == null:
+			continue
 		var playing: float = 1.2 if xi_set.has(pid) else 0.8
 		# Fitness: hard sessions tire, recovery restores.
 		if focus == "rest":
 			p.fitness = mini(100, int(p.fitness) + rng.range_i(6, 12))
 			p.morale = mini(100, int(p.morale) + 1)
 			report["fitness"] += 8
-		else:
-			p.fitness = maxi(35, int(p.fitness) - rng.range_i(2, int(3 + intensity * 4)))
-			report["fitness"] -= 3
+			# Recovery week: no training injury risk and no progression roll.
+			continue
+		p.fitness = maxi(35, int(p.fitness) - rng.range_i(2, int(3 + intensity * 4)))
+		report["fitness"] -= 3
 		# Injury risk grows with intensity and low fitness.
 		var inj_risk: float = 0.004 * intensity * (1.6 - float(p.fitness) / 100.0) * (1.4 - float(p.attr("natural_fitness")) / 130.0)
-		if rng.chance(clampf(inj_risk, 0.0, 0.05)):
+		if int(p.injury_days) <= 0 and rng.chance(clampf(inj_risk, 0.0, 0.05)):
 			p.injury_days = rng.range_i(4, 21)
 			report["injuries"].append(p.id)
 			continue
-		if attrs.is_empty() or p.injury_days > 0:
+		if attrs.is_empty() or int(p.injury_days) > 0:
 			continue
 		# Development chance.
 		var age_factor := 1.0
@@ -76,30 +79,43 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 			age_factor = 0.15
 		else:
 			age_factor = -0.35
-		var headroom: float = clampf(float(p.potential - p.overall) / 20.0, -0.2, 1.2)
+		var headroom: float = clampf(float(int(p.potential) - int(p.overall)) / 20.0, -0.2, 1.2)
 		var prof: float = float(p.personality.get("professionalism", 50)) / 70.0
 		var chance: float = 0.30 * age_factor * (0.5 + headroom) * prof * coach * playing
-		if rng.chance(clampf(chance, 0.0, 0.9)):
+		if age_factor > 0.0 and int(p.overall) < int(p.potential) and rng.chance(clampf(chance, 0.0, 0.9)):
 			var key: String = attrs[rng.range_i(0, attrs.size() - 1)]
 			var before: int = int(p.attr(key))
-			if before < 99:
+			if before < 99 and before < int(p.potential):
 				p.set_attr(key, before + 1)
-				p.overall = p.compute_overall()
-				p.recompute_value()
-				report["improved"].append([p.id, key, before, before + 1])
+				var new_overall: int = p.compute_overall()
+				if new_overall <= int(p.potential) + 1:
+					p.overall = new_overall
+					p.recompute_value()
+					report["improved"].append([p.id, key, before, before + 1])
+				else:
+					# Safety: never let training push a player far beyond potential.
+					p.set_attr(key, before)
+					p.overall = p.compute_overall()
 		elif age_factor < 0.0 and rng.chance(0.12):
 			var phys: Array = ["pace", "acceleration", "stamina", "agility", "jumping", "balance"]
-			var key2: String = phys[rng.range_i(0, phys.size() - 1)]
-			var b2: int = int(p.attr(key2))
-			if b2 > 20:
-				p.set_attr(key2, b2 - 1)
-				p.overall = p.compute_overall()
-				report["declined"].append([p.id, key2, b2, b2 - 1])
+			var valid_phys: Array = []
+			for pk in phys:
+				if PlayerData.ATTR_INDEX.has(str(pk)):
+					valid_phys.append(str(pk))
+			if not valid_phys.is_empty():
+				var key2: String = valid_phys[rng.range_i(0, valid_phys.size() - 1)]
+				var b2: int = int(p.attr(key2))
+				if b2 > 20:
+					p.set_attr(key2, b2 - 1)
+					p.overall = p.compute_overall()
+					p.recompute_value()
+					report["declined"].append([p.id, key2, b2, b2 - 1])
 	# Morale: recovery and wins help, brutal weeks hurt.
 	var morale_delta := 1 if focus == "rest" else 0
 	for pid in club.player_ids:
 		if world.players.has(pid):
 			var pl = world.players[pid]
-			pl.morale = clampi(int(pl.morale) + morale_delta, 10, 100)
+			if pl != null:
+				pl.morale = clampi(int(pl.morale) + morale_delta, 10, 100)
 	report["morale"] = morale_delta
 	return report

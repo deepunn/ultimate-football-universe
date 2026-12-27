@@ -254,7 +254,7 @@ func _make_view(_mode: String = "2d") -> void:
 	if _is_interactive():
 		_match.pause_at(_halftime_pause_minute())
 	if _cam_btn != null:
-		_cam_btn.visible = true
+		_cam_btn.visible = false
 		_cam_btn.text = _cam_label(_match.camera_mode())
 	if _toggle_btn != null:
 		_toggle_btn.text = _camera_label()
@@ -348,114 +348,154 @@ func _build_overlay() -> void:
 	# ---------- top left: competition, weather and view controls ----------
 	var tl := MarginContainer.new()
 	tl.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	tl.add_theme_constant_override("margin_left", 18)
-	tl.add_theme_constant_override("margin_top", 12)
+	tl.add_theme_constant_override("margin_left", 14)
+	tl.add_theme_constant_override("margin_top", 100)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(tl)
-	var tl_v := UI.vbox(5)
+	var tl_v := UI.vbox(4)
 	tl_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tl.add_child(tl_v)
-	var comp_panel := _styled_panel(Color(bg.r, bg.g, bg.b, 0.93), 6, 10, 5, UI.OUTLINE)
+	var comp_panel := _styled_panel(Color(bg.r, bg.g, bg.b, 0.94), 8, 10, 5, UI.OUTLINE)
 	comp_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	tl_v.add_child(comp_panel)
 	var comp_row := UI.hbox(7)
 	comp_panel.add_child(comp_row)
 	var comp_bar := ColorRect.new()
 	comp_bar.color = accent
-	comp_bar.custom_minimum_size = Vector2(3, 16)
+	comp_bar.custom_minimum_size = Vector2(3, 18)
 	comp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	comp_row.add_child(comp_bar)
+	var comp_v := UI.vbox(0)
+	comp_row.add_child(comp_v)
+	var comp_kicker := UI.label(I18N.tr2("MATCHDAY", "MAÇ GÜNÜ"), 8, UI.MUTED, true)
+	comp_v.add_child(comp_kicker)
 	_comp_lbl = UI.label(_comp_name.to_upper(), 12, accent, true)
-	comp_row.add_child(_comp_lbl)
+	comp_v.add_child(_comp_lbl)
 	var weather: Dictionary = _result.get("weather", {})
 	if not weather.is_empty():
-		_weather_lbl = UI.label("· %s %d°" % [str(weather.get("label", "Clear")).to_upper(), int(weather.get("temp_c", 15))], 10, UI.MUTED, true)
+		var w_sep := ColorRect.new()
+		w_sep.color = Color(1, 1, 1, 0.10)
+		w_sep.custom_minimum_size = Vector2(1, 18)
+		w_sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		comp_row.add_child(w_sep)
+		_weather_lbl = UI.label("%s %d°" % [str(weather.get("label", "Clear")).to_upper(), int(weather.get("temp_c", 15))], 10, UI.MUTED, true)
+		_weather_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		comp_row.add_child(_weather_lbl)
 	var view_row := UI.hbox(5)
 	view_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tl_v.add_child(view_row)
-	_toggle_btn = _hud_btn(_camera_label(), Callable(self, "_on_toggle_view"), 0, 11)
+	_toggle_btn = _hud_btn(_camera_label(), Callable(self, "_on_toggle_view"), 0, 10)
+	_toggle_btn.tooltip_text = I18N.tr2("Cycle camera preset", "Kamera açısını değiştir")
 	view_row.add_child(_toggle_btn)
-	_cam_btn = _hud_btn(I18N.t("CAM · BROADCAST"), Callable(self, "_on_camera"), 0, 11)
-	_cam_btn.visible = true
+	_cam_btn = _hud_btn(I18N.t("CAM · BROADCAST"), Callable(self, "_on_camera"), 0, 10)
+	_cam_btn.visible = false
+	_cam_btn.tooltip_text = I18N.tr2("Cycle camera preset", "Kamera açısını değiştir")
 	view_row.add_child(_cam_btn)
 
 	# ---------- top right: broadcast scoreboard + touchline buttons ----------
 	var top_right := HBoxContainer.new()
 	top_right.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_right.offset_left = 18.0
-	top_right.offset_right = -18.0
+	top_right.offset_left = 14.0
+	top_right.offset_right = -14.0
 	top_right.offset_top = 10.0
-	top_right.offset_bottom = 86.0
+	top_right.offset_bottom = 96.0
 	top_right.alignment = BoxContainer.ALIGNMENT_END
 	top_right.add_theme_constant_override("separation", 8)
 	top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(top_right)
 	top_right.add_child(UI.spacer())
 
-	var sb := _styled_panel(Color(bg.r, bg.g, bg.b, 0.96), 8, 12, 6, accent, 3)
+	var sb := _styled_panel(Color(bg.r, bg.g, bg.b, 0.96), 10, 10, 7, accent, 3)
 	sb.mouse_filter = Control.MOUSE_FILTER_STOP
 	top_right.add_child(sb)
-	var sbv := UI.vbox(1)
+	var sbv := UI.vbox(4)
 	sb.add_child(sbv)
+	var meta_row := UI.hbox(6)
+	meta_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	sbv.add_child(meta_row)
+	var live_dot := ColorRect.new()
+	live_dot.color = accent
+	live_dot.custom_minimum_size = Vector2(6, 6)
+	live_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	live_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meta_row.add_child(live_dot)
+	_live_lbl = UI.label(I18N.t("LIVE"), 9, accent, true)
+	_live_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	meta_row.add_child(_live_lbl)
 	var row := UI.hbox(8)
-	sb.add_child(row)
-	_add_crest(row, _home_club, _club_color(_home_club, UI.GREEN), 28)
-	_home_lbl = UI.label(str(_result.get("home_name", "Home")), 18, Color.WHITE, true)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	sbv.add_child(row)
+	_add_crest(row, _home_club, _club_color(_home_club, UI.GREEN), 30)
+	_home_lbl = UI.label(str(_result.get("home_name", "Home")), 16, Color.WHITE, true)
 	_home_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_home_lbl.custom_minimum_size = Vector2(96, 0)
+	_home_lbl.custom_minimum_size = Vector2(92, 0)
 	_home_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_home_lbl.clip_text = true
+	_home_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(_home_lbl)
 	var score_col := UI.vbox(0)
-	score_col.custom_minimum_size = Vector2(84, 0)
+	score_col.custom_minimum_size = Vector2(86, 0)
 	row.add_child(score_col)
-	_score_lbl = UI.label("0 - 0", 25, Color.WHITE, true)
+	_score_lbl = UI.label("0 - 0", 28, Color.WHITE, true)
 	_score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_col.add_child(_score_lbl)
-	var clock_row := UI.hbox(5)
-	clock_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	score_col.add_child(clock_row)
-	_minute_lbl = UI.label("0'", 14, accent, true)
-	clock_row.add_child(_minute_lbl)
-	_live_lbl = UI.label(I18N.t("LIVE"), 10, accent, true)
-	_live_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	clock_row.add_child(_live_lbl)
-	_away_lbl = UI.label(str(_result.get("away_name", "Away")), 18, Color.WHITE, true)
-	_away_lbl.custom_minimum_size = Vector2(96, 0)
+	_minute_lbl = UI.label("0'", 13, accent, true)
+	_minute_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	score_col.add_child(_minute_lbl)
+	_away_lbl = UI.label(str(_result.get("away_name", "Away")), 16, Color.WHITE, true)
+	_away_lbl.custom_minimum_size = Vector2(92, 0)
 	_away_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_away_lbl.clip_text = true
+	_away_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	row.add_child(_away_lbl)
-	_add_crest(row, _away_club, _club_color(_away_club, UI.RED), 28)
+	_add_crest(row, _away_club, _club_color(_away_club, UI.RED), 30)
 
 	var live_col := UI.vbox(4)
 	live_col.alignment = BoxContainer.ALIGNMENT_CENTER
 	live_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_right.add_child(live_col)
-	_live_tactics_btn = _hud_btn(I18N.t("CHANGE TACTICS"), Callable(self, "_open_tactics_modal"), 148, 11, true)
+	_live_tactics_btn = _hud_btn(I18N.t("TACTICS"), Callable(self, "_open_tactics_modal"), 118, 11, true)
+	_live_tactics_btn.tooltip_text = I18N.tr2("Adjust shape and instructions for this match", "Bu maç için diziliş ve talimatları ayarla")
 	live_col.add_child(_live_tactics_btn)
-	_live_shout_btn = _hud_btn(I18N.t("SHOUT AT PLAYERS"), Callable(self, "_on_shout_players"), 148, 11, true)
+	_live_shout_btn = _hud_btn(I18N.t("SHOUT"), Callable(self, "_on_shout_players"), 118, 11, true)
+	_live_shout_btn.tooltip_text = I18N.tr2("Give a quick touchline message", "Kenardan hızlı bir mesaj ver")
 	live_col.add_child(_live_shout_btn)
 
 	# ---------- goal / action banner ----------
-	_goal_banner = UI.label("", 42, accent, true)
+	_goal_banner = Label.new()
+	_goal_banner.text = ""
 	_goal_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_goal_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_goal_banner.offset_top = 128
-	_goal_banner.offset_left = -400
-	_goal_banner.offset_right = 400
+	_goal_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_goal_banner.offset_top = 118
+	_goal_banner.offset_left = 24
+	_goal_banner.offset_right = -24
+	_goal_banner.offset_bottom = 168
 	_goal_banner.modulate.a = 0.0
 	_goal_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_goal_banner.add_theme_font_override("font", UI.bold_font())
+	_goal_banner.add_theme_font_size_override("font_size", 28)
+	_goal_banner.add_theme_color_override("font_color", Color.WHITE)
+	_goal_banner.add_theme_stylebox_override("normal", _panel_style(Color(bg.r, bg.g, bg.b, 0.92), 10, 18, 8, accent, 2))
+	_goal_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_goal_banner.visible = false
 	overlay.add_child(_goal_banner)
 
-	_live_notice_lbl = UI.label("", 14, UI.GOLD, true)
+	_live_notice_lbl = Label.new()
+	_live_notice_lbl.text = ""
 	_live_notice_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_live_notice_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_live_notice_lbl.offset_top = 188
-	_live_notice_lbl.offset_left = -360
-	_live_notice_lbl.offset_right = 360
+	_live_notice_lbl.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_live_notice_lbl.offset_top = 172
+	_live_notice_lbl.offset_left = 40
+	_live_notice_lbl.offset_right = -40
+	_live_notice_lbl.offset_bottom = 206
 	_live_notice_lbl.modulate.a = 0.0
 	_live_notice_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_live_notice_lbl.add_theme_font_override("font", UI.bold_font())
+	_live_notice_lbl.add_theme_font_size_override("font_size", 12)
+	_live_notice_lbl.add_theme_color_override("font_color", UI.GOLD)
+	_live_notice_lbl.add_theme_stylebox_override("normal", _panel_style(Color(0.06, 0.08, 0.10, 0.94), 8, 14, 6, UI.OUTLINE))
+	_live_notice_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_live_notice_lbl.visible = false
 	overlay.add_child(_live_notice_lbl)
 
 	# ---------- bottom: own XI strip + ticker + controls ----------
@@ -465,59 +505,77 @@ func _build_overlay() -> void:
 	bottom.anchor_right = 1.0
 	bottom.anchor_top = 1.0
 	bottom.anchor_bottom = 1.0
-	bottom.offset_left = 16.0
-	bottom.offset_right = -16.0
+	bottom.offset_left = 14.0
+	bottom.offset_right = -14.0
 	bottom.offset_top = -10.0
 	bottom.offset_bottom = -10.0
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(bottom)
 
-	_xi_panel = _styled_panel(Color(0.04, 0.06, 0.08, 0.94), 8, 6, 5, UI.OUTLINE)
+	_xi_panel = _styled_panel(Color(0.04, 0.06, 0.08, 0.94), 10, 8, 6, UI.OUTLINE)
 	_xi_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	bottom.add_child(_xi_panel)
+	var xi_wrap := UI.vbox(4)
+	_xi_panel.add_child(xi_wrap)
+	var xi_head := UI.hbox(8)
+	xi_wrap.add_child(xi_head)
+	var xi_title := UI.label(I18N.tr2("YOUR XI", "İLK 11'İN"), 10, accent, true)
+	xi_head.add_child(xi_title)
+	var xi_hint := UI.label(I18N.tr2("Tap a player for shout or substitution", "Seslenmek veya oyuncu değiştirmek için dokun"), 10, UI.MUTED)
+	xi_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	xi_hint.clip_text = true
+	xi_head.add_child(xi_hint)
 	var xi_scroll := ScrollContainer.new()
 	xi_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	xi_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	xi_scroll.custom_minimum_size = Vector2(0, 48)
 	xi_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	xi_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	_xi_panel.add_child(xi_scroll)
+	xi_wrap.add_child(xi_scroll)
 	_xi_row = UI.hbox(4)
 	_xi_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	xi_scroll.add_child(_xi_row)
 
-	var ticker_panel := _styled_panel(Color(0.05, 0.07, 0.09, 0.93), 10, 8, 6, UI.OUTLINE)
+	var ticker_panel := _styled_panel(Color(0.05, 0.07, 0.09, 0.94), 12, 10, 7, UI.OUTLINE)
 	ticker_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	bottom.add_child(ticker_panel)
-	var ticker_v := UI.vbox(4)
+	var ticker_v := UI.vbox(5)
 	ticker_panel.add_child(ticker_v)
 	var ticker_h := UI.hbox(6)
 	ticker_v.add_child(ticker_h)
-	_event_lbl = UI.label("Santra" if I18N.lang == "tr" else "Kick-off", 15, UI.TEXT, true)
+	var feed_tag := PanelContainer.new()
+	feed_tag.add_theme_stylebox_override("panel", _panel_style(Color(accent.r, accent.g, accent.b, 0.16), 6, 8, 4, Color(accent.r, accent.g, accent.b, 0.35)))
+	feed_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ticker_h.add_child(feed_tag)
+	var feed_tag_lbl := UI.label(I18N.tr2("LIVE FEED", "CANLI AKIŞ"), 9, accent, true)
+	feed_tag.add_child(feed_tag_lbl)
+	_event_lbl = UI.label(I18N.tr2("Kick-off", "Santra"), 14, UI.TEXT, true)
 	_event_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_event_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_event_lbl.clip_text = true
 	_event_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	ticker_h.add_child(_event_lbl)
-	_pause_btn = _hud_btn(I18N.t("PAUSE"), Callable(self, "_on_toggle_pause"))
+	_pause_btn = _hud_btn(I18N.t("PAUSE"), Callable(self, "_on_toggle_pause"), 0, 11)
 	ticker_h.add_child(_pause_btn)
-	_speed_btn = _hud_btn("%s 1x" % I18N.t("SPEED"), Callable(self, "_on_cycle_speed"))
+	_speed_btn = _hud_btn("%s 1x" % I18N.t("SPEED"), Callable(self, "_on_cycle_speed"), 0, 11)
 	ticker_h.add_child(_speed_btn)
-	_replay_btn = _hud_btn(I18N.t("REPLAY"), Callable(self, "_on_replay"))
+	_replay_btn = _hud_btn(I18N.t("REPLAY"), Callable(self, "_on_replay"), 0, 11)
 	_replay_btn.disabled = true
+	_replay_btn.tooltip_text = I18N.tr2("Replay the latest key moment", "Son önemli anı tekrar izle")
 	ticker_h.add_child(_replay_btn)
-	_ratings_btn = _hud_btn(I18N.t("RATINGS"), Callable(self, "_on_toggle_ratings"))
+	_ratings_btn = _hud_btn(I18N.t("RATINGS"), Callable(self, "_on_toggle_ratings"), 0, 11)
 	_ratings_btn.visible = false
 	ticker_h.add_child(_ratings_btn)
-	_skip_btn = _hud_btn(I18N.t("SKIP"), Callable(self, "_on_skip"))
+	_skip_btn = _hud_btn(I18N.t("SKIP"), Callable(self, "_on_skip"), 0, 11)
+	_skip_btn.tooltip_text = I18N.tr2("Jump to the next break", "Sonraki duraklamaya atla")
 	ticker_h.add_child(_skip_btn)
 	_continue_btn = UI.button(I18N.t("CONTINUE"), Callable(self, "_on_continue"), true, 36)
 	_continue_btn.add_theme_font_size_override("font_size", 14)
-	_continue_btn.custom_minimum_size = Vector2(128, 36)
+	_continue_btn.custom_minimum_size = Vector2(132, 36)
 	_continue_btn.visible = false
 	ticker_h.add_child(_continue_btn)
-	_stats_lbl = UI.label("", 12, UI.MUTED)
+	_stats_lbl = UI.label("", 11, UI.MUTED)
 	_stats_lbl.visible = false
 	_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ticker_v.add_child(_stats_lbl)
@@ -546,7 +604,7 @@ func _palette(comp: String) -> Array:
 
 func _halftime_pause_minute() -> float:
 	var at1: int = int(_result.get("added_time_1", _result.get("halftime", {}).get("added_time", 0)))
-	return 45.0 + float(maxi(0, at1)) * 0.99
+	return 45.99 if at1 > 0 else 45.0
 
 
 func _minute_text() -> String:
@@ -557,6 +615,8 @@ func _minute_text() -> String:
 		var at1: int = int(_result.get("added_time_1", _result.get("halftime", {}).get("added_time", 0)))
 		var shown: int = clampi(int(ceil((m - 45.0) / 0.99 * float(maxi(1, at1)))), 1, maxi(1, at1))
 		return "45+%d\'" % shown
+	if _second_half_started and m < 46.0:
+		return "46\'"
 	if _second_half_started and m > 90.0:
 		var at2: int = int(_result.get("added_time_2", _result.get("added_time", 0)))
 		var shown2: int = clampi(int(ceil((m - 90.0) / 0.99 * float(maxi(1, at2)))), 1, maxi(1, at2))
@@ -568,7 +628,7 @@ func _score_at(minute: float) -> Vector2i:
 	var h := 0
 	var a := 0
 	for ev in _result.get("events", []):
-		if int(ev.get("minute", 0)) > minute:
+		if float(ev.get("minute", 0)) > minute:
 			break
 		if str(ev.get("type", "")) == "goal":
 			if str(ev.get("team", "home")) == "home":
@@ -586,6 +646,8 @@ func _process(delta: float) -> void:
 	var m_txt: String = _minute_text()
 	if _minute_lbl.text != m_txt:
 		_minute_lbl.text = m_txt
+		var in_stoppage: bool = ("+" in m_txt)
+		_minute_lbl.add_theme_color_override("font_color", UI.GOLD if in_stoppage else _accent)
 	if m_int != _score_last_minute:
 		_score_last_minute = m_int
 		var sc := _score_at(float(_match._minute))
@@ -617,14 +679,18 @@ func _process(delta: float) -> void:
 			_goal_banner.text = _event_lbl.text
 	if _goal_banner_time > 0.0:
 		_goal_banner_time -= delta
+		_goal_banner.visible = true
 		_goal_banner.modulate.a = clampf(_goal_banner_time / 0.6, 0.0, 1.0)
 	else:
 		_goal_banner.modulate.a = 0.0
+		_goal_banner.visible = false
 	if _live_notice_time > 0.0:
 		_live_notice_time -= delta
+		_live_notice_lbl.visible = _live_notice_lbl.text != ""
 		_live_notice_lbl.modulate.a = clampf(_live_notice_time / 0.5, 0.0, 1.0)
 	else:
 		_live_notice_lbl.modulate.a = 0.0
+		_live_notice_lbl.visible = false
 	if m_int != _xi_last_minute:
 		_update_xi_energy()
 
@@ -653,6 +719,7 @@ func _show_live_notice(text: String, color: Color = UI.GOLD) -> void:
 	_live_notice_lbl.text = text
 	_live_notice_lbl.add_theme_color_override("font_color", color)
 	_live_notice_time = 2.4
+	_live_notice_lbl.visible = text != ""
 	_live_notice_lbl.modulate.a = 1.0
 
 
@@ -699,7 +766,7 @@ func _is_interactive() -> bool:
 
 
 func _supports_live() -> bool:
-	return _match_interactive and not _match_finished and not _live_busy
+	return _match_interactive and not _match_finished and not _live_busy and not (_ht_panel != null and _ht_panel.visible)
 
 
 func _on_toggle_pause() -> void:
@@ -716,6 +783,7 @@ func _on_toggle_pause() -> void:
 		_pause_btn.text = I18N.t("PLAY") if _speed_mult <= 0.01 else I18N.t("PAUSE")
 	if _speed_btn != null:
 		_speed_btn.text = "%s %sx" % [I18N.t("SPEED"), _speed_label(_speed_mult)]
+	_sync_status_badge()
 
 
 func _speed_label(v: float) -> String:
@@ -739,6 +807,26 @@ func _on_cycle_speed() -> void:
 		_speed_btn.text = "%s %sx" % [I18N.t("SPEED"), _speed_label(_speed_mult)]
 	if _pause_btn != null:
 		_pause_btn.text = I18N.t("PAUSE")
+	_sync_status_badge()
+
+
+func _sync_status_badge() -> void:
+	if _live_lbl == null:
+		return
+	if _match_finished:
+		_live_lbl.text = "FT"
+		_live_lbl.add_theme_color_override("font_color", UI.MUTED)
+		return
+	if _ht_panel != null and _ht_panel.visible:
+		_live_lbl.text = "HT"
+		_live_lbl.add_theme_color_override("font_color", UI.GOLD)
+		return
+	if _speed_mult <= 0.01:
+		_live_lbl.text = I18N.tr2("PAUSED", "DURAKLATILDI")
+		_live_lbl.add_theme_color_override("font_color", UI.GOLD)
+		return
+	_live_lbl.text = I18N.t("LIVE")
+	_live_lbl.add_theme_color_override("font_color", _accent)
 
 
 func _on_skip() -> void:
@@ -757,6 +845,18 @@ func _update_live_controls() -> void:
 		_live_shout_btn.visible = show_btns
 		_live_tactics_btn.disabled = not live_ok
 		_live_shout_btn.disabled = not live_ok
+		var why := ""
+		if not live_ok:
+			if _match_finished:
+				why = I18N.tr2("Match finished", "Maç bitti")
+			elif at_ht:
+				why = I18N.tr2("Available after the second half starts", "İkinci yarı başlayınca kullanılabilir")
+			elif _live_busy:
+				why = I18N.tr2("Applying change...", "Değişiklik uygulanıyor...")
+			else:
+				why = I18N.tr2("Not available right now", "Şu anda kullanılamaz")
+		_live_tactics_btn.tooltip_text = why if why != "" else I18N.tr2("Adjust shape and instructions for this match", "Bu maç için diziliş ve talimatları ayarla")
+		_live_shout_btn.tooltip_text = why if why != "" else I18N.tr2("Give a quick touchline message", "Kenardan hızlı bir mesaj ver")
 
 
 func _apply_live_change(changes: Array) -> bool:
@@ -775,6 +875,13 @@ func _apply_live_change(changes: Array) -> bool:
 	_result = payload
 	if _match != null and _match.has_method("refresh_result"):
 		_match.refresh_result(_result, true)
+		if not _second_half_started and _is_interactive():
+			var new_pause := _halftime_pause_minute()
+			_match.pause_at(new_pause)
+			# If re-sim changed stoppage length, resume until the new pause point.
+			if bool(_match._paused) and float(_match._minute) < new_pause and not bool(_match._finished):
+				_match._paused = false
+				_match._halted_sent = false
 	_score_dirty = true
 	_refresh_score_now()
 	if _result.has("stamina"):
@@ -785,12 +892,16 @@ func _apply_live_change(changes: Array) -> bool:
 
 
 func _current_user_lineup() -> Array:
+	# Interactive halftime payload already carries the authoritative on-pitch lineup.
+	if _result.has("halftime"):
+		var ht: Dictionary = _result.get("halftime", {})
+		var arr_ht: Array = (ht.get("lineup", []) as Array).duplicate()
+		if not arr_ht.is_empty():
+			return arr_ht
 	var lu: Dictionary = _result.get("lineups", {})
 	var arr: Array = []
 	if lu.has(_user_side):
 		arr = (lu[_user_side] as Array).duplicate()
-	if arr.is_empty() and _result.has("halftime"):
-		arr = (_result["halftime"].get("lineup", []) as Array).duplicate()
 	var cutoff: int = _live_cutoff()
 	for ev in _result.get("events", []):
 		if str(ev.get("type", "")) != "sub" or str(ev.get("team", "")) != _user_side:
@@ -924,6 +1035,9 @@ func _refresh_xi_strip() -> void:
 	var lineup: Array = _current_user_lineup()
 	if lineup.is_empty() and _result.has("halftime"):
 		lineup = (_result["halftime"].get("lineup", []) as Array).duplicate()
+	var form_txt := _live_formation if _live_formation != "" else str(_user_club.formation)
+	var subs_used_now: int = _live_subs_used()
+	_xi_panel.tooltip_text = "%s: %s  ·  %s: %d/%d" % [I18N.t("FORMATION"), form_txt, I18N.tr2("Subs", "Değişiklik"), subs_used_now, _ht_max_subs]
 	for pid in lineup:
 		_xi_row.add_child(_build_xi_chip(str(pid)))
 	_xi_last_minute = -1
@@ -1189,16 +1303,23 @@ func _sheet_build_actions(root: VBoxContainer, world) -> void:
 	_sheet_notice_row(root)
 	var row := UI.hbox(10)
 	root.add_child(row)
-	var talk_btn := _sheet_btn("%s  ·  %s" % [I18N.t("CALL OUT"), I18N.t("SHOUT AT PLAYERS")], Callable(self, "_on_sheet_talk"), false, 48)
+	var talk_btn := _sheet_btn(I18N.t("SHOUT AT PLAYERS"), Callable(self, "_on_sheet_talk"), false, 48)
 	talk_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(talk_btn)
 	var sub_btn := _sheet_btn(I18N.t("SUBSTITUTE"), Callable(self, "_on_sheet_sub"), true, 48)
 	sub_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bench_now: Array = _bench_players()
-	sub_btn.disabled = sent_off or bench_now.is_empty() or _live_subs_used() >= _ht_max_subs
-	if bench_now.is_empty():
+	var subs_used_now: int = _live_subs_used()
+	sub_btn.disabled = sent_off or bench_now.is_empty() or subs_used_now >= _ht_max_subs
+	if sent_off:
+		sub_btn.tooltip_text = I18N.tr2("Sent-off players cannot be substituted", "Atılan oyuncu değiştirilemez")
+	elif subs_used_now >= _ht_max_subs:
+		sub_btn.tooltip_text = I18N.tr2("No substitutions left", "Oyuncu değişikliği hakkı kalmadı")
+	elif bench_now.is_empty():
 		sub_btn.tooltip_text = I18N.t("NO BENCH")
 	row.add_child(sub_btn)
+	if subs_used_now > 0 or _ht_max_subs > 0:
+		root.add_child(UI.label(I18N.tr2("Substitutions used: %d / %d", "Kullanılan değişiklik: %d / %d") % [subs_used_now, _ht_max_subs], 11, UI.MUTED))
 
 
 func _sheet_build_talk(root: VBoxContainer) -> void:
@@ -1555,9 +1676,7 @@ func _on_match_halted() -> void:
 		_build_halftime_panel()
 	_ht_panel.visible = true
 	_update_live_controls()
-	if _live_lbl != null:
-		_live_lbl.text = "HT"
-		_live_lbl.add_theme_color_override("font_color", UI.GOLD)
+	_sync_status_badge()
 	if _skip_btn != null:
 		_skip_btn.visible = false
 
@@ -2011,15 +2130,22 @@ func _on_start_second_half() -> void:
 	_live_tactics = _ht_tactics.duplicate()
 	if _ht_panel != null:
 		_ht_panel.visible = false
+	# Ensure play resumes even if user paused before halftime.
+	if _speed_mult <= 0.01:
+		_speed_mult = _resume_speed if _resume_speed > 0.01 else 1.0
+		if _pause_btn != null:
+			_pause_btn.text = I18N.t("PAUSE")
+		if _speed_btn != null:
+			_speed_btn.text = "%s %sx" % [I18N.t("SPEED"), _speed_label(_speed_mult)]
 	if _match != null and _match.has_method("resume_with"):
 		_match.resume_with(full)
-	if _live_lbl != null:
-		_live_lbl.text = I18N.t("LIVE")
-		_live_lbl.add_theme_color_override("font_color", _accent)
+		if _match.has_method("set_speed"):
+			_match.set_speed(_speed_mult)
 	if _skip_btn != null:
 		_skip_btn.visible = true
 	_refresh_xi_strip()
 	_update_live_controls()
+	_sync_status_badge()
 
 func _exit_tree() -> void:
 	_stop_audio()
@@ -2046,9 +2172,7 @@ func _on_finished() -> void:
 	_goal_banner.modulate.a = 0.0
 	if _xi_panel != null:
 		_xi_panel.visible = false
-	if _live_lbl != null:
-		_live_lbl.text = "FT"
-		_live_lbl.add_theme_color_override("font_color", UI.MUTED)
+	_sync_status_badge()
 	_update_live_controls()
 	var has_ratings: bool = not _result.get("player_ratings", []).is_empty()
 	_ratings_btn.visible = has_ratings
@@ -2082,6 +2206,9 @@ func _on_finished() -> void:
 					stats_text += "   ·   Maçın adamı: %s (%.1f)" % [motm_name, motm_rating]
 				else:
 					stats_text += "   ·   MOTM: %s (%.1f)" % [motm_name, motm_rating]
+		var kind := str(_result.get("match_kind", ""))
+		if kind == "cup" and int(_result.get("home_goals", 0)) == int(_result.get("away_goals", 0)):
+			stats_text += "\n" + I18N.tr2("Cup tie level after 90 minutes. Penalties will decide the winner.", "90 dakika sonunda eşitlik. Kazanan penaltılarla belirlenecek.")
 		_stats_lbl.text = stats_text
 	_build_ft_panel()
 
@@ -2275,7 +2402,11 @@ func _build_ft_panel() -> void:
 	var head := UI.hbox(12)
 	root.add_child(head)
 	head.add_child(UI.label(I18N.t("FULL TIME"), 22, UI.GOLD, true))
-	head.add_child(UI.label(_comp_name.to_upper(), 11, UI.MUTED, true))
+	var comp_meta := UI.vbox(0)
+	head.add_child(comp_meta)
+	comp_meta.add_child(UI.label(_comp_name.to_upper(), 11, UI.MUTED, true))
+	var phase_txt := I18N.tr2("90 minutes completed", "90 dakika tamamlandı")
+	comp_meta.add_child(UI.label(phase_txt, 9, UI.MUTED))
 	head.add_child(UI.spacer())
 	var hg: int = int(_result.get("home_goals", 0))
 	var ag: int = int(_result.get("away_goals", 0))
@@ -2288,10 +2419,23 @@ func _build_ft_panel() -> void:
 	var theirs: int = ag if _user_side == "home" else hg
 	var badge_txt := I18N.t("WIN") if ours > theirs else (I18N.t("DRAW") if ours == theirs else I18N.t("LOSS"))
 	var badge_col := UI.GREEN_LIGHT if ours > theirs else (UI.GOLD if ours == theirs else UI.RED)
-	var badge := _styled_panel(Color(badge_col.r, badge_col.g, badge_col.b, 0.18), 5, 10, 3, badge_col)
+	var badge := _styled_panel(Color(badge_col.r, badge_col.g, badge_col.b, 0.18), 6, 12, 4, badge_col)
 	head.add_child(badge)
 	badge.add_child(UI.label(badge_txt, 12, badge_col, true))
 	root.add_child(UI.divider())
+
+	var kind := str(_result.get("match_kind", ""))
+	if kind == "cup" and hg == ag:
+		var cup_note := _styled_panel(Color(_accent.r, _accent.g, _accent.b, 0.10), 8, 12, 8, Color(_accent.r, _accent.g, _accent.b, 0.45))
+		root.add_child(cup_note)
+		var cup_row := UI.hbox(10)
+		cup_note.add_child(cup_row)
+		var cup_title := UI.label(I18N.tr2("CUP TIE LEVEL AFTER 90'", "KUPA EŞLEŞMESİ 90 DAKİKA SONRASI BERABERE"), 12, _accent, true)
+		cup_row.add_child(cup_title)
+		var cup_body := UI.label(I18N.tr2("The tie will be decided by a penalty shootout.", "Tur, penaltı atışlarıyla belirlenecek."), 12, UI.TEXT)
+		cup_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cup_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cup_row.add_child(cup_body)
 
 	# Body: assessment / key events / stats.
 	var body := UI.hbox(18)
