@@ -212,7 +212,11 @@ static func list_slots(max_slots: int = 8) -> Array:
 	var limit := clampi(max_slots, 0, MAX_SLOT)
 	for slot in range(MIN_SLOT, limit + 1):
 		var meta := read_meta(slot)
-		out.append({"slot": slot, "exists": not meta.is_empty(), "meta": meta})
+		var exists := not meta.is_empty()
+		if not exists:
+			# Fall back to checking if any save/backup file exists for this slot.
+			exists = FileAccess.file_exists(slot_path(slot)) or FileAccess.file_exists(backup_path(slot))
+		out.append({"slot": slot, "exists": exists, "meta": meta})
 	return out
 
 
