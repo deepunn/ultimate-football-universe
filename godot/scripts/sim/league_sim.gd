@@ -127,7 +127,7 @@ static func weekly_recovery(world, league) -> void:
 				p.injury_days = maxi(0, int(p.injury_days) - 3)
 				p.fitness = mini(100, int(p.fitness) + maxi(3, recovery - 2))
 			else:
-				p.fitness = mini(100, int(p.fitness) + recovery)
+				p.fitness = mini(100, int(p.fitness) + 6)
 
 
 static func advance_season(world, rng) -> void:

@@ -684,6 +684,10 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 		var plan: Dictionary = half_plan.get(key, {})
 		var formation: String = str(plan.get("formation", ""))
 		var slots: Array = club.slot_list() if formation == "" else ClubData.FORMATION_SLOTS.get(formation, club.slot_list())
+		# Normalize slot names: ensure "ST" is used for striker (some formations use "FW")
+		for i in range(slots.size()):
+			if slots[i] == "FW":
+				slots[i] = "ST"
 		var xi: Array = plan.get("lineup", [])
 		if xi.size() < 11:
 			xi = club.best_xi(_world.players)
@@ -1921,7 +1925,7 @@ func _owner_decide(tick: int) -> void:
 	# Shoot decision
 	if goal_dist < 26.0:
 		var angle: float = _goal_angle(pos, sign)
-		var shoot_p: float = (24.0 - goal_dist) / 24.0 * 0.028 * angle
+		var shoot_p: float = (24.0 - goal_dist) / 24.0 * 0.040 * angle
 		shoot_p *= 0.55 + float(pl["p"].attr("finishing")) / 150.0
 		shoot_p *= 1.0 + (float(tac.get("mentality", 3)) - 3.0) * 0.12
 		shoot_p *= 1.0 + (float(tac.get("tempo", 3)) - 3.0) * 0.14
