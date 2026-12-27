@@ -92,16 +92,25 @@ static func save_slot(slot: int, data: Dictionary, meta: Dictionary = {}) -> boo
 		return false
 	if FileAccess.file_exists(path):
 		_safe_remove(bak)
-		var copy_err := DirAccess.copy_absolute(path, bak)
-		if copy_err != OK:
-			# Keep going: a failed backup copy should not block saving.
-			pass
+		# Copy main to backup using FileAccess (works on user:// paths)
+		var f_in := FileAccess.open(path, FileAccess.READ)
+		if f_in != null:
+			var data := f_in.get_buffer(f_in.get_length())
+			f_in.close()
+			var f_out := FileAccess.open_compressed(bak, FileAccess.WRITE, FileAccess.COMPRESSION_GZIP)
+			if f_out != null:
+				f_out.store_var(header, false)
+				f_out.store_buffer(data)
+				f_out.close()
 	_safe_remove(path)
-	var copy_err := DirAccess.copy_absolute(tmp, path)
-	_safe_remove(tmp)
-	if copy_err == OK and FileAccess.file_exists(path):
+	var f_out := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_GZIP)
+	if f_out != null:
+		f_out.store_var(header, false)
+		f_out.store_buffer(payload_bytes)
+		f_out.close()
 		_slots_saved_this_session.append(slot)
-	return copy_err == OK and FileAccess.file_exists(path)
+		return true
+	return false
 
 
 static func _read_v2(path: String) -> Dictionary:
