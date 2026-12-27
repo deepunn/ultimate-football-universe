@@ -95,12 +95,12 @@ static func save_slot(slot: int, data: Dictionary, meta: Dictionary = {}) -> boo
 		# Copy main to backup using FileAccess (works on user:// paths)
 		var f_in := FileAccess.open(path, FileAccess.READ)
 		if f_in != null:
-			var data := f_in.get_buffer(f_in.get_length())
+			var file_data := f_in.get_buffer(f_in.get_length())
 			f_in.close()
 			var f_out := FileAccess.open_compressed(bak, FileAccess.WRITE, FileAccess.COMPRESSION_GZIP)
 			if f_out != null:
 				f_out.store_var(header, false)
-				f_out.store_buffer(data)
+				f_out.store_buffer(file_data)
 				f_out.close()
 	_safe_remove(path)
 	var f_out := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_GZIP)
