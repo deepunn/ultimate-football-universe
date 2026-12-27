@@ -122,8 +122,12 @@ static func weekly_recovery(world, league) -> void:
 				recovery = 5
 			elif p.age <= 24 and nat_fit >= 65:
 				recovery = 7
-			p.injury_days = maxi(0, int(p.injury_days) - 3)
-			p.fitness = mini(100, int(p.fitness) + 6)
+			if int(p.injury_days) > 0:
+				# Injured players heal over time but regain match fitness more slowly.
+				p.injury_days = maxi(0, int(p.injury_days) - 3)
+				p.fitness = mini(100, int(p.fitness) + maxi(3, recovery - 2))
+			else:
+				p.fitness = mini(100, int(p.fitness) + 10)
 
 
 static func advance_season(world, rng) -> void:
