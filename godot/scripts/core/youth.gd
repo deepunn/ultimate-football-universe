@@ -228,18 +228,9 @@ static func release(world, career, player_id: String) -> Dictionary:
 	var club = career.current_club()
 	if club != null and club.player_ids.has(sid):
 		return {"ok": false, "reason": "Player is in the first-team squad."}
-	# Release to free pool (do not erase player from world to preserve refs/history).
+	# Release: remove from world entirely
 	career.youth_ids.erase(sid)
-	p.club_id = ""
-	p.squad_number = 0
-	if p.get("is_loaned") != null:
-		p.is_loaned = false
-	if p.get("on_loan_from_club_id") != null:
-		p.on_loan_from_club_id = ""
-	if p.get("loan_end_year") != null:
-		p.loan_end_year = 0
-	if career.free_agent_ids is Array and not career.free_agent_ids.has(sid):
-		career.free_agent_ids.append(sid)
+	world.players.erase(sid)
 	return {"ok": true, "name": p.full_name(), "reason": ""}
 
 
