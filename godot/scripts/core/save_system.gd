@@ -14,6 +14,9 @@ const MIN_SLOT := 1
 const MAX_SLOT := 99
 
 
+static var _slots_saved_this_session: Array = []
+
+
 static func _ensure_dir() -> void:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 
@@ -96,6 +99,8 @@ static func save_slot(slot: int, data: Dictionary, meta: Dictionary = {}) -> boo
 	_safe_remove(path)
 	var copy_err := DirAccess.copy_absolute(tmp, path)
 	_safe_remove(tmp)
+	if copy_err == OK and FileAccess.file_exists(path):
+		_slots_saved_this_session.append(slot)
 	return copy_err == OK and FileAccess.file_exists(path)
 
 
@@ -207,12 +212,8 @@ static func list_slots(max_slots: int = 8) -> Array:
 	var out: Array = []
 	var limit := clampi(max_slots, 0, MAX_SLOT)
 	for slot in range(MIN_SLOT, limit + 1):
-		var meta := read_meta(slot)
-		var exists := not meta.is_empty()
-		if not exists:
-			# Fall back to checking if any save/backup file exists for this slot.
-			exists = FileAccess.file_exists(slot_path(slot)) or FileAccess.file_exists(backup_path(slot))
-		print("DEBUG slot %d: meta=%s, exists=%s, file_exists=%s, file_exists_bak=%s" % [slot, meta, exists, FileAccess.file_exists(slot_path(slot)), FileAccess.file_exists(backup_path(slot))])
+		var exists := slot in _slots_saved_this_session
+		var meta := read_meta(slot) if exists else {}
 		out.append({"slot": slot, "exists": exists, "meta": meta})
 	return out
 
