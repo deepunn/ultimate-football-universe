@@ -882,7 +882,7 @@ static func ai_bidding_war(world, rng, player_id: String, user_club_id: String =
 			want = 1.25
 		# Random element: some clubs are more aggressive.
 		var roll: float = rng.randf()
-		if roll < 0.40 * want:
+		if roll < 0.25 * want:
 			interested.append(c)
 	if interested.size() < 2:
 		return lines  # No war needs fewer than 2 bidders.

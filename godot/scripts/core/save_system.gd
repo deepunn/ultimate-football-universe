@@ -164,7 +164,7 @@ static func _read_file(path: String) -> Dictionary:
 	## Returns {"header": Dictionary, "data": Dictionary} or {} if invalid.
 	if path == "" or not FileAccess.file_exists(path):
 		return {}
-	if path.ends_with(".sav"):
+	if path.ends_with(".sav") or path.ends_with(".bak.sav"):
 		var v2 := _read_v2(path)
 		if not v2.is_empty():
 			return v2

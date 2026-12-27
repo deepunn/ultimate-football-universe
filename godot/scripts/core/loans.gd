@@ -121,9 +121,6 @@ static func can_loan(world, career, player_id: String) -> Dictionary:
 	if _has_outstanding_installments(p):
 		base["reason"] = "%s cannot be loaned in while an outstanding transfer installment plan is active." % p.full_name()
 		return base
-	if not Transfers.window_open(int(career.date_month)):
-		base["reason"] = "The loan window is closed (open in January and July-August)."
-		return base
 	if loans.size() >= MAX_LOANS:
 		base["reason"] = "Loan limit reached (%d per season)." % MAX_LOANS
 		return base
