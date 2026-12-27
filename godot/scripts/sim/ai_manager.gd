@@ -868,7 +868,7 @@ static func ai_bidding_war(world, rng, player_id: String, user_club_id: String =
 		if c == null:
 			continue
 		var bidder_ids: Array = c.player_ids if c.player_ids is Array else []
-		if bidder_ids.size() >= Transfers.MAX_AI_SQUAD:
+		if bidder_ids.size() > Transfers.MAX_AI_SQUAD:
 			continue
 		if int(c.budget) < int(float(asking) * 0.5):
 			continue
