@@ -212,6 +212,7 @@ static func list_slots(max_slots: int = 8) -> Array:
 		if not exists:
 			# Fall back to checking if any save/backup file exists for this slot.
 			exists = FileAccess.file_exists(slot_path(slot)) or FileAccess.file_exists(backup_path(slot))
+		print("DEBUG slot %d: meta=%s, exists=%s, file_exists=%s, file_exists_bak=%s" % [slot, meta, exists, FileAccess.file_exists(slot_path(slot)), FileAccess.file_exists(backup_path(slot))])
 		out.append({"slot": slot, "exists": exists, "meta": meta})
 	return out
 
