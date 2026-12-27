@@ -94,13 +94,9 @@ static func save_slot(slot: int, data: Dictionary, meta: Dictionary = {}) -> boo
 			# Keep going: a failed backup copy should not block saving.
 			pass
 	_safe_remove(path)
-	var rename_err := DirAccess.rename_absolute(tmp, path)
-	if rename_err != OK:
-		# Fallback: try a direct copy when rename is unavailable.
-		var copy_main_err := DirAccess.copy_absolute(tmp, path)
-		_safe_remove(tmp)
-		return copy_main_err == OK and FileAccess.file_exists(path)
-	return true
+	var copy_err := DirAccess.copy_absolute(tmp, path)
+	_safe_remove(tmp)
+	return copy_err == OK and FileAccess.file_exists(path)
 
 
 static func _read_v2(path: String) -> Dictionary:
