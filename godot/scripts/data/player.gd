@@ -57,6 +57,7 @@ var last_name := ""
 var age := 20
 var country := ""
 var position := "MC"
+var role := ""    # tactical role ("" = position default; e.g. "advanced_forward", "ball_winning_midfielder", "sweeper_keeper")
 var foot := "Right"
 var club_id := ""
 var squad_number := 0
@@ -202,7 +203,7 @@ func fit_for(slot: String) -> float:
 func to_dict() -> Dictionary:
 	return {
 		"id": id, "first_name": first_name, "last_name": last_name, "age": age, "country": country,
-		"position": position, "foot": foot, "club_id": club_id, "squad_number": squad_number,
+		"position": position, "role": role, "foot": foot, "club_id": club_id, "squad_number": squad_number,
 		"attrs": attrs_dict(), "overall": overall, "potential": potential, "morale": morale,
 		"form": form, "fitness": fitness, "injury_days": injury_days, "contract_years": contract_years,
 		"wage": wage, "value": value, "personality": personality.duplicate(),
@@ -231,6 +232,7 @@ static func from_dict(d: Dictionary):
 	p.country = str(d.get("country", ""))
 	var pos := str(d.get("position", "MC"))
 	p.position = pos if POSITION_WEIGHTS.has(pos) else "MC"
+	p.role = str(d.get("role", ""))
 	p.foot = str(d.get("foot", "Right"))
 	if p.foot != "Left" and p.foot != "Right":
 		p.foot = "Right"

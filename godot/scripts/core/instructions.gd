@@ -36,6 +36,74 @@ const CATALOG := {
 ## Cycle order used by the UI: the default first, then by family.
 const ORDER := ["balanced", "attack", "defend", "press", "hold", "shoot", "pass", "wide", "inside", "tight", "zonal"]
 
+## Role-based behavior tilts, applied on top of a player's individual
+## instruction. A role is NOT a cosmetic label: it shifts where a player
+## positions, how often they shoot/pass/tackle and how they use stamina.
+## All multipliers are centred on 1.0 (neutral); y_offset is in metres.
+## Unknown roles return neutral factors.
+const ROLE_FACTORS := {
+	# --- Attack ---
+	"advanced_forward": {"y": 6.0, "x_mult": 1.0, "shoot_mult": 1.25, "pass_mult": 0.90, "chase": 0, "tackle_mult": 0.90, "mark_mult": 0.50, "stamina_mult": 1.05},
+	"deep_lying_forward": {"y": -5.0, "x_mult": 1.0, "shoot_mult": 0.90, "pass_mult": 1.20, "chase": 0, "tackle_mult": 0.85, "mark_mult": 0.55, "stamina_mult": 1.0},
+	"pressing_forward": {"y": 2.0, "x_mult": 1.0, "shoot_mult": 1.05, "pass_mult": 0.95, "chase": 1, "tackle_mult": 1.15, "mark_mult": 0.60, "stamina_mult": 1.20},
+	"target_forward": {"y": -3.0, "x_mult": 1.0, "shoot_mult": 0.95, "pass_mult": 1.05, "chase": -1, "tackle_mult": 0.90, "mark_mult": 0.50, "stamina_mult": 1.05},
+	"poacher": {"y": 3.0, "x_mult": 0.85, "shoot_mult": 1.40, "pass_mult": 0.80, "chase": 0, "tackle_mult": 0.80, "mark_mult": 0.45, "stamina_mult": 1.0},
+	# --- Wide attack ---
+	"winger": {"y": 0.0, "x_mult": 1.35, "shoot_mult": 1.05, "pass_mult": 1.0, "chase": 0, "tackle_mult": 0.95, "mark_mult": 0.55, "stamina_mult": 1.10},
+	"inside_forward": {"y": 1.0, "x_mult": 0.60, "shoot_mult": 1.20, "pass_mult": 0.95, "chase": 0, "tackle_mult": 0.95, "mark_mult": 0.50, "stamina_mult": 1.0},
+	"inverted_winger": {"y": 0.0, "x_mult": 0.65, "shoot_mult": 1.10, "pass_mult": 1.05, "chase": 0, "tackle_mult": 0.95, "mark_mult": 0.50, "stamina_mult": 1.0},
+	"wide_playmaker": {"y": 0.0, "x_mult": 1.20, "shoot_mult": 0.90, "pass_mult": 1.25, "chase": 0, "tackle_mult": 0.90, "mark_mult": 0.50, "stamina_mult": 1.05},
+	# --- Midfield ---
+	"deep_lying_playmaker": {"y": -4.0, "x_mult": 1.0, "shoot_mult": 0.80, "pass_mult": 1.30, "chase": -1, "tackle_mult": 0.90, "mark_mult": 0.55, "stamina_mult": 0.95},
+	"advanced_playmaker": {"y": 3.0, "x_mult": 1.0, "shoot_mult": 1.15, "pass_mult": 1.10, "chase": 0, "tackle_mult": 0.85, "mark_mult": 0.50, "stamina_mult": 1.0},
+	"roaming_playmaker": {"y": 2.0, "x_mult": 1.0, "shoot_mult": 1.05, "pass_mult": 1.10, "chase": 0, "tackle_mult": 0.95, "mark_mult": 0.50, "stamina_mult": 1.10},
+	"ball_winning_midfielder": {"y": -1.0, "x_mult": 1.0, "shoot_mult": 0.85, "pass_mult": 0.95, "chase": 1, "tackle_mult": 1.25, "mark_mult": 0.65, "stamina_mult": 1.15},
+	"anchor": {"y": -4.0, "x_mult": 1.0, "shoot_mult": 0.75, "pass_mult": 0.95, "chase": -1, "tackle_mult": 1.10, "mark_mult": 0.60, "stamina_mult": 0.95},
+	"box_to_box": {"y": 2.0, "x_mult": 1.0, "shoot_mult": 1.05, "pass_mult": 1.0, "chase": 0, "tackle_mult": 1.0, "mark_mult": 0.55, "stamina_mult": 1.15},
+	"mezzala": {"y": 1.0, "x_mult": 1.15, "shoot_mult": 1.10, "pass_mult": 1.05, "chase": 0, "tackle_mult": 0.95, "mark_mult": 0.50, "stamina_mult": 1.10},
+	"secondo_volante": {"y": 2.0, "x_mult": 1.0, "shoot_mult": 1.15, "pass_mult": 0.95, "chase": 0, "tackle_mult": 1.0, "mark_mult": 0.55, "stamina_mult": 1.05},
+	"carrilero": {"y": 0.0, "x_mult": 1.15, "shoot_mult": 0.95, "pass_mult": 1.15, "chase": 0, "tackle_mult": 0.95, "mark_mult": 0.50, "stamina_mult": 1.05},
+	# --- Defence ---
+	"central_defender": {"y": -2.0, "x_mult": 1.0, "shoot_mult": 0.60, "pass_mult": 0.90, "chase": -1, "tackle_mult": 1.10, "mark_mult": 0.65, "stamina_mult": 0.95},
+	"ball_playing_defender": {"y": -1.0, "x_mult": 1.0, "shoot_mult": 0.70, "pass_mult": 1.20, "chase": -1, "tackle_mult": 0.95, "mark_mult": 0.55, "stamina_mult": 1.0},
+	"no_nonsense_defender": {"y": -3.0, "x_mult": 1.0, "shoot_mult": 0.55, "pass_mult": 0.80, "chase": -1, "tackle_mult": 1.20, "mark_mult": 0.70, "stamina_mult": 0.95},
+	"libero": {"y": -2.0, "x_mult": 1.0, "shoot_mult": 0.80, "pass_mult": 1.15, "chase": 0, "tackle_mult": 1.05, "mark_mult": 0.55, "stamina_mult": 1.0},
+	"full_back": {"y": -2.0, "x_mult": 1.0, "shoot_mult": 0.65, "pass_mult": 0.95, "chase": -1, "tackle_mult": 1.05, "mark_mult": 0.60, "stamina_mult": 1.0},
+	"wing_back": {"y": 0.0, "x_mult": 1.25, "shoot_mult": 0.90, "pass_mult": 1.05, "chase": 0, "tackle_mult": 1.0, "mark_mult": 0.55, "stamina_mult": 1.15},
+	"inverted_wing_back": {"y": -1.0, "x_mult": 0.70, "shoot_mult": 0.95, "pass_mult": 1.15, "chase": 0, "tackle_mult": 1.0, "mark_mult": 0.55, "stamina_mult": 1.05},
+	# --- Goalkeeper ---
+	"traditional_goalkeeper": {"y": 0.0, "x_mult": 1.0, "shoot_mult": 0.10, "pass_mult": 0.80, "chase": -1, "tackle_mult": 0.50, "mark_mult": 0.50, "stamina_mult": 0.90},
+	"sweeper_keeper": {"y": -3.0, "x_mult": 1.0, "shoot_mult": 0.15, "pass_mult": 1.15, "chase": 0, "tackle_mult": 0.70, "mark_mult": 0.50, "stamina_mult": 0.95},
+}
+
+
+static func role_factors(role: String) -> Dictionary:
+	## Behavior tilt for a tactical role; neutral when the role is empty or
+	## unknown. Returns a copy so callers cannot mutate the catalog.
+	var key: String = str(role).strip_edges()
+	if key == "" or not ROLE_FACTORS.has(key):
+		return {"y": 0.0, "x_mult": 1.0, "shoot_mult": 1.0, "pass_mult": 1.0, "chase": 0, "tackle_mult": 1.0, "mark_mult": 1.0, "stamina_mult": 1.0}.duplicate()
+	return ROLE_FACTORS.get(key).duplicate(true)
+
+
+static func combined_factors(instr_id: String, role: String) -> Dictionary:
+	## Merge an individual instruction with a role tilt into the factor set the
+	## match engine reads. Role is the base tendency; the instruction fine-tunes
+	## it. Result stays within the same bounds as a raw instruction.
+	var ins: Dictionary = factors(instr_id)
+	var rf: Dictionary = role_factors(role)
+	var out: Dictionary = ins.duplicate(true)
+	out["y"] = clampf(float(out.get("y", 0.0)) + float(rf.get("y", 0.0)), -12.0, 12.0)
+	out["x"] = clampf(float(out.get("x", 1.0)) * float(rf.get("x_mult", 1.0)), 0.4, 2.0)
+	out["shoot"] = clampf(float(out.get("shoot", 1.0)) * float(rf.get("shoot_mult", 1.0)), 0.4, 2.0)
+	out["pass"] = clampf(float(out.get("pass", 1.0)) * float(rf.get("pass_mult", 1.0)), 0.4, 2.0)
+	out["chase"] = clampi(int(out.get("chase", 0)) + int(rf.get("chase", 0)), -1, 1)
+	out["tackle"] = clampf(float(out.get("tackle", 1.0)) * float(rf.get("tackle_mult", 1.0)), 0.7, 1.4)
+	out["mark"] = clampf(float(out.get("mark", 0.55)) * float(rf.get("mark_mult", 1.0)), 0.0, 1.0)
+	out["stamina"] = clampf(float(out.get("stamina", 1.0)) * float(rf.get("stamina_mult", 1.0)), 0.7, 1.3)
+	return out
+
+
 
 static func normalize(id) -> String:
 	## Returns a valid instruction id, falling back to DEFAULT for null/unknown values.

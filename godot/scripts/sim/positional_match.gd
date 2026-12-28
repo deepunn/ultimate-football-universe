@@ -740,7 +740,7 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 					continue
 				_players.append({
 					"id": str(xi[i]), "side": side, "p": filler, "slot": "NA", "role": "MID",
-					"instr_id": Instructions.DEFAULT, "instr": Instructions.factors(Instructions.DEFAULT),
+					"instr_id": Instructions.DEFAULT, "instr": Instructions.combined_factors(Instructions.DEFAULT, ""),
 					"base": Vector2(400.0, 400.0), "pos": Vector2(400.0, 400.0), "face": Vector2(0, 1),
 					"stamina": 0.35, "max_speed": 1.0, "yellow": 0, "sent_off": true,
 					"injured": false, "dist": 0.0, "acts": _empty_acts(), "on_minute": _half_start,
@@ -783,7 +783,7 @@ func _setup(home, away, half_plan: Dictionary = {}) -> void:
 			_players.append({
 				"id": p.id, "side": side, "p": p, "slot": slot, "role": role,
 				"confidence": conf, "nerves": nerves,
-				"instr_id": instr_id, "instr": Instructions.factors(instr_id),
+				"instr_id": instr_id, "instr": Instructions.combined_factors(instr_id, p.role),
 				"base": base, "pos": base, "face": Vector2(0, 1.0 if side == 0 else -1.0),
 				"stamina": stamina,
 				"max_speed": 5.4 + pace * 0.025,
@@ -911,7 +911,7 @@ func _execute_sub(s: Dictionary) -> void:
 	if not Instructions.valid(iid):
 		iid = Instructions.DEFAULT
 	pl["instr_id"] = iid
-	pl["instr"] = Instructions.factors(iid)
+	pl["instr"] = Instructions.combined_factors(iid, newcomer.role)
 	var old_name: String = out_p.short_name() if out_p != null else out_id
 	_add_event("sub", side, idx, "Sub: %s for %s" % [newcomer.short_name(), old_name])
 	var ev: Dictionary = _events[_events.size() - 1]
@@ -1274,7 +1274,7 @@ func _refresh_ai_instructions(side: int, score_diff: int, man_diff: int, squad_f
 		var iid: String = _instruction_for_slot(slot, pl, tac)
 		map[pl["id"]] = iid
 		pl["instr_id"] = iid
-		pl["instr"] = Instructions.factors(iid)
+		pl["instr"] = Instructions.combined_factors(iid, pl["p"].role)
 	_instr_maps[side] = map
 
 

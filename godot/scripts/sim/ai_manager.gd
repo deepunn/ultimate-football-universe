@@ -331,6 +331,105 @@ static func _instruction_for(slot: String, p, tactics: Dictionary) -> String:
 			return Instructions.DEFAULT
 
 
+static func role_for(slot: String, position: String, tactics: Dictionary) -> String:
+	## Maps a slot + team instructions to a tactical role for one player.
+	## Roles tilt behaviour (shoot/pass/width/positioning/stamina) on top of
+	## the individual instruction, so AI managers field recognisable shapes.
+	var mentality := clampi(int(tactics.get("mentality", 3)), 1, 5)
+	var pressing := clampi(int(tactics.get("pressing", 3)), 1, 5)
+	var tempo := clampi(int(tactics.get("tempo", 3)), 1, 5)
+	var width := clampi(int(tactics.get("width", 3)), 1, 5)
+	var passing_risk := clampi(int(tactics.get("passing_risk", 3)), 1, 5)
+	match slot:
+		"GK":
+			return "sweeper_keeper" if mentality >= 4 else "traditional_goalkeeper"
+		"DC":
+			if mentality <= 2:
+				return "no_nonsense_defender"
+			if passing_risk >= 4:
+				return "ball_playing_defender"
+			return "central_defender"
+		"DL":
+			if width >= 4 and mentality >= 4:
+				return "wing_back"
+			return "full_back"
+		"DR":
+			if width >= 4 and mentality >= 4:
+				return "wing_back"
+			return "full_back"
+		"DM":
+			if mentality <= 2:
+				return "anchor"
+			if pressing >= 4:
+				return "ball_winning_midfielder"
+			if passing_risk >= 4:
+				return "deep_lying_playmaker"
+			return "anchor"
+		"MC":
+			if passing_risk >= 4:
+				return "deep_lying_playmaker"
+			if mentality >= 4:
+				return "advanced_playmaker"
+			return "box_to_box"
+		"ML":
+			if width >= 4:
+				return "winger"
+			if mentality >= 4:
+				return "inside_forward"
+			return "winger"
+		"MR":
+			if width >= 4:
+				return "winger"
+			if mentality >= 4:
+				return "inside_forward"
+			return "winger"
+		"AMC":
+			if mentality >= 4:
+				return "advanced_playmaker"
+			return "inside_forward"
+		"AML":
+			if width >= 4:
+				return "winger"
+			return "inside_forward"
+		"AMR":
+			if width >= 4:
+				return "winger"
+			return "inside_forward"
+		"ST":
+			if mentality >= 4 and pressing >= 4:
+				return "poacher"
+			if mentality >= 4:
+				return "advanced_forward"
+			if mentality <= 2:
+				return "target_forward"
+			return "deep_lying_forward"
+		_:
+			return ""
+
+
+static func instruction_for_role(role: String, tactics: Dictionary) -> String:
+	## Default individual instruction for a role, fine-tuned by team tactics.
+	## Returns Instructions.DEFAULT when the tactics-based picker should decide.
+	var mentality := clampi(int(tactics.get("mentality", 3)), 1, 5)
+	var pressing := clampi(int(tactics.get("pressing", 3)), 1, 5)
+	var attack_roles := ["advanced_forward", "poacher", "inside_forward", "secondo_volante", "wing_back", "advanced_playmaker"]
+	var press_roles := ["pressing_forward", "ball_winning_midfielder"]
+	var pass_roles := ["deep_lying_playmaker", "wide_playmaker", "carrilero"]
+	var defend_roles := ["deep_lying_forward", "target_forward", "anchor", "central_defender", "no_nonsense_defender", "libero", "full_back", "traditional_goalkeeper"]
+	var neutral_roles := ["ball_playing_defender", "sweeper_keeper", "inverted_winger", "inverted_wing_back", "mezzala", "roaming_playmaker", "box_to_box"]
+	if role in attack_roles:
+		return "attack"
+	if role in press_roles:
+		return "press"
+	if role in pass_roles:
+		return "pass"
+	if role in defend_roles:
+		return "defend" if mentality <= 2 else "hold"
+	if role in neutral_roles:
+		return Instructions.DEFAULT
+	return Instructions.DEFAULT
+
+
 static func instructions_for(world, lineup: Array, slots: Array, tactics: Dictionary) -> Dictionary:
 	## Maps one XI to the formation's slots so a defender plays like a
 	## defender and a winger like a winger. Reused for the pre-match plan and
@@ -379,7 +478,11 @@ static func choose_instructions(world, club, opponent = null, is_home: bool = fa
 		var p = players.get(pid)
 		if p == null:
 			continue
-		var iid: String = _instruction_for(str(slots[i]), p, tac)
+		var role_id: String = role_for(str(slots[i]), str(p.position), tac)
+		p.role = role_id
+		var iid: String = instruction_for_role(role_id, tac)
+		if iid == Instructions.DEFAULT:
+			iid = _instruction_for(str(slots[i]), p, tac)
 		if iid != Instructions.DEFAULT:
 			out[pid] = iid
 	var player_ids: Array = club.player_ids if club.player_ids is Array else []
@@ -390,7 +493,11 @@ static func choose_instructions(world, club, opponent = null, is_home: bool = fa
 		var pb = players.get(sid)
 		if pb == null or int(pb.injury_days) > 0:
 			continue
-		var iid_b: String = _instruction_for(str(pb.position), pb, tac)
+		var role_id_b: String = role_for(str(pb.position), str(pb.position), tac)
+		pb.role = role_id_b
+		var iid_b: String = instruction_for_role(role_id_b, tac)
+		if iid_b == Instructions.DEFAULT:
+			iid_b = _instruction_for(str(pb.position), pb, tac)
 		if iid_b != Instructions.DEFAULT:
 			out[sid] = iid_b
 	return out
