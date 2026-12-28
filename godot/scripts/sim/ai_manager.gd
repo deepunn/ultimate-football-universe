@@ -10,6 +10,52 @@ const Instructions = preload("res://scripts/core/instructions.gd")
 
 const NEUTRAL := {"atk": 1.0, "def": 1.0, "chance": 1.0}
 
+## Manager personalities: stable per-club tactical identities that bias tactic
+## selection. Each value is a delta applied (clamped to 1..5) to the base
+## tactics after reputation/squad factors. Personality makes different clubs
+## play recognizably different football rather than converging to the same
+## statistically-optimal shape.
+const MANAGER_PERSONALITIES := {
+	"possession":    {"mentality": 0, "pressing": 0, "tempo": 0, "width": 1, "passing_risk": 1},
+	"counterattack": {"mentality": 0, "pressing": -1, "tempo": 1, "width": 0, "passing_risk": -1},
+	"high_press":    {"mentality": 0, "pressing": 2, "tempo": 1, "width": 0, "passing_risk": 0},
+	"low_block":     {"mentality": -1, "pressing": -1, "tempo": -1, "width": -1, "passing_risk": -1},
+	"direct":        {"mentality": 0, "pressing": 0, "tempo": 1, "width": 1, "passing_risk": 1},
+	"wing_play":     {"mentality": 0, "pressing": 0, "tempo": 0, "width": 2, "passing_risk": 0},
+	"narrow":        {"mentality": 0, "pressing": 0, "tempo": 0, "width": -1, "passing_risk": 0},
+	"pragmatic":     {"mentality": 0, "pressing": 0, "tempo": 0, "width": 0, "passing_risk": 0},
+	"flexible":      {"mentality": 1, "pressing": 1, "tempo": 1, "width": 1, "passing_risk": 1},
+}
+
+const PERSONALITY_NAMES := [
+	"possession", "counterattack", "high_press", "low_block",
+	"direct", "wing_play", "narrow", "pragmatic", "flexible",
+]
+
+const PERSONALITY_LABELS := {
+	"possession":    {"en": "Possession", "tr": "Kontrol"},
+	"counterattack": {"en": "Counter-Attack", "tr": "Kontratakım"},
+	"high_press":    {"en": "High Press", "tr": "Yüksek Baskı"},
+	"low_block":     {"en": "Low Block", "tr": "Düşük Blok"},
+	"direct":        {"en": "Direct", "tr": "Doğrudan"},
+	"wing_play":     {"en": "Wing Play", "tr": "Kenar Oyunu"},
+	"narrow":        {"en": "Narrow", "tr": "Dar"},
+	"pragmatic":     {"en": "Pragmatic", "tr": "Pratik"},
+	"flexible":      {"en": "Flexible", "tr": "Esnek"},
+}
+
+const PERSONALITY_DESC := {
+	"possession":    {"en": "Keeps the ball, builds patiently through midfield.", "tr": "Topu korur, orta saha üzerinden sabırlı kurar."},
+	"counterattack": {"en": "Defends deep and strikes quickly on transition.", "tr": "Derin defansa çekilir, geçişte hızlı vurur."},
+	"high_press":    {"en": "Presses high up the pitch to win the ball back fast.", "tr": "Topu hızlı geri almak için yüksek baskı uygular."},
+	"low_block":     {"en": "Sits deep in a compact block and limits space.", "tr": "Derin ve dar bir blok oluşturur, boş alanı sınırlar."},
+	"direct":        {"en": "Plays vertical, forward passes and early crosses.", "tr": "Dikey, ileri doğru paslar ve erken ortalar."},
+	"wing_play":     {"en": "Stretches play wide and delivers from the flanks.", "tr": "Oyunu genişletir, kanatlardan ortalar."},
+	"narrow":        {"en": "Keeps play compact through the center.", "tr": "Oyunu merkezden dar tutar."},
+	"pragmatic":     {"en": "Balanced, adapts to the opponent without dogma.", "tr": "Rakibe göre uyum sağlar, dogmatik değildir."},
+	"flexible":      {"en": "Slightly more committed across all dimensions.", "tr": "Tüm boyutlarda biraz daha hareketlidir."},
+}
+
 const FORMATION_NEEDS := {
 	"4-3-3": {"DF": 4, "DM": 1, "MF": 2, "WIDE": 2, "FW": 1},
 	"4-4-2": {"DF": 4, "DM": 0, "MF": 2, "WIDE": 2, "FW": 2},
@@ -199,13 +245,54 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 		mentality = clampi(mentality + 1, 1, 5)
 		passing_risk = clampi(passing_risk + 1, 1, 5)
 
+	# Manager personality bias: clubs keep a recognizable tactical identity.
+	var personality: String = manager_personality_for(club)
+	var biased: Dictionary = apply_personality_bias({
+		"mentality": mentality, "pressing": pressing,
+		"tempo": tempo, "width": width, "passing_risk": passing_risk,
+	}, personality)
+
 	return {
-		"mentality": _clamp_tac(mentality),
-		"pressing": _clamp_tac(pressing),
-		"tempo": _clamp_tac(tempo),
-		"width": _clamp_tac(width),
-		"passing_risk": _clamp_tac(passing_risk),
+		"mentality": _clamp_tac(biased.get("mentality", 3)),
+		"pressing": _clamp_tac(biased.get("pressing", 3)),
+		"tempo": _clamp_tac(biased.get("tempo", 3)),
+		"width": _clamp_tac(biased.get("width", 3)),
+		"passing_risk": _clamp_tac(biased.get("passing_risk", 3)),
 	}
+
+
+static func manager_personality_for(club) -> String:
+	## Stable per-club manager personality derived from club id.
+	## Clubs keep the same personality permanently, so repeated fixtures feel
+	## consistent and different rivals play recognizably different football.
+	if club == null:
+		return "pragmatic"
+	var club_id: String = str(club.id)
+	var seed_hash: int = absi(hash(club_id))
+	var idx: int = seed_hash % PERSONALITY_NAMES.size()
+	if idx < 0:
+		idx = -idx
+	return PERSONALITY_NAMES[idx]
+
+
+static func personality_label(key: String, lang: String = "en") -> String:
+	## Human label for a personality key in the given language ("en" or "tr").
+	var lab: Dictionary = PERSONALITY_LABELS.get(key, {})
+	return str(lab.get(lang, lab.get("en", key)))
+
+
+static func apply_personality_bias(tactics: Dictionary, personality: String) -> Dictionary:
+	## Applies a manager personality bias delta to a tactics dict, clamped to
+	## 1..5. Returns a NEW dict (never mutates the base).
+	var bias: Dictionary = MANAGER_PERSONALITIES.get(personality, {})
+	if bias.is_empty():
+		return tactics.duplicate()
+	var out: Dictionary = tactics.duplicate()
+	for k in bias.keys():
+		var cur: int = clampi(int(out.get(k, 3)), 1, 5)
+		var delta: int = int(bias.get(k, 0))
+		out[k] = _clamp_tac(cur + delta)
+	return out
 
 
 static func _league_avg_rep(world, league_id: String) -> float:
