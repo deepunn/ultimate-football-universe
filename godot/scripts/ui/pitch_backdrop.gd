@@ -109,11 +109,15 @@ func _draw() -> void:
 		var src: Vector2 = left_pylon if side < 0.0 else right_pylon
 		var near_x: float = cx + side * w * 0.05
 		var far_x: float = cx + side * w * 0.52
+		# Order bottom edge as left/right so the beam quad stays convex for
+		# both sides (otherwise side=-1 yields a self-intersecting bow-tie).
+		var bx_left: float = minf(near_x, far_x)
+		var bx_right: float = maxf(near_x, far_x)
 		var beam := PackedVector2Array([
 			src + Vector2(-w * 0.012, 0),
 			src + Vector2(w * 0.012, 0),
-			Vector2(far_x, h * 0.94),
-			Vector2(near_x, h * 0.94),
+			Vector2(bx_right, h * 0.94),
+			Vector2(bx_left, h * 0.94),
 		])
 		var bc := Color(warm.r, warm.g, warm.b, 0.055 * shimmer)
 		draw_polygon(beam, PackedColorArray([bc, bc, Color(warm.r, warm.g, warm.b, 0.0), Color(warm.r, warm.g, warm.b, 0.0)]))
