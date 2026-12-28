@@ -178,14 +178,28 @@ static func _button_style(bg: Color, border: Color = Color.TRANSPARENT) -> Style
 	return sb
 
 
-static func button(text: String, cb: Callable = Callable(), accent: bool = false, min_h: int = 50, focusable: bool = false) -> Button:
+static func _text_button_style(bg: Color, border: Color = Color.TRANSPARENT) -> StyleBoxFlat:
+	## Flat text-style button stylebox: transparent fill, thin border only.
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color.TRANSPARENT
+	sb.set_corner_radius_all(RADIUS_MD)
+	sb.border_color = border
+	sb.set_border_width_all(1 if border.a > 0.0 else 0)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	return sb
+
+
+static func button(text: String, cb: Callable = Callable(), accent: bool = false, min_h: int = 50, focusable: bool = false, variant: String = "solid") -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0, min_h)
 	b.add_theme_font_size_override("font_size", FONT_SIZE_LABEL)
 	b.add_theme_font_override("font", bold_font())
 	b.focus_mode = Control.FOCUS_ALL if focusable else Control.FOCUS_NONE
-	if accent:
+	if variant == "accent" or accent:
 		b.add_theme_stylebox_override("normal", _button_style(GOLD, Color("E3C766")))
 		b.add_theme_stylebox_override("hover", _button_style(Color("DFC458"), Color("F0D97A")))
 		b.add_theme_stylebox_override("pressed", _button_style(Color("B9962D"), Color("CFAF45")))
@@ -194,6 +208,15 @@ static func button(text: String, cb: Callable = Callable(), accent: bool = false
 		b.add_theme_color_override("font_hover_color", BG)
 		b.add_theme_color_override("font_pressed_color", BG)
 		b.add_theme_color_override("font_disabled_color", Color("CFC6A6"))
+	elif variant == "outline":
+		b.add_theme_stylebox_override("normal", _text_button_style(Color.TRANSPARENT, OUTLINE))
+		b.add_theme_stylebox_override("hover", _text_button_style(Color("1C2430"), Color("4A5566")))
+		b.add_theme_stylebox_override("pressed", _text_button_style(Color("101620"), OUTLINE))
+		b.add_theme_stylebox_override("disabled", _text_button_style(Color.TRANSPARENT, Color("2E3642")))
+		b.add_theme_color_override("font_color", TEXT)
+		b.add_theme_color_override("font_hover_color", GOLD)
+		b.add_theme_color_override("font_pressed_color", TEXT)
+		b.add_theme_color_override("font_disabled_color", Color("8A93A1"))
 	else:
 		b.add_theme_stylebox_override("normal", _button_style(SURFACE2, OUTLINE))
 		b.add_theme_stylebox_override("hover", _button_style(SURFACE3, Color("4A5566")))
@@ -208,6 +231,11 @@ static func button(text: String, cb: Callable = Callable(), accent: bool = false
 	b.pressed.connect(play_click)
 	b.mouse_entered.connect(play_hover)
 	return b
+
+
+static func ghost_button(text: String, cb: Callable = Callable(), min_h: int = 44, focusable: bool = false) -> Button:
+	## Subdued text-only action for secondary rows (e.g. language toggle).
+	return button(text, cb, false, min_h, focusable, "outline")
 
 
 static func configure_ui_audio(bus_name: String = "Master", click_db: float = -9.0, hover_db: float = -16.0, enabled: bool = true) -> void:

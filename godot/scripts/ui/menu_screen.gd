@@ -88,15 +88,15 @@ func _ready() -> void:
 	var primary_btn: Button = null
 	if has_save:
 		var continue_text := I18N.tr2("CONTINUE CAREER  ·  SLOT %d", "KARİYERE DEVAM ET  ·  YUVA %d") % _continue_slot
-		primary_btn = UI.button(continue_text, Callable(self, "_on_continue"), true, 58)
+		primary_btn = UI.button(continue_text, Callable(self, "_on_continue"), true, 58, true, "accent")
 		primary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		menu.add_child(primary_btn)
-	var new_btn := UI.button(I18N.t("NEW CAREER"), Callable(self, "_on_new_career"), not has_save, 58)
+	var new_btn := UI.button(I18N.t("NEW CAREER"), Callable(self, "_on_new_career"), not has_save, 58, not has_save, "solid")
 	new_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(new_btn)
 	if primary_btn == null:
 		primary_btn = new_btn
-	var load_btn := UI.button(I18N.t("LOAD CAREER"), Callable(self, "_on_toggle_load"), false, 58)
+	var load_btn := UI.button(I18N.t("LOAD CAREER"), Callable(self, "_on_toggle_load"), false, 58, false, "outline")
 	load_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(load_btn)
 
@@ -138,14 +138,14 @@ func _ready() -> void:
 
 	menu.add_child(UI.divider())
 	menu.add_child(UI.label(I18N.tr2("OPTIONS", "SEÇENEKLER"), 12, UI.MUTED, true))
-	var settings_btn := UI.button(I18N.t("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 58)
+	var settings_btn := UI.button(I18N.t("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 58, false, "solid")
 	settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(settings_btn)
-	var lang_btn := UI.small_button(("DİL: TÜRKÇE" if I18N.lang == "tr" else "LANG: ENGLISH"), Callable(self, "_on_toggle_lang"))
+	var lang_btn := UI.ghost_button(("DİL: TÜRKÇE" if I18N.lang == "tr" else "LANG: ENGLISH"), Callable(self, "_on_toggle_lang"))
 	lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(lang_btn)
 	if not OS.has_feature("web"):
-		var quit_btn := UI.small_button(I18N.t("QUIT"), Callable(self, "_on_quit"))
+		var quit_btn := UI.ghost_button(I18N.t("QUIT"), Callable(self, "_on_quit"))
 		quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		menu.add_child(quit_btn)
 
