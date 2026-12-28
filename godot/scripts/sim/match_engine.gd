@@ -97,7 +97,9 @@ static func simulate(world, home, away, rng) -> Dictionary:
 	# --- Chances for the home side ---
 	var save_base_h: float = clampf(0.20 + (as_["gk"] - hs["attack"]) * 0.003 + (as_["defense"] - hs["attack"]) * 0.0015, 0.10, 0.40)
 	for i in range(chances_h):
-		var chance_xg: float = clampf(xg_h * rng.range_f(0.55, 1.45) / maxf(1.0, float(chances_h)), 0.02, 0.75)
+		# Base quality of this chance: positional/xG realism (central = higher xG).
+		var base_xg: float = clampf(xg_h / maxf(float(chances_h), 1.0), 0.08, 0.45)
+		var chance_xg: float = clampf(base_xg * rng.range_f(0.55, 1.45), 0.02, 0.75)
 		var shot_xg: float = snappedf(chance_xg, 0.01)
 		stats["home"]["xg"] += shot_xg
 		var minute: int = rng.range_i(1, 90)
@@ -124,7 +126,8 @@ static func simulate(world, home, away, rng) -> Dictionary:
 	# --- Chances for the away side ---
 	var save_base_a: float = clampf(0.20 + (hs["gk"] - as_["attack"]) * 0.003 + (hs["defense"] - as_["attack"]) * 0.0015, 0.10, 0.40)
 	for i in range(chances_a):
-		var chance_xg: float = clampf(xg_a * rng.range_f(0.55, 1.45) / maxf(1.0, float(chances_a)), 0.02, 0.75)
+		var base_xg: float = clampf(xg_a / maxf(float(chances_a), 1.0), 0.08, 0.45)
+		var chance_xg: float = clampf(base_xg * rng.range_f(0.55, 1.45), 0.02, 0.75)
 		var shot_xg: float = snappedf(chance_xg, 0.01)
 		stats["away"]["xg"] += shot_xg
 		var minute: int = rng.range_i(1, 90)

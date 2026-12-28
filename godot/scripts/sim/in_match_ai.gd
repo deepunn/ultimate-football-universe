@@ -323,10 +323,18 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 				reds += 1
 		if reds > 0:
 			tactics["pressing"] = clampi(int(tactics.get("pressing", 3)) - 1, 1, 5)
+			tactics["width"] = clampi(int(tactics.get("width", 3)) - 1, 1, 5)
 			if diff < 0:
 				tactics["mentality"] = clampi(int(tactics.get("mentality", 3)) - 1, 1, 5)
+				# Keep structure: avoid overly aggressive shapes when down a man.
+				if formation in ["3-5-2", "4-4-2"] and diff <= -2:
+					formation = "4-3-3"
+					slots = ClubData.FORMATION_SLOTS.get(formation, club.slot_list())
 			elif diff > 0:
 				tactics["tempo"] = clampi(int(tactics.get("tempo", 3)) - 1, 1, 5)
+				tactics["passing_risk"] = clampi(int(tactics.get("passing_risk", 3)) - 1, 1, 5)
+			else:
+				tactics["passing_risk"] = clampi(int(tactics.get("passing_risk", 3)) - 1, 1, 5)
 
 	# Freshness for the second half: players who already played 45 minutes
 	# start tired (by role); substitutes start fresh. Goalkeepers are exempt

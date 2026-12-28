@@ -23,22 +23,69 @@ static func wage_bill(world, club) -> int:
 
 static func asking_price(world, player) -> int:
 	## Fee an AI club demands for the player.
+	## Prices scale with squad importance, contract length, age/potential premium,
+	## club reputation and market desirability, so top clubs don't sell stars cheaply.
 	if player == null:
 		return 0
-	var mult := 1.25
-	if int(player.potential) - int(player.overall) >= 8:
-		mult += 0.15
-	if int(player.age) <= 23:
-		mult += 0.10
+	var base: float = float(player.value)
 	var club = world.clubs.get(player.club_id) if world != null else null
-	if club != null and world != null:
-		var better := 0
+	var club_rep: float = float(club.reputation) if club != null else 60.0
+	var mult: float = 1.15  # baseline seller margin
+	# Squad importance: key players cost more.
+	if club != null and world != null and club.player_ids is Array:
+		var better: int = 0
+		var total: int = 0
 		for pid in club.player_ids:
-			if world.players.has(pid) and int(world.players[pid].overall) > int(player.overall):
+			var p2 = world.players.get(pid)
+			if p2 == null or str(p2.position) == "GK":
+				continue
+			total += 1
+			if int(p2.overall) > int(player.overall):
 				better += 1
-		if better < 3:
-			mult += 0.25
-	return int(float(player.value) * mult / 1000.0) * 1000
+		var role_weight: float = 1.0
+		match str(player.position):
+			"ST", "AMC", "GK":
+				role_weight = 1.10
+			"DC", "DM", "MC":
+				role_weight = 1.05
+		mult *= role_weight
+		if total > 0 and float(better) / float(total) < 0.25:
+			mult += 0.20  # top-tier at this club
+		elif total > 0 and float(better) / float(total) < 0.50:
+			mult += 0.10
+	# Contract: long deals protect the club; expiring contracts are cheaper.
+	var cy: int = int(player.contract_years)
+	if cy >= 4:
+		mult += 0.15
+	elif cy >= 2:
+		mult += 0.05
+	elif cy <= 1:
+		mult -= 0.10
+	# Age / potential: prime-age and high-potential players command a premium.
+	var age: int = int(player.age)
+	var pot: int = int(player.potential)
+	if age >= 22 and age <= 27:
+		mult += 0.10
+	elif age >= 28 and age <= 31:
+		mult -= 0.05
+	elif age > 31:
+		mult -= 0.15
+	if pot - int(player.overall) >= 8:
+		mult += 0.12
+	elif pot - int(player.overall) >= 4:
+		mult += 0.05
+	# Club reputation premium: bigger clubs ask more.
+	if club_rep >= 80.0:
+		mult += 0.12
+	elif club_rep >= 65.0:
+		mult += 0.05
+	elif club_rep <= 45.0:
+		mult -= 0.08
+	# Morale/form: happy in-form players are harder to prise away.
+	if int(player.morale) >= 75:
+		mult += 0.04
+	mult = clampf(mult, 0.55, 2.20)
+	return int(maxf(1.0, base * mult) / 1000.0) * 1000
 
 
 static func sell_fee(player) -> int:
@@ -324,13 +371,25 @@ static func evaluate_bid(world, buyer, player, fee: int, wage_offer: int, career
 		base["status"] = "accepted"
 		base["fee"] = asking
 		return base
+	# Wage gap: if the buyer already meets/exceeds the player's demand, the
+	# seller is slightly more willing to negotiate (the player wants out).
+	var wage_gap_ok: bool = wage_offer >= demand
+	var counter_floor: float = LOWBALL_RATIO
+	if wage_gap_ok:
+		counter_floor = maxf(counter_floor, 0.86)
+	# Asking is the seller's anchor; never counter above it.
 	var threshold: int = mini(asking, int(ceil(float(asking) * COUNTER_RATIO / 1000.0)) * 1000)
 	if fee >= threshold:
 		base["status"] = "accepted"
 		base["fee"] = fee
 		return base
-	if fee >= int(float(asking) * LOWBALL_RATIO):
-		var counter: int = maxi(threshold, fee + 1000)
+	if fee >= int(float(asking) * counter_floor):
+		var counter: int = maxi(threshold, int(fee * 1.06) + 1000)
+		if counter > asking:
+			counter = asking
+		# A counter is a real offer, not a token bump.
+		if counter <= fee:
+			counter = fee + 1000
 		if counter > asking:
 			counter = asking
 		base["status"] = "counter"

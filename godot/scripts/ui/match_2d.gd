@@ -122,6 +122,7 @@ var last_event_team := ""
 var _scorer_idx := -1
 var _celebrate := 0.0
 var _goal_flash := 0.0
+var _shake := 0.0
 var _scorer_name := ""
 var _carrier_idx := -1
 
@@ -593,6 +594,8 @@ func _update_presentation(delta: float) -> void:
 		_celebrate = maxf(0.0, _celebrate - delta)
 	if _goal_flash > 0.0:
 		_goal_flash = maxf(0.0, _goal_flash - delta)
+	if _shake > 0.0:
+		_shake = maxf(0.0, _shake - delta * 3.0)
 	if _frustration_time > 0.0:
 		_frustration_time = maxf(0.0, _frustration_time - delta)
 	if _toast_time > 0.0:
@@ -631,6 +634,7 @@ func _apply_event(ev: Dictionary) -> void:
 			_replay_pending = 0.0 if reduced_motion else 3.0
 			_celebrate = 2.8
 			_goal_flash = 0.0 if reduced_motion else 2.2
+			_shake = 0.0 if reduced_motion else 1.0
 			_scorer_name = pname
 			_scorer_idx = rig
 			_spawn_confetti(team)
@@ -1000,8 +1004,12 @@ func _draw() -> void:
 	var avail := size - Vector2(margin * 2.0, margin * 2.0)
 	var base: float = minf(avail.x / PITCH_L, avail.y / PITCH_W)
 	_scale = base * _cam_zoom
-	_origin = size * 0.5 - Vector2(_cam_center.y, _cam_center.x) * _scale
+	var shake_off := Vector2.ZERO
+	if _shake > 0.0 and not reduced_motion:
+		shake_off = Vector2(sin(_time * 42.0), cos(_time * 36.0)) * _shake * 4.0
+	_origin = size * 0.5 - Vector2(_cam_center.y, _cam_center.x) * _scale + shake_off
 	_draw_pitch()
+	_draw_pitch_depth_fx()
 	_draw_players()
 	_draw_ball()
 	_draw_weather()
@@ -1023,6 +1031,28 @@ func _pitch_poly(margin_x: float = 0.0, margin_y: float = 0.0) -> PackedVector2A
 func _draw_pitch_poly(pts: PackedVector2Array, col: Color) -> void:
 	if pts.size() >= 3:
 		draw_colored_polygon(pts, col)
+
+
+func _draw_pitch_depth_fx() -> void:
+	# Subtle 2.5D broadcast depth: darker far touchline, brighter near centre, soft floodlight cones.
+	var top := _screen(Vector2(-HALF_W, -HALF_L))
+	var bottom := _screen(Vector2(HALF_W, HALF_L))
+	var rect := Rect2(Vector2(minf(top.x, bottom.x), minf(top.y, bottom.y)), Vector2(absf(bottom.x - top.x), absf(bottom.y - top.y)))
+	if rect.size.x <= 1.0 or rect.size.y <= 1.0:
+		return
+	# Far-end depth shadow (gives pseudo-3D distance).
+	draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, rect.size.y * 0.22), Color(0.02, 0.05, 0.10, 0.10))
+	draw_rect(Rect2(rect.position.x, rect.position.y + rect.size.y * 0.78, rect.size.x, rect.size.y * 0.22), Color(0.0, 0.0, 0.0, 0.08))
+	# Soft centre glow.
+	if _glow_tex != null:
+		var c := _screen(Vector2.ZERO)
+		var gr := rect.size.x * 0.28
+		draw_texture_rect(_glow_tex, Rect2(c - Vector2(gr, gr * 0.65), Vector2(gr * 2.0, gr * 1.3)), false, Color(0.75, 0.90, 1.0, 0.06))
+		# Floodlight hotspots.
+		for p in [Vector2(-HALF_W * 0.55, -HALF_L * 0.35), Vector2(HALF_W * 0.55, -HALF_L * 0.35), Vector2(-HALF_W * 0.55, HALF_L * 0.35), Vector2(HALF_W * 0.55, HALF_L * 0.35)]:
+			var sp := _screen(p)
+			var rr := rect.size.x * 0.18
+			draw_texture_rect(_glow_tex, Rect2(sp - Vector2(rr, rr * 0.7), Vector2(rr * 2.0, rr * 1.4)), false, Color(1.0, 0.96, 0.82, 0.04))
 
 
 func _draw_pitch() -> void:
@@ -1938,6 +1968,7 @@ func resume_with(result: Dictionary) -> void:
 	_load_result_data(result, ht_min, true)
 	_celebrate = 0.0
 	_goal_flash = 0.0
+	_shake = 0.0
 	_frustration_time = 0.0
 	_frustration_idx = -1
 	_action_time = 0.0

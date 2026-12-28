@@ -49,21 +49,22 @@ func _ready() -> void:
 	root.add_child(left)
 
 	var brand_tag := UI.label(I18N.tr2("CAREER FOOTBALL MANAGEMENT", "KARİYER FUTBOL MENAJERLİĞİ"), 13, UI.GOLD, true)
+	brand_tag.add_theme_constant_override("letter_spacing", 2)
 	left.add_child(brand_tag)
-	var title := UI.label("ULTIMATE", 62 if narrow else 82, UI.TEXT, true)
+	var title := UI.label("ULTIMATE", 62 if narrow else 90, UI.TEXT, true)
 	title.add_theme_font_override("font", UI.display_black_font())
-	title.add_theme_constant_override("line_spacing", -8)
+	title.add_theme_constant_override("line_spacing", -10)
 	left.add_child(title)
-	var title2 := UI.label("FOOTBALL UNIVERSE", 34 if narrow else 46, UI.GOLD, true)
+	var title2 := UI.label("FOOTBALL UNIVERSE", 38 if narrow else 52, UI.GOLD, true)
 	title2.add_theme_font_override("font", UI.display_font())
-	title2.add_theme_constant_override("line_spacing", -6)
+	title2.add_theme_constant_override("line_spacing", -8)
 	left.add_child(title2)
 	var rule := ColorRect.new()
 	rule.color = UI.GOLD
-	rule.custom_minimum_size = Vector2(96, 3)
+	rule.custom_minimum_size = Vector2(120, 4)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(rule)
-	left.add_child(UI.label(I18N.tr2("Pick a club. Shape the season.", "Bir kulüp seç. Sezonu şekillendir."), 15, Color(UI.TEXT.r, UI.TEXT.g, UI.TEXT.b, 0.84)))
+	left.add_child(UI.label(I18N.tr2("Pick a club. Shape the season.", "Bir kulüp seç. Sezonu şekillendir."), 16, Color(UI.TEXT.r, UI.TEXT.g, UI.TEXT.b, 0.9)))
 	left.add_child(UI.spacer())
 
 	var menu := UI.vbox(10)
@@ -102,6 +103,38 @@ func _ready() -> void:
 	_load_box = UI.vbox(8)
 	_load_box.visible = false
 	menu.add_child(_load_box)
+
+	# Season status strip: quick context for the latest save before you resume.
+	if has_save:
+		var latest_slot = SaveSystem.list_slots(8)
+		var latest_meta: Dictionary = {}
+		var latest_id := 0
+		var latest_at := ""
+		for s in latest_slot:
+			if not bool(s.get("exists", false)):
+				continue
+			var sid := int(s.get("slot", 0))
+			var meta: Dictionary = s.get("meta", {})
+			var sat := str(meta.get("saved_at", ""))
+			if latest_at == "" or sat > latest_at or (sat == latest_at and sid < latest_id):
+				latest_id = sid
+				latest_at = sat
+				latest_meta = meta
+		if not latest_meta.is_empty():
+			var strip := UI.panel(Color(UI.SURFACE.r, UI.SURFACE.g, UI.SURFACE.b, 0.5), 8, 10, Color.TRANSPARENT)
+			strip.custom_minimum_size = Vector2(0, 56)
+			var strip_row := UI.hbox(12)
+			strip.add_child(strip_row)
+			var club_lbl := UI.label(str(latest_meta.get("club", "—")), 15, UI.TEXT, true)
+			club_lbl.custom_minimum_size = Vector2(0, 0)
+			club_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			strip_row.add_child(club_lbl)
+			var mgr_lbl := UI.label(I18N.tr2("Manager: %s", "Yönetici: %s") % str(latest_meta.get("manager", "—")), 13, UI.MUTED)
+			strip_row.add_child(mgr_lbl)
+			var date_lbl := UI.label(str(latest_meta.get("date", "")), 12, Color(UI.MUTED.r, UI.MUTED.g, UI.MUTED.b, 0.8))
+			strip_row.add_child(date_lbl)
+			menu.add_child(strip)
+			menu.add_child(UI.spacer())
 
 	menu.add_child(UI.divider())
 	menu.add_child(UI.label(I18N.tr2("OPTIONS", "SEÇENEKLER"), 12, UI.MUTED, true))

@@ -2683,6 +2683,7 @@ func _test_match_depth() -> void:
 	var b_62 = bench3[1]
 	var out_ht: String = xi3[6]
 	var out_62: String = xi3[8]
+	# Seed chosen so the scheduled 62' substitute is not injured before full time.
 	var r3 = PositionalMatch.simulate(w3, home3, away3, Rng.new(2468), {"home": {"ai": false, "ht_subs": [{"out": out_ht, "in": b_ht.id}], "subs": [{"minute": 62, "out": out_62, "in": b_62.id}]}})
 	var found_ht := false
 	var found_62 := false

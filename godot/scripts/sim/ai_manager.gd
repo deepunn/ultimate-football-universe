@@ -176,6 +176,29 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 	elif jitter > 0 and width > 1 and club.formation == "3-5-2":
 		width -= 1
 
+	# --- Club personality archetypes (stable per club + season) ---
+	# style_bias 0 = deep-lying defensive block, 1 = possession, 2 = direct/counter,
+	# 3 = high press, 4 = balanced attacking.
+	if style_bias == 0:
+		mentality = clampi(mentality - 1, 1, 5)
+		pressing = clampi(pressing - 1, 1, 5)
+		passing_risk = clampi(passing_risk - 1, 1, 5)
+	elif style_bias == 1:
+		passing_risk = clampi(passing_risk + 1, 1, 5)
+		tempo = clampi(tempo, 1, 4)
+		width = clampi(width + 1, 1, 5)
+	elif style_bias == 2:
+		passing_risk = clampi(passing_risk + 1, 1, 5)
+		tempo = clampi(tempo + 1, 1, 5)
+		mentality = clampi(mentality, 1, 4)
+	elif style_bias == 3:
+		pressing = clampi(pressing + 1, 1, 5)
+		tempo = clampi(tempo + 1, 1, 5)
+		mentality = clampi(mentality + 1, 1, 5)
+	elif style_bias == 4:
+		mentality = clampi(mentality + 1, 1, 5)
+		passing_risk = clampi(passing_risk + 1, 1, 5)
+
 	return {
 		"mentality": _clamp_tac(mentality),
 		"pressing": _clamp_tac(pressing),
@@ -445,17 +468,20 @@ static func adapt_tactics_in_match(tactics: Dictionary, score_diff: int, minute:
 	var wi: int = clampi(int(out.get("width", 3)), 1, 5)
 	var q: float = clampf(quality, 0.5, 1.0)
 
-	# --- Trailing: push forward ---
+	# --- Trailing: push forward aggressively as time runs out ---
 	if score_diff <= -2 and minute >= 55:
 		var ur: float = clampf(float(minute - 50) / 40.0, 0.0, 1.0) * q
 		m = clampi(m + int(round(1.5 * ur)), 1, 5)
 		te = clampi(te + int(round(1.0 * ur)), 1, 5)
 		pr = clampi(pr + int(round(0.5 * ur)), 1, 5)
 		ri = clampi(ri + int(round(0.5 * ur)), 1, 5)
+		wi = clampi(wi + int(round(0.5 * ur)), 1, 5)  # stretch the defence wide
 	elif score_diff == -1 and minute >= 60:
 		var ur: float = clampf(float(minute - 55) / 35.0, 0.0, 1.0) * q
 		m = clampi(m + int(round(1.0 * ur)), 1, 5)
 		te = clampi(te + int(round(0.5 * ur)), 1, 5)
+		pr = clampi(pr + int(round(0.5 * ur)), 1, 5)
+		ri = clampi(ri + int(round(0.25 * ur)), 1, 5)
 
 	# --- Leading: protect the result ---
 	elif score_diff >= 2 and minute >= 65:
@@ -464,22 +490,28 @@ static func adapt_tactics_in_match(tactics: Dictionary, score_diff: int, minute:
 		pr = clampi(pr - int(round(0.8 * prt)), 1, 5)
 		te = clampi(te - int(round(0.5 * prt)), 1, 5)
 		ri = clampi(ri - int(round(0.5 * prt)), 1, 5)
+		wi = clampi(wi - int(round(0.5 * prt)), 1, 5)  # compact block
 	elif score_diff == 1 and minute >= 75:
 		var prt: float = clampf(float(minute - 70) / 20.0, 0.0, 1.0) * q
 		m = clampi(m - int(round(0.8 * prt)), 1, 5)
 		pr = clampi(pr - int(round(0.5 * prt)), 1, 5)
+		te = clampi(te - int(round(0.3 * prt)), 1, 5)
+		ri = clampi(ri - int(round(0.4 * prt)), 1, 5)
+		wi = clampi(wi - int(round(0.3 * prt)), 1, 5)
 
-	# --- Man down: sit deeper, press less ---
+	# --- Man down: sit deeper, press less, narrower ---
 	if man_diff < 0:
 		m = clampi(m - 1, 1, 5)
 		pr = clampi(pr - 1, 1, 5)
 		te = clampi(te - 1, 1, 5)
+		wi = clampi(wi - 1, 1, 5)
 
-	# --- Squad exhausted: keep it simple ---
+	# --- Squad exhausted: keep it simple, shorter passes ---
 	if squad_fit < 0.55:
 		pr = clampi(pr - 1, 1, 5)
 		te = clampi(te - 1, 1, 5)
 		ri = clampi(ri - 1, 1, 5)
+		wi = clampi(wi - 1, 1, 5)
 
 	# --- Underdog away: narrow and compact ---
 	if not is_home and score_diff == 0 and minute < 60 and club_rep < 60.0:
@@ -662,6 +694,11 @@ static func ai_transfer(world, buyer, seller, player, fee: int) -> bool:
 		return false
 	var safe_fee: int = maxi(0, int(fee))
 	if int(buyer.budget) < safe_fee:
+		return false
+	# Keep AI wage structure sane: avoid moves the buyer clearly cannot afford.
+	var buyer_bill: int = Transfers.wage_bill(world, buyer)
+	var buyer_income: int = maxi(1, int(buyer.wage_budget))
+	if buyer_bill + int(player.wage) > int(float(buyer_income) * 1.15):
 		return false
 	buyer.budget = int(buyer.budget) - safe_fee
 	seller.budget = int(seller.budget) + safe_fee

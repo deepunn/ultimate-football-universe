@@ -83,6 +83,9 @@ static func can_loan(world, career, player_id: String) -> Dictionary:
 	if not (world.players is Dictionary) or not (world.clubs is Dictionary):
 		base["reason"] = "Loan data is unavailable."
 		return base
+	if not Transfers.window_open(int(career.date_month)):
+		base["reason"] = "The transfer window is closed."
+		return base
 	var loans: Dictionary = _loans_dict(career)
 	var club = career.current_club()
 	if club == null:

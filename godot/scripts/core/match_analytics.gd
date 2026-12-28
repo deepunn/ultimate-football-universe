@@ -199,17 +199,32 @@ static func passing_network(match: Dictionary, side: String) -> Dictionary:
 
 ## ------------------------------------------------------------------ xG / xA
 
+static func _is_shot_event(ev: Dictionary) -> bool:
+	var etype: String = str(ev.get("type", ""))
+	return etype == "goal" or etype == "miss" or etype == "save"
+
+
+static func _shot_belongs_to_side(ev: Dictionary, side: String) -> bool:
+	## Goal/miss events carry the shooting side; save events carry the defending
+	## side (the keeper who made the save), so a save counts as a shot for the
+	## opposing side.
+	if not _is_shot_event(ev):
+		return false
+	var event_side: String = _event_side(ev)
+	if str(ev.get("type", "")) == "save":
+		return event_side != side
+	return event_side == side
+
+
 static func shot_map(match: Dictionary, side: String) -> Dictionary:
 	## Returns all shot events for a side with xG, outcome and location.
 	## Locations use the presentation convention: x in [-22, 22], z in [0, 105].
 	var events: Array = match.get("events", [])
 	var shots: Array = []
 	for ev in events:
+		if not _shot_belongs_to_side(ev, side):
+			continue
 		var etype: String = str(ev.get("type", ""))
-		if etype != "goal" and etype != "miss" and etype != "save":
-			continue
-		if _event_side(ev) != side:
-			continue
 		var xg: float = float(ev.get("xg", 0.0))
 		shots.append({"minute": int(ev.get("minute", 0)), "player": str(ev.get("player", "")),
 			"x": float(ev.get("x", 0.0)), "z": float(ev.get("z", 0.0)),
@@ -268,11 +283,9 @@ static func opponent_weaknesses(match: Dictionary, side: String) -> Dictionary:
 	var events: Array = match.get("events", [])
 	var shot_zones: Array = []
 	for ev in events:
-		var etype: String = str(ev.get("type", ""))
-		if etype == "goal" or etype == "miss" or etype == "save":
-			if _event_side(ev) == side:
-				shot_zones.append({"x": float(ev.get("x", 0.0)), "z": float(ev.get("z", 0.0)),
-					"xg": float(ev.get("xg", 0.0)), "type": etype})
+		if _shot_belongs_to_side(ev, side):
+			shot_zones.append({"x": float(ev.get("x", 0.0)), "z": float(ev.get("z", 0.0)),
+				"xg": float(ev.get("xg", 0.0)), "type": str(ev.get("type", ""))})
 	var opp_side: String = "away" if side == "home" else "home"
 	var opp_st: Dictionary = match.get("stats", {}).get(opp_side, {})
 	var opp_ppda: float = float(opp_st.get("ppda", 0.0))

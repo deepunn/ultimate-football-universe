@@ -74,22 +74,26 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 		var playing: float = 1.2 if xi_set.has(pid_s) else 0.8
 		# Fitness: hard sessions tire, recovery restores.
 		if focus_key == "rest":
-			var before_rest: int = int(p.fitness)
-			p.fitness = mini(100, before_rest + rng.range_i(6, 12))
+			var before_rest: int = clampi(int(p.fitness), 0, 100)
+			p.fitness = clampi(before_rest + rng.range_i(6, 12), 0, 100)
 			report["fitness"] += int(p.fitness) - before_rest
 			# Recovery week: no training injury risk and no progression roll.
 			continue
 		# Injured players sit out: no training load, no progression.
 		if int(p.injury_days) > 0:
 			continue
-		var before_fit: int = int(p.fitness)
-		p.fitness = maxi(35, before_fit - rng.range_i(2, int(3 + intensity * 4)))
+		var before_fit: int = clampi(int(p.fitness), 0, 100)
+		var drop: int = rng.range_i(2, int(3 + intensity * 4))
+		# Never push a player below the training floor, but also never raise an
+		# already-exhausted player's fitness just because it is below that floor.
+		var fitness_floor: int = mini(35, before_fit)
+		p.fitness = clampi(maxi(fitness_floor, before_fit - drop), 0, 100)
 		report["fitness"] += int(p.fitness) - before_fit
 		# Injury risk grows with intensity and low fitness.
 		var inj_risk: float = 0.004 * intensity * (1.6 - float(p.fitness) / 100.0) * (1.4 - float(p.attr("natural_fitness")) / 130.0)
 		if rng.chance(clampf(inj_risk, 0.0, 0.05)):
 			p.injury_days = rng.range_i(4, 21)
-			report["injuries"].append(p.id)
+			report["injuries"].append(pid_s)
 			continue
 		if attrs.is_empty():
 			continue
@@ -112,8 +116,12 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 			age_factor = -0.35
 		var headroom: float = clampf(float(int(p.potential) - int(p.overall)) / 20.0, -0.2, 1.2)
 		var personality: Dictionary = p.personality if p.personality is Dictionary else {}
-		var prof: float = clampf(float(personality.get("professionalism", 50)) / 70.0, 0.3, 1.5)
-		var chance: float = 0.30 * age_factor * (0.5 + headroom) * prof * coach * playing
+		var prof_raw = personality.get("professionalism", 50)
+		var prof_value: float = float(prof_raw) if (typeof(prof_raw) == TYPE_INT or typeof(prof_raw) == TYPE_FLOAT) else 50.0
+		var prof: float = clampf(prof_value / 70.0, 0.3, 1.5)
+		# Focus intensity is the risk/reward dial: harder sessions develop faster
+		# but drain more fitness and carry a higher injury risk.
+		var chance: float = 0.30 * age_factor * (0.5 + headroom) * prof * coach * playing * intensity
 		if age_factor > 0.0 and int(p.overall) < int(p.potential) and rng.chance(clampf(chance, 0.0, 0.9)):
 			var eligible: Array = []
 			for ak in attrs:
@@ -128,7 +136,7 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 				if new_overall <= int(p.potential) + 1:
 					p.overall = new_overall
 					p.recompute_value()
-					report["improved"].append([p.id, key, before, before + 1])
+					report["improved"].append([pid_s, key, before, before + 1])
 				else:
 					# Safety: never let training push a player far beyond potential.
 					p.set_attr(key, before)
@@ -146,7 +154,7 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 				p.set_attr(key2, b2 - 1)
 				p.overall = p.compute_overall()
 				p.recompute_value()
-				report["declined"].append([p.id, key2, b2, b2 - 1])
+				report["declined"].append([pid_s, key2, b2, b2 - 1])
 	# Morale: recovery helps a little, normal weeks are neutral.
 	var morale_delta := 1 if focus_key == "rest" else 0
 	var seen_morale := {}
