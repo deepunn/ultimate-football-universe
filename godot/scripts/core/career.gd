@@ -42,6 +42,7 @@ var date_day := 1
 var news := []
 var _day_tick_count: int = 0
 var personal := {"bank": 50000, "salary": 8000, "home": null}
+var personal_life := {"marital_status": "single", "partner": null, "relationships": [], "children": []}
 var last_match := {}
 var last_match_analytics := {}
 var season_archive := []
@@ -212,6 +213,72 @@ func leave_home() -> bool:
 	if home == null or not (home is Dictionary):
 		return false
 	personal["home"] = null
+	return true
+
+
+## ---------------------------------------------------------------- Personal life: relationships
+
+func get_personal_life() -> Dictionary:
+	## Returns the manager's personal-life state (marital status, partner,
+	## dating relationships and children) as a copy.
+	var pl: Dictionary = personal_life
+	return pl.duplicate(true) if pl is Dictionary else {}
+
+
+func start_relationship(name: String) -> bool:
+	## Start dating someone. Fails if already dating that person.
+	if name == "":
+		return false
+	var rels: Array = personal_life.get("relationships", [])
+	for r in rels:
+		if str(r.get("name", "")) == name:
+			return false
+	var rel: Dictionary = {"name": str(name), "status": "dating", "started": date_string()}
+	rels.append(rel.duplicate(true))
+	personal_life["relationships"] = rels.duplicate(true)
+	_add_news("Personal life: %s started dating %s." % [manager_name, str(name)])
+	return true
+
+
+func marry(name: String) -> bool:
+	## Marry a person currently being dated. Moves the relationship to married
+	## and sets the partner.
+	if name == "":
+		return false
+	var rels: Array = personal_life.get("relationships", [])
+	var found: Dictionary = {}
+	var idx: int = -1
+	for i in range(rels.size()):
+		var r: Dictionary = rels[i]
+		if str(r.get("name", "")) == name:
+			found = r.duplicate(true)
+			idx = i
+			break
+	if found.is_empty():
+		return false
+	found["status"] = "married"
+	rels[idx] = found.duplicate(true)
+	personal_life["relationships"] = rels.duplicate(true)
+	personal_life["partner"] = found.duplicate(true)
+	personal_life["marital_status"] = "married"
+	_add_news("Personal life: %s married %s." % [manager_name, str(name)])
+	return true
+
+
+func have_child(name: String) -> bool:
+	## Welcome a child with the current partner. Requires being married.
+	if name == "":
+		return false
+	if str(personal_life.get("marital_status", "single")) != "married":
+		return false
+	var children: Array = personal_life.get("children", [])
+	for ch in children:
+		if str(ch.get("name", "")) == name:
+			return false
+	var child: Dictionary = {"name": str(name), "age": 0, "born": date_string()}
+	children.append(child.duplicate(true))
+	personal_life["children"] = children.duplicate(true)
+	_add_news("Personal life: %s welcomed a child, %s." % [manager_name, str(name)])
 	return true
 
 
@@ -1115,7 +1182,7 @@ func to_dict() -> Dictionary:
 		"manager_name": manager_name, "manager_reputation": manager_reputation,
 		"club_id": club_id, "league_id": league_id, "world": world.to_dict(),
 		"date_year": date_year, "date_month": date_month, "date_day": date_day,
-		"news": news.duplicate(true), "personal": personal.duplicate(), "last_match": lm,
+		"news": news.duplicate(true), "personal": personal.duplicate(), "personal_life": personal_life.duplicate(true), "last_match": lm,
 		"season_archive": season_archive.duplicate(true), "matches_managed": matches_managed,
 		"wins": wins, "draws": draws, "losses": losses,
 		"training_focus": training_focus, "last_training": last_training.duplicate(true),
@@ -1155,6 +1222,7 @@ static func from_dict(d: Dictionary):
 	c.date_day = int(d.get("date_day", 1))
 	c.news = d.get("news", []).duplicate(true)
 	c.personal = d.get("personal", {"bank": 0, "salary": 0}).duplicate()
+	c.personal_life = d.get("personal_life", {"marital_status": "single", "partner": null, "relationships": [], "children": []}).duplicate(true)
 	c.last_match = d.get("last_match", {}).duplicate(true)
 	c.season_archive = d.get("season_archive", []).duplicate(true)
 	c.matches_managed = int(d.get("matches_managed", 0))
