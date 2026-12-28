@@ -430,9 +430,9 @@ static func backup(career, root: String = DEFAULT_ROOT) -> Dictionary:
 	## Stores the current override state before mods are applied, so a bad mod
 	## set can be rolled back.
 	if career == null:
-		return {"ok": false, "error": "No career loaded.", "path": _backup_path(root)}
+		return {"ok": false, "error": "No career loaded.", "path": BACKUP}
 	var target_root := root if str(root).strip_edges() != "" else DEFAULT_ROOT
-	var path := _backup_path(target_root)
+	var path := BACKUP
 	if not DirAccess.dir_exists_absolute(target_root):
 		var mk_err := DirAccess.make_dir_recursive_absolute(target_root)
 		if mk_err != OK:
@@ -458,11 +458,11 @@ static func restore_backup(career, root: String = DEFAULT_ROOT) -> Dictionary:
 	## shipped values first, then the saved layers are re-applied).
 	if career == null or career.world == null:
 		return {"ok": false, "error": "No career/world loaded."}
-	var path := _backup_path(root)
-	if not FileAccess.file_exists(path) and FileAccess.file_exists(BACKUP):
-		path = BACKUP
+	var path := BACKUP
+	if not FileAccess.file_exists(path) and FileAccess.file_exists(_backup_path(root)):
+		path = _backup_path(root)
 	if not FileAccess.file_exists(path):
-		return {"ok": false, "error": "No backup found. Checked %s and %s." % [_backup_path(root), BACKUP]}
+		return {"ok": false, "error": "No backup found. Checked %s and %s." % [BACKUP, _backup_path(root)]}
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {"ok": false, "error": "Cannot read backup file: %s." % path}

@@ -657,6 +657,9 @@ static func ai_transfer(world, buyer, seller, player, fee: int) -> bool:
 		return false
 	if seller_ids.size() <= Transfers.MIN_SQUAD + 1:
 		return false
+	# AI clubs do not sell players under long-term contracts.
+	if int(player.contract_years) >= 5:
+		return false
 	var safe_fee: int = maxi(0, int(fee))
 	if int(buyer.budget) < safe_fee:
 		return false
@@ -881,8 +884,8 @@ static func ai_bidding_war(world, rng, player_id: String, user_club_id: String =
 		elif needs.size() > 1 and str(needs[1]) == group:
 			want = 1.25
 		# Random element: some clubs are more aggressive.
-		var roll: float = rng.randf()
-		if roll < 0.80 * want:
+		var roll: float = rng.range_f(0.0, 1.0)
+		if roll < 0.10 * want:
 			interested.append(c)
 	if interested.size() < 2:
 		return lines  # No war needs fewer than 2 bidders.

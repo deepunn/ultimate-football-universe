@@ -903,7 +903,7 @@ func _execute_sub(s: Dictionary) -> void:
 	pl["stamina"] = 1.0
 	pl["max_speed"] = 5.4 + float(newcomer.attr("pace")) * 0.025
 	pl["acts"] = _empty_acts()
-	pl["on_minute"] = _minute
+	pl["on_minute"] = int(s.get("minute", _minute))
 	pl["subbed_off"] = false
 	pl["from_bench"] = true
 	pl["finalized"] = false
@@ -1233,7 +1233,7 @@ static func _situational_tactics_for_instructions(base: Dictionary, score_diff: 
 	var pr: int = clampi(int(out.get("pressing", 3)), 1, 5)
 	var te: int = clampi(int(out.get("tempo", 3)), 1, 5)
 	if score_diff <= -2:
-		m = clampi(m + 2, 1, 5)
+		m = clampi(m + 2, 4, 5)  # Trailing by two or more: force attacking mentality
 		te = clampi(te + 1, 1, 5)
 		pr = clampi(pr + 1, 1, 5)
 	elif score_diff == -1:
@@ -1355,10 +1355,10 @@ static func _instruction_for_slot(slot: String, pl: Dictionary, tactics: Diction
 		"ST", "FW":
 			if mentality <= 2:
 				return "defend"
-			if pressing >= 4 and mentality <= 3:
-				return "press"
 			if mentality >= 4 or tempo >= 4:
 				return "shoot"
+			if pressing >= 4 and mentality <= 3:
+				return "press"
 			if tempo <= 2 and risk <= 2:
 				return "hold"
 			return "attack" if mentality >= 3 else Instructions.DEFAULT

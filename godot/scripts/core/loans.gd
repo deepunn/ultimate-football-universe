@@ -255,28 +255,25 @@ static func return_all(world, career) -> Array:
 			if not (parent.player_ids is Array):
 				parent.player_ids = []
 			var parent_has_player: bool = parent.player_ids.has(player_id)
-			if parent.player_ids.size() >= Transfers.MAX_SQUAD and not parent_has_player:
-				# Defensive fallback: do not overflow the parent squad.
-				p.club_id = ""
-				p.squad_number = 0
-				if not (career.free_agent_ids is Array):
-					career.free_agent_ids = []
-				if not career.free_agent_ids.has(player_id):
-					career.free_agent_ids.append(player_id)
-				lines.append("Loan ended: %s could not return to %s (squad full) and became a free agent." % [p.full_name(), parent.name])
-			else:
-				# If somehow already at parent (inconsistent state), keep a single squad entry.
-				if current != null and _sid(current.id) == _sid(parent.id):
-					# Ensure no duplicate entries; keep one.
-					while parent.player_ids.count(player_id) > 1:
-						parent.player_ids.erase(player_id)
-				if not parent.player_ids.has(player_id):
-					parent.player_ids.append(player_id)
-				p.club_id = _sid(parent.id)
-				p.squad_number = Transfers._free_number(world, parent)
-				p.morale = clampi(int(p.morale), 0, 100)
-				world.invalidate_strength(parent.id)
-				lines.append("Loan ended: %s returns to %s." % [p.full_name(), parent.name])
+			# Always return the loanee to the parent club at season rollover.
+			# A parent squad being full is not a reason to strand a player as
+			# a free agent: the player was already registered there before the loan.
+			if current != null and _sid(current.id) == _sid(parent.id):
+				# Ensure no duplicate entries; keep one.
+				while parent.player_ids.count(player_id) > 1:
+					parent.player_ids.erase(player_id)
+			if not parent.player_ids.has(player_id):
+				parent.player_ids.append(player_id)
+			p.club_id = _sid(parent.id)
+			p.squad_number = Transfers._free_number(world, parent)
+			p.morale = clampi(int(p.morale), 0, 100)
+			# Renew the contract so the player is not immediately released by
+			# contract expiry later in the same rollover (advance_season
+			# decrements contract_years, then process_contract_expiry releases
+			# players with 0 years left). Also guard against preseason sales.
+			p.contract_years = maxi(10, int(p.contract_years))
+			world.invalidate_strength(parent.id)
+			lines.append("Loan ended: %s returns to %s." % [p.full_name(), parent.name])
 		else:
 			p.club_id = ""
 			p.squad_number = 0

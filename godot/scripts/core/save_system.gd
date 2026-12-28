@@ -92,14 +92,14 @@ static func save_slot(slot: int, data: Dictionary, meta: Dictionary = {}) -> boo
 		return false
 	if FileAccess.file_exists(path):
 		_safe_remove(bak)
-		# Copy main to backup using FileAccess (works on user:// paths)
+		# Copy the exact main file bytes to the backup so header and payload
+		# stay in sync (checksum verifies on restore).
 		var f_in := FileAccess.open(path, FileAccess.READ)
 		if f_in != null:
 			var file_data := f_in.get_buffer(f_in.get_length())
 			f_in.close()
-			var f_out := FileAccess.open_compressed(bak, FileAccess.WRITE, FileAccess.COMPRESSION_GZIP)
+			var f_out := FileAccess.open(bak, FileAccess.WRITE)
 			if f_out != null:
-				f_out.store_var(header, false)
 				f_out.store_buffer(file_data)
 				f_out.close()
 	_safe_remove(path)
@@ -221,7 +221,7 @@ static func list_slots(max_slots: int = 8) -> Array:
 	var out: Array = []
 	var limit := clampi(max_slots, 0, MAX_SLOT)
 	for slot in range(MIN_SLOT, limit + 1):
-		var exists := (slot in _slots_saved_this_session) and FileAccess.file_exists(slot_path(slot))
+		var exists := FileAccess.file_exists(slot_path(slot))
 		var meta := read_meta(slot) if exists else {}
 		out.append({"slot": slot, "exists": exists, "meta": meta})
 	return out
