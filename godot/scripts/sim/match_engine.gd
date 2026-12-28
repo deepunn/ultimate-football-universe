@@ -93,19 +93,26 @@ static func simulate(world, home, away, rng) -> Dictionary:
 	}
 	var home_goals := 0
 	var away_goals := 0
+	var px: float
+	var pz: float
 
 	# --- Chances for the home side ---
 	var save_base_h: float = clampf(0.20 + (as_["gk"] - hs["attack"]) * 0.003 + (as_["defense"] - hs["attack"]) * 0.0015, 0.10, 0.40)
 	for i in range(chances_h):
-		# Base quality of this chance: positional/xG realism (central = higher xG).
+		# Shot location matters: closer to goal and more central means higher xG.
+		px = rng.range_f(-22.0, 22.0)
+		pz = rng.range_f(72.0, 100.0)
+		var dist_to_goal: float = sqrt(px * px + (105.0 - pz) * (105.0 - pz))
+		var pos_factor: float = clampf(1.0 - dist_to_goal / 42.0, 0.30, 1.0)
+		var central: float = 1.0 - absf(px) / 22.0 * 0.30
+		var location_mult: float = clampf(pos_factor * central, 0.75, 1.0)
+		# Base quality of this chance: positional/xG realism.
 		var base_xg: float = clampf(xg_h / maxf(float(chances_h), 1.0), 0.08, 0.45)
-		var chance_xg: float = clampf(base_xg * rng.range_f(0.55, 1.45), 0.02, 0.75)
+		var chance_xg: float = clampf(base_xg * location_mult * rng.range_f(0.75, 1.25), 0.02, 0.75)
 		var shot_xg: float = snappedf(chance_xg, 0.01)
 		stats["home"]["xg"] += shot_xg
 		var minute: int = rng.range_i(1, 90)
 		var roll: float = rng.randf()
-		var px: float = rng.range_f(-22.0, 22.0)
-		var pz: float = rng.range_f(72.0, 100.0)
 		var shooter: String = _pick_scorer(world, hs["xi"], rng)
 		if roll < chance_xg:
 			home_goals += 1
@@ -126,14 +133,18 @@ static func simulate(world, home, away, rng) -> Dictionary:
 	# --- Chances for the away side ---
 	var save_base_a: float = clampf(0.20 + (hs["gk"] - as_["attack"]) * 0.003 + (hs["defense"] - as_["attack"]) * 0.0015, 0.10, 0.40)
 	for i in range(chances_a):
+		px = rng.range_f(-22.0, 22.0)
+		pz = rng.range_f(72.0, 100.0)
+		var dist_to_goal: float = sqrt(px * px + (105.0 - pz) * (105.0 - pz))
+		var pos_factor: float = clampf(1.0 - dist_to_goal / 42.0, 0.30, 1.0)
+		var central: float = 1.0 - absf(px) / 22.0 * 0.30
+		var location_mult: float = clampf(pos_factor * central, 0.75, 1.0)
 		var base_xg: float = clampf(xg_a / maxf(float(chances_a), 1.0), 0.08, 0.45)
-		var chance_xg: float = clampf(base_xg * rng.range_f(0.55, 1.45), 0.02, 0.75)
+		var chance_xg: float = clampf(base_xg * location_mult * rng.range_f(0.75, 1.25), 0.02, 0.75)
 		var shot_xg: float = snappedf(chance_xg, 0.01)
 		stats["away"]["xg"] += shot_xg
 		var minute: int = rng.range_i(1, 90)
 		var roll: float = rng.randf()
-		var px: float = rng.range_f(-22.0, 22.0)
-		var pz: float = rng.range_f(72.0, 100.0)
 		var shooter: String = _pick_scorer(world, as_["xi"], rng)
 		if roll < chance_xg:
 			away_goals += 1
