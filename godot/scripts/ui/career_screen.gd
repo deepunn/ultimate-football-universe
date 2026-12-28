@@ -185,6 +185,7 @@ func _ready() -> void:
 	_add_nav(nav, "media", "Media & Press")
 	_add_nav(nav, "analytics", "Match Analytics")
 	_add_nav(nav, "editor", "Database Editor")
+	_add_nav(nav, "personal_life", "Personal Life")
 	nav.add_child(UI.divider())
 	nav.add_child(UI.label(I18N.tr2("NEXT ACTION", "SIRADAKİ AKSİYON"), 11, UI.MUTED, true))
 	_status_lbl = UI.wrapped_label("", 13, UI.TEXT)
@@ -341,6 +342,8 @@ func _show_tab(key: String) -> void:
 			_build_analytics()
 		"editor":
 			_build_editor()
+		"personal_life":
+			_build_personal_life()
 		_:
 			_build_dashboard()
 
@@ -2961,7 +2964,285 @@ func _build_editor() -> void:
 		mv.add_child(UI.label("No mods installed. Add a folder with a mod.json under %s." % ModManager.DEFAULT_ROOT, 14, UI.MUTED))
 
 
-# ----------------------------------------------------------------------- Mods
+# ----------------------------------------------------------------------- Personal life
+
+func _build_personal_life() -> void:
+	var pl: Dictionary = _career.get_personal_life()
+	var personal: Dictionary = _career.personal
+
+	# Header.
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label(I18N.tr2("PERSONAL LIFE", "KİŞİSEL YAŞAM"), 26, UI.GOLD, true))
+	head.add_child(UI.label("Your life outside football.", 14, UI.MUTED))
+	head.add_child(UI.spacer())
+
+	# Money card.
+	var money_card := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(money_card)
+	var mc := UI.vbox(10)
+	money_card.add_child(mc)
+	var mhead := UI.hbox(8)
+	mhead.add_theme_constant_override("h_separation", 8)
+	mc.add_child(mhead)
+	mhead.add_child(UI.label(I18N.tr2("PERSONAL FINANCES", "KİŞİSEL FİNANS"), 13, UI.MUTED, true))
+	mhead.add_child(UI.spacer())
+	var bank_lbl := UI.label(UI.money(int(personal.get("bank", 0))), 24, UI.TEXT, true)
+	mhead.add_child(bank_lbl)
+	mc.add_child(UI.wrapped_label(I18N.tr2("Your personal salary and living costs are tracked separately from club money. A home adds a recurring weekly cost.", "Kişisel maaş ve yaşam masrafları kulük parısından ayrı tutulur. Bir ev haftalık ek maliyet ekler."), 13, UI.MUTED))
+
+	# Home card.
+	var home_card := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(home_card)
+	var hc := UI.vbox(10)
+	home_card.add_child(hc)
+	var hh := UI.hbox(8)
+	hh.add_theme_constant_override("h_separation", 8)
+	hc.add_child(hh)
+	hh.add_child(UI.label(I18N.tr2("HOME & PROPERTY", "EV & MÜLK"), 13, UI.MUTED, true))
+	hh.add_child(UI.spacer())
+	var home: Dictionary = personal.get("home", {})
+	if home == null or not (home is Dictionary):
+		home = {}
+	var home_name: String = str(home.get("name", ""))
+	var home_type: String = str(home.get("type", ""))
+	var home_cost: int = int(home.get("weekly_cost", 0))
+	var home_owner := I18N.tr2("None", "Yok")
+	if home_name != "":
+		home_owner = "%s (%s)" % [home_name, I18N.tr2("rented", "kiralık") if home_type == "rent" else I18N.tr2("owned", "sahip")]
+	var home_lbl := UI.label(home_owner, 20, UI.TEXT, true)
+	hh.add_child(home_lbl)
+
+	var home_actions := UI.hbox(8)
+	home_actions.add_theme_constant_override("h_separation", 8)
+	hc.add_child(home_actions)
+	if home_name == "":
+		home_actions.add_child(UI.button(I18N.tr2("RENT HOME", "EV KİRALA"), Callable(self, "_on_rent_home_dialog"), true, 44))
+		home_actions.add_child(UI.button(I18N.tr2("BUY HOME", "EV SATIN AL"), Callable(self, "_on_buy_home_dialog"), true, 44))
+	else:
+		var cost_text := I18N.tr2("Weekly cost: %s" % UI.money(home_cost), "Haftalık maliyet: %s" % UI.money(home_cost))
+		hc.add_child(UI.label(cost_text, 13, UI.MUTED))
+		home_actions.add_child(UI.button(I18N.tr2("LEAVE HOME", "EVI TERK ET"), Callable(self, "_on_leave_home"), false, 44))
+
+	# Relationships card.
+	var rel_card := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(rel_card)
+	var rc := UI.vbox(10)
+	rel_card.add_child(rc)
+	var rh := UI.hbox(8)
+	rh.add_theme_constant_override("h_separation", 8)
+	rc.add_child(rh)
+	rh.add_child(UI.label(I18N.tr2("RELATIONSHIPS", "İLİŞKİLER"), 13, UI.MUTED, true))
+	rh.add_child(UI.spacer())
+	var marital: String = str(pl.get("marital_status", "single"))
+	var marital_lbl := UI.label(I18N.tr2("Marital status: %s" % marital.to_upper(), "Medeni durum: %s" % marital.to_upper()), 14, UI.TEXT, true)
+	rh.add_child(marital_lbl)
+
+	var partner: Dictionary = pl.get("partner", {})
+	if partner != null and partner is Dictionary and str(partner.get("name", "")) != "":
+		var partner_card := UI.panel(UI.SURFACE2, 10, 10, UI.OUTLINE)
+		rc.add_child(partner_card)
+		var pc := UI.hbox(10)
+		partner_card.add_child(pc)
+		pc.add_child(UI.label(I18N.tr2("Partner", "Eş"), 12, UI.MUTED, true))
+		pc.add_child(UI.label(str(partner.get("name", "")), 15, UI.TEXT, true))
+		pc.add_child(UI.spacer())
+		pc.add_child(UI.label(I18N.tr2("Married", "Evli"), 13, UI.GREEN_LIGHT, true))
+
+	var rels: Array = pl.get("relationships", [])
+	var dating: Array = []
+	var married: Array = []
+	for r in rels:
+		if str(r.get("status", "")) == "married":
+			married.append(r)
+		else:
+			dating.append(r)
+
+	var dating_box := UI.vbox(6)
+	rc.add_child(dating_box)
+	var dh := UI.hbox(8)
+	dh.add_theme_constant_override("h_separation", 8)
+	dating_box.add_child(dh)
+	dh.add_child(UI.label(I18N.tr2("Dating", "Dişi/Erkiliş"), 12, UI.MUTED, true))
+	dh.add_child(UI.spacer())
+	if dating.is_empty():
+		dating_box.add_child(UI.wrapped_label(I18N.tr2("No active relationships.", "Etkili ilişki yok."), 13, UI.MUTED))
+	else:
+		for r in dating:
+			var row := UI.hbox(10)
+			row.add_theme_constant_override("h_separation", 8)
+			dating_box.add_child(row)
+			row.add_child(UI.label(str(r.get("name", "")), 14, UI.TEXT, true))
+			row.add_child(UI.spacer())
+			row.add_child(UI.label(I18N.tr2("Dating", "Dişi/Erkiliş"), 12, UI.MUTED))
+			row.add_child(UI.button(I18N.tr2("MARRY", "EVLEN"), Callable(self, "_on_marry_dialog").bind(str(r.get("name", ""))), false, 40))
+
+	var married_box := UI.vbox(6)
+	rc.add_child(married_box)
+	var mh2 := UI.hbox(8)
+	mh2.add_theme_constant_override("h_separation", 8)
+	married_box.add_child(mh2)
+	mh2.add_child(UI.label(I18N.tr2("Married", "Evli"), 12, UI.MUTED, true))
+	mh2.add_child(UI.spacer())
+	if married.is_empty():
+		married_box.add_child(UI.wrapped_label(I18N.tr2("Not married.", "Evli değilsiniz."), 13, UI.MUTED))
+
+	# Children card.
+	var ch_card := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(ch_card)
+	var cc := UI.vbox(10)
+	ch_card.add_child(cc)
+	var chh := UI.hbox(8)
+	chh.add_theme_constant_override("h_separation", 8)
+	cc.add_child(chh)
+	chh.add_child(UI.label(I18N.tr2("CHILDREN", "ÇOCUKLAR"), 13, UI.MUTED, true))
+	chh.add_child(UI.spacer())
+	var children: Array = pl.get("children", [])
+	var child_count_lbl := UI.label("%d child%s" % [children.size(), "ren" if children.size() != 1 else ""], 14, UI.TEXT, true)
+	chh.add_child(child_count_lbl)
+
+	var children_box := UI.vbox(6)
+	cc.add_child(children_box)
+	if children.is_empty():
+		children_box.add_child(UI.wrapped_label(I18N.tr2("No children yet.", "Henüz çocuk yok."), 13, UI.MUTED))
+	else:
+		for c in children:
+			var row := UI.hbox(10)
+			row.add_theme_constant_override("h_separation", 8)
+			children_box.add_child(row)
+			row.add_child(UI.label(str(c.get("name", "")), 14, UI.TEXT, true))
+			row.add_child(UI.spacer())
+			var age: int = int(c.get("age", 0))
+			row.add_child(UI.label(I18N.tr2("Age %d" % age, "%d yaşında" % age), 13, UI.MUTED))
+			var born_lbl := UI.label(str(c.get("born", "")), 12, UI.MUTED)
+			born_lbl.clip_text = true
+			row.add_child(born_lbl)
+
+	# Actions: start relationship / have child.
+	var act_card := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	_content.add_child(act_card)
+	var ac := UI.vbox(10)
+	act_card.add_child(ac)
+	ac.add_child(UI.label(I18N.tr2("NEW LIFE EVENTS", "YENİ KİŞİSEL ETKİNLİKLER"), 13, UI.MUTED, true))
+	var act_row := UI.hbox(8)
+	act_row.add_theme_constant_override("h_separation", 8)
+	ac.add_child(act_row)
+	if marital != "married":
+		act_row.add_child(UI.button(I18N.tr2("START RELATIONSHIP", "İLİŞKİ BAŞLAT"), Callable(self, "_on_start_relationship_dialog"), true, 44))
+	if marital == "married":
+		act_row.add_child(UI.button(I18N.tr2("HAVE CHILD", "ÇOCUK SAHİBİ OL"), Callable(self, "_on_have_child_dialog"), true, 44))
+	if home_name == "":
+		ac.add_child(UI.wrapped_label(I18N.tr2("Buy or rent a home to start building a life.", "Hayatınızı oluşturmak için bir ev kiralayın veya satın alın."), 13, UI.MUTED))
+	else:
+		ac.add_child(UI.wrapped_label(I18N.tr2("Manage your home above. Marriage and children require a stable home.", "Evinizi yukarıda yönetin. Evlilik ve çocuk istemek için stabil bir ev gereklidir."), 13, UI.MUTED))
+
+
+func _on_rent_home_dialog() -> void:
+	var dlg := AcceptDialog.new()
+	dlg.title = I18N.tr2("Rent a home", "Ev kiralayın")
+	var opt := OptionButton.new()
+	opt.add_item(I18N.tr2("Small apartment (€400/wk)", "Küçük daire (€400/hafta)"))
+	opt.add_item(I18N.tr2("Family home (€700/wk)", "Aile evi (€700/hafta)"))
+	opt.add_item(I18N.tr2("Luxury flat (€1,200/wk)", "Lüks flat (€1.200/hafta)"))
+	dlg.add_child(opt)
+	dlg.ok_button_text = I18N.t("RENT")
+	dlg.cancel_button_text = I18N.t("CANCEL")
+	dlg.confirmed.connect(func(): _on_rent_home_chosen(opt.selected))
+	dlg.popup_centered()
+
+func _on_rent_home_chosen(index: int) -> void:
+	var names := ["Cosy Flat", "Family Home", "Luxury Flat"]
+	var costs := [400, 700, 1200]
+	if index < 0 or index >= names.size():
+		return
+	if _career.rent_home(names[index], costs[index]):
+		_show_tab("personal_life")
+
+
+func _on_buy_home_dialog() -> void:
+	var dlg := AcceptDialog.new()
+	dlg.title = I18N.tr2("Buy a home", "Ev satın alın")
+	var opt := OptionButton.new()
+	opt.add_item(I18N.tr2("Starter house (€25,000, €300/wk)", "Başlangıç evi (€25.000, €300/hafta)"))
+	opt.add_item(I18N.tr2("Town house (€60,000, €600/wk)", "Şehir evi (€60.000, €600/hafta)"))
+	opt.add_item(I18N.tr2("Mansion (€150,000, €1,400/wk)", "Villa (€150.000, €1.400/hafta)"))
+	dlg.add_child(opt)
+	dlg.ok_button_text = I18N.t("BUY")
+	dlg.cancel_button_text = I18N.t("CANCEL")
+	dlg.confirmed.connect(func(): _on_buy_home_chosen(opt.selected))
+	dlg.popup_centered()
+
+func _on_buy_home_chosen(index: int) -> void:
+	var names := ["Starter House", "Town House", "Mansion"]
+	var prices := [25000, 60000, 150000]
+	var costs := [300, 600, 1400]
+	if index < 0 or index >= names.size():
+		return
+	if _career.buy_home(names[index], prices[index], costs[index]):
+		_show_tab("personal_life")
+
+
+func _on_leave_home() -> void:
+	if _career.leave_home():
+		_show_tab("personal_life")
+
+
+func _on_start_relationship_dialog() -> void:
+	var dlg := AcceptDialog.new()
+	dlg.title = I18N.tr2("Start a relationship", "İlişki başlatın")
+	dlg.add_child(UI.label(I18N.tr2("Enter the person's name:", "İsim girin:"), 14, UI.TEXT))
+	var edit := LineEdit.new()
+	edit.placeholder_text = "Name"
+	dlg.add_child(edit)
+	dlg.ok_button_text = I18N.t("START")
+	dlg.cancel_button_text = I18N.t("CANCEL")
+	dlg.confirmed.connect(self._on_start_relationship_confirmed.bind(edit))
+	dlg.popup_centered()
+
+func _on_start_relationship_confirmed(edit: LineEdit, confirmed: bool) -> void:
+	if not confirmed:
+		return
+	var name := str(edit.text).strip_edges()
+	if name == "":
+		return
+	if _career.start_relationship(name):
+		_show_tab("personal_life")
+
+
+func _on_marry_dialog(name: String) -> void:
+	var dlg := AcceptDialog.new()
+	dlg.title = I18N.tr2("Marry %s" % name, "%s ile evlenin" % name)
+	dlg.add_child(UI.label(I18N.tr2("Marry %s and make them your spouse?" % name, "%s ile evlenip eşiniz yapmak istiyor musunuz?" % name), 14, UI.TEXT))
+	dlg.ok_button_text = I18N.t("MARRY")
+	dlg.cancel_button_text = I18N.t("CANCEL")
+	dlg.confirmed.connect(self._on_marry_confirmed.bind(name))
+	dlg.popup_centered()
+
+func _on_marry_confirmed(name: String, confirmed: bool) -> void:
+	if confirmed and _career.marry(name):
+		_show_tab("personal_life")
+
+
+func _on_have_child_dialog() -> void:
+	var dlg := AcceptDialog.new()
+	dlg.title = I18N.tr2("Have a child", "Çocuk sahibi olun")
+	dlg.add_child(UI.label(I18N.tr2("Enter the child's name:", "Çocuğun ismini girin:"), 14, UI.TEXT))
+	var edit := LineEdit.new()
+	edit.placeholder_text = "Name"
+	dlg.add_child(edit)
+	dlg.ok_button_text = I18N.t("NAME")
+	dlg.cancel_button_text = I18N.t("CANCEL")
+	dlg.confirmed.connect(self._on_have_child_confirmed.bind(edit))
+	dlg.popup_centered()
+
+func _on_have_child_confirmed(edit: LineEdit, confirmed: bool) -> void:
+	if not confirmed:
+		return
+	var name := str(edit.text).strip_edges()
+	if name == "":
+		return
+	if _career.have_child(name):
+		_show_tab("personal_life")
 
 func _load_logo(path: String):
 	if not FileAccess.file_exists(path):
