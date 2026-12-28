@@ -1,6 +1,6 @@
 # Ultimate Football Universe Mobile
 
-A football management + 3D match game for Android, built with **Godot 4.8 + GDScript**.
+A football management + **2.5D match** game for Android, built with **Godot 4.8 + GDScript**.
 
 - **Engine:** Godot 4.8, GL Compatibility renderer (OpenGL ES 3)
 - **Platform:** Android (arm64-v8a, minSdk 24, targetSdk 36), package `com.ufu.universe`
@@ -45,11 +45,27 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **Transfer market:** buy players from any club (asking price with key-player / potential / age premiums; budget, wage-budget and squad-size rules; bonus packages with signing/loyalty/appearance/goal bonuses, fee installments paid over future windows, and validated player exchanges) and sell your own players to AI clubs. Take players on loan until the end of the season (no fee, wage covered, returned at the rollover) and sign free agents for wage only from a persistent pool fed by contract expiries. AI clubs also trade with each other, fight bidding wars for listed targets and sign free agents every few weeks and at the start of each season.
 - **Match engine (your match):** a positional simulation - 22 player agents with roles, stamina and attributes; a physical ball with velocity, height, bounce and friction; passing with attribute-based error, shooting, dribbling, tackling, fouls, cards, penalties, offside, goalkeeper saves and distribution. It produces the score, events, stats, xG and the recorded player/ball positions that the 3D view plays back. Average ~2.8 goals per match.
 - **Match engine (rest of the world):** the fast deterministic statistical model resolves every AI-vs-AI fixture so a 53-league matchday stays cheap.
-- **2D match presentation (default):** a broadcast-style top-down view built on procedural textures - a textured high-res pitch with mowing stripes and wear, a full stadium bowl with tiled crowd strips, LED ribbon, ad boards and floodlight glow, detailed player sprites (kit patterns, numbers, limbs, hair, boots, captain armband), a ball with height, shadow and trail, goal confetti, five camera modes (broadcast, full pitch, tactical, ball, free with drag) and a slow-motion replay of the last goal.
-- **3D match presentation:** night stadium with two-tier stands and tilted textured crowd slabs, concrete walkways, roofs with emissive LED fascia, corner pylons carrying floodlights with glow halos, ad boards, goals with nets, a textured 105x68 m striped pitch with normal maps, 22 animated player figures with captain armband, ball shadow, cinematic colour grading/glow/fog, broadcast camera that follows play and zooms on goals, scoreboard, event ticker, skip and full-time stats. Positions are not scripted: they are sampled from the positional simulation's timeline, and the ball follows its simulated trajectory.
+- **2.5D match presentation:** the live match is played in a broadcast-style
+  2.5D view drawn from the positional simulation timeline: a textured pitch
+  with mowing stripes and wear, a full stadium bowl with tiled crowd strips,
+  LED ribbon, ad boards and floodlight glow, detailed player sprites (kit
+  patterns, numbers, limbs, hair, boots, captain armband), a ball with height,
+  shadow and trail, goal confetti, six camera modes (broadcast, full pitch,
+  tactical, ball, free with drag, important) and a slow-motion replay of the
+  last goal. Positions are not scripted: they are sampled from the positional
+  simulation's timeline, and the ball follows its simulated trajectory. Match
+  speed, pause, skip and touchline controls (tactics, shout, subs) are all
+  available during the match.
+- **Match engine (your match):** a positional simulation - 22 player agents
+  with roles, stamina and attributes; a physical ball with velocity, height,
+  bounce and friction; passing with attribute-based error, shooting, dribbling,
+  tackling, fouls, cards, penalties, offside, goalkeeper saves and
+  distribution. It produces the score, events, stats, xG and the recorded
+  player/ball positions that the 2.5D view plays back. Average ~2.8 goals per
+  match.
 - **Set pieces and match conditions:** corner routines with attackers/defenders arranged in the box (or played short), direct free kicks with a dedicated taker and a real wall, indirect free-kick lay-offs, penalty events with rebounds, and deterministic weather from the date and home city (rain, snow, wind, fog, heat) that changes passing error, ball control, stamina, shooting and ball drift. The 2D view draws the rain/snow/fog and the HUD shows the conditions.
 - **In-match injuries:** players can be injured in tackles or fouls, leave the pitch immediately, keep the minutes they played, receive a recovery time (days), and are replaced by the AI/assistant at half time or flagged as INJURED for you to substitute.
-- **Interactive half time:** the live 2D/3D match pauses at 45' with first-half score, stats and player ratings. Pick one of five team talks (with previews), make up to five substitutions (GK-for-GK only, undo), switch formation or change mentality/pressing/passing risk, then start the second half. Sent-off players cannot continue or be substituted.
+- **Interactive half time:** the live 2.5D match pauses at 45' with first-half score, stats and player ratings. Pick one of five team talks (with previews), make up to five substitutions (GK-for-GK only, undo), switch formation or change mentality/pressing/passing risk, then start the second half. Sent-off players cannot continue or be substituted.
 - **League simulation:** every league plays a double round-robin sized to its club count, all leagues advance each matchday, standings, season rollover with aging, growth/decline, contract countdown and new fixtures. Multi-division countries have real promotion and relegation (bottom three of a division swap with the top three below); the manager's league follows their club.
 - **National cup:** a knockout cup for every club of your country runs alongside the league, one round every four league rounds. Your ties are played as normal matches (the league waits that week), AI ties are simulated, draws are settled on penalties, winners earn prize money, and the winner is archived each season.
 - **Continental competitions:** every confederation (Europe, South America, North America, Asia, Africa, Oceania) runs its own competitions alongside the league every other round - UEFA's Champions/Europa/Conference Leagues plus the Libertadores, CONCACAF, AFC and CAF competitions. Every top-division champion qualifies, remaining places follow the league tables in order, and the national cup winner enters their confederation's second competition. Country coefficients earn each country its share of the places, and only licensed clubs enter. Each competition has a group stage (groups of four, home and away) and a knockout bracket with two-legged ties, aggregate scores, an optional away-goals rule, a single-match final and penalties when ties stay level; your matches are played normally, AI ties are simulated, and prize money, a season archive and a continental panel on the Table tab track it all.

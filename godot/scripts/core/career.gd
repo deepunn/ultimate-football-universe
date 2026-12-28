@@ -41,7 +41,7 @@ var date_month := 8
 var date_day := 1
 var news := []
 var _day_tick_count: int = 0
-var personal := {"bank": 50000, "salary": 8000}
+var personal := {"bank": 50000, "salary": 8000, "home": null}
 var last_match := {}
 var last_match_analytics := {}
 var season_archive := []
@@ -173,6 +173,46 @@ func instruction_plan() -> Dictionary:
 		if current_club().player_ids.has(pid) and Instructions.valid(str(instructions[pid])):
 			out[pid] = str(instructions[pid])
 	return out
+
+
+## ---------------------------------------------------------------- Personal life: housing
+
+func get_home() -> Dictionary:
+	## Returns the manager's current home (rented or owned) or an empty dict.
+	var home: Variant = personal.get("home")
+	return home if home is Dictionary else {}
+
+
+func rent_home(name: String, weekly_cost: int) -> bool:
+	## Rent a home. No upfront fee, but the weekly cost is added to living
+	# expenses from the next payday.
+	var cost := maxi(0, int(weekly_cost))
+	if cost <= 0 or name == "":
+		return false
+	personal["home"] = {"name": str(name), "type": "rent", "weekly_cost": cost}
+	return true
+
+
+func buy_home(name: String, price: int, weekly_cost: int) -> bool:
+	## Buy a home: pays the full price from personal bank and adds a weekly
+	# mortgage/upkeep cost to living expenses. Fails if the bank is too low.
+	var cost := maxi(0, int(weekly_cost))
+	price = maxi(0, int(price))
+	if name == "" or int(personal.get("bank", 0)) < price:
+		return false
+	personal["bank"] = int(personal.get("bank", 0)) - price
+	personal["home"] = {"name": str(name), "type": "own", "price": price, "weekly_cost": cost}
+	_add_news("Personal life: %s bought a home (%s)." % [manager_name, str(name)])
+	return true
+
+
+func leave_home() -> bool:
+	## End the current tenancy / sell arrangement and clear the home.
+	var home: Variant = personal.get("home")
+	if home == null or not (home is Dictionary):
+		return false
+	personal["home"] = null
+	return true
 
 
 func date_string() -> String:
@@ -784,12 +824,23 @@ func _weekly_finances() -> void:
 	var net: int = int(b["net"])
 	club.budget = maxi(0, int(club.budget) + net)
 	var salary := int(personal.get("salary", 0))
-	var living := int(float(salary) * 0.30)
+	var base_living := int(float(salary) * 0.30)
+	var living := base_living
+	var home: Variant = personal.get("home")
+	var housing_cost := 0
+	var home_name := ""
+	if home != null and home is Dictionary:
+		housing_cost = int(home.get("weekly_cost", 0))
+		home_name = str(home.get("name", "Home"))
+		living += housing_cost
 	personal["bank"] = int(personal.get("bank", 0)) + salary - living
 	finance_history.push_front({"date": date_string(), "income": total_income, "expenses": expenses, "net": net, "balance": int(club.budget), "breakdown": b.duplicate()})
 	if finance_history.size() > 30:
 		finance_history.resize(30)
-	personal_history.push_front({"date": date_string(), "amount": salary - living, "text": "Salary %d - living %d" % [salary, living]})
+	var home_note := ""
+	if housing_cost > 0:
+		home_note = " (%s %d)" % [home_name, housing_cost]
+	personal_history.push_front({"date": date_string(), "amount": salary - living, "text": "Salary %d - living %d%s" % [salary, base_living, home_note]})
 	if personal_history.size() > 30:
 		personal_history.resize(30)
 	Boardroom.advance_stadium_projects(self)
