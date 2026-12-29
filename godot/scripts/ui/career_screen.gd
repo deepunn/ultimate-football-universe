@@ -415,7 +415,7 @@ func _build_dashboard() -> void:
 	var pos: int = _career.user_position()
 
 	# Next match / season state card
-	var hero := UI.panel(UI.SURFACE, 14, 20, UI.OUTLINE)
+	var hero := UI.panel(UI.PANEL, 14, 20, UI.OUTLINE)
 	_content.add_child(hero)
 	var hero_v := UI.vbox(10)
 	hero.add_child(hero_v)
@@ -424,15 +424,15 @@ func _build_dashboard() -> void:
 	hero_top.add_theme_constant_override("v_separation", 4)
 	hero_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hero_v.add_child(hero_top)
-	hero_top.add_child(UI.label(I18N.tr2("MATCH CENTER", "MAÇ MERKEZİ"), 12, UI.GOLD, true))
-	hero_top.add_child(UI.label("·", 12, UI.MUTED))
-	hero_top.add_child(UI.label("%s  ·  %s %s" % [_career.date_string(), I18N.tr2("Season", "Sezon"), _career.season_label()], 12, UI.MUTED, true))
+	hero_top.add_child(UI.label(I18N.tr2("MATCH CENTER", "MAÇ MERKEZİ"), 12, UI.PRIMARY_MUTED, true))
+	hero_top.add_child(UI.label("·", 12, UI.TEXT_MUTED))
+	hero_top.add_child(UI.label("%s  ·  %s %s" % [_career.date_string(), I18N.tr2("Season", "Sezon"), _career.season_label()], 12, UI.TEXT_MUTED, false))
 
 	if _career.season_over():
-		hero_v.add_child(UI.label(I18N.tr2("SEASON COMPLETE", "SEZON TAMAMLANDI"), 13, UI.MUTED, true))
+		hero_v.add_child(UI.label(I18N.tr2("SEASON COMPLETE", "SEZON TAMAMLANDI"), 13, UI.TEXT_MUTED, true))
 		hero_v.add_child(UI.label("%s %s %s" % [club.name, I18N.tr2("finished", "sıralaması"), _ordinal(pos)], 28, UI.TEXT, true))
-		hero_v.add_child(UI.label("%s  ·  %s" % [_career.current_league().name, _form_summary()], 14, UI.MUTED))
-		hero_v.add_child(UI.wrapped_label(I18N.tr2("Review the final table, settle the board review, then start the new season.", "Son puan durumunu incele, yönetim değerlendirmesini gör ve yeni sezona başla."), 15, UI.MUTED))
+		hero_v.add_child(UI.label("%s  ·  %s" % [_career.current_league().name, _form_summary()], 14, UI.TEXT_MUTED))
+		hero_v.add_child(UI.wrapped_label(I18N.tr2("Review the final table, settle the board review, then start the new season.", "Son puan durumunu incele, yönetim değerlendirmesini gör ve yeni sezona başla."), 15, UI.TEXT_MUTED))
 		var season_actions := HFlowContainer.new()
 		season_actions.add_theme_constant_override("h_separation", 10)
 		season_actions.add_theme_constant_override("v_separation", 8)
@@ -471,9 +471,9 @@ func _build_dashboard() -> void:
 			context.add_theme_constant_override("h_separation", 8)
 			context.add_theme_constant_override("v_separation", 6)
 			hero_v.add_child(context)
-			context.add_child(_pill_label(comp_name, UI.GOLD))
+			context.add_child(_pill_label(comp_name, UI.PRIMARY))
 			context.add_child(_pill_label(round_text, UI.TEXT))
-			context.add_child(_pill_label(venue_text, UI.GREEN_LIGHT if is_home else UI.MUTED))
+			context.add_child(_pill_label(venue_text, UI.GREEN_LIGHT if is_home else UI.TEXT_MUTED))
 
 			var name_font := 28 if _layout_mode != "phone" else 20
 			var crest_size := Vector2(42, 46) if _layout_mode != "phone" else Vector2(34, 38)
@@ -489,7 +489,7 @@ func _build_dashboard() -> void:
 			home_crest.custom_minimum_size = crest_size
 			home_crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			matchup.add_child(home_crest)
-			var vs_lbl := UI.label("VS", 16, UI.GOLD, true)
+			var vs_lbl := UI.label("VS", 16, UI.PRIMARY, true)
 			vs_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			matchup.add_child(vs_lbl)
 			var away_crest = ClubCrest.new().setup(away)
@@ -507,22 +507,22 @@ func _build_dashboard() -> void:
 				I18N.tr2("Your position", "Sıralaman"), _ordinal(pos),
 				I18N.tr2("Board target", "Yönetim hedefi"), I18N.tr2("Top %d" % int(board_exp["target_pos"]), "İlk %d" % int(board_exp["target_pos"]))
 			]
-			hero_v.add_child(UI.wrapped_label(detail_text, 14, UI.MUTED))
+			hero_v.add_child(UI.wrapped_label(detail_text, 14, UI.TEXT_MUTED))
 
 			var hero_actions := HFlowContainer.new()
 			hero_actions.add_theme_constant_override("h_separation", 10)
 			hero_actions.add_theme_constant_override("v_separation", 8)
 			hero_v.add_child(hero_actions)
-			hero_actions.add_child(UI.button(I18N.t("PLAY MATCH"), Callable(self, "_on_continue"), true, 52))
+			hero_actions.add_child(UI.button(I18N.t("PLAY MATCH"), Callable(self, "_on_continue"), true, 52, true, "accent"))
 			hero_actions.add_child(UI.button(I18N.tr2("SET TACTICS", "TAKTİĞİ AYARLA"), Callable(self, "_show_tab").bind("tactics"), false, 44))
 			hero_actions.add_child(UI.button(I18N.t("SQUAD"), Callable(self, "_show_tab").bind("squad"), false, 44))
 
 	# Quick actions (mobile-friendly)
-	var quick_panel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	var quick_panel := UI.panel(UI.PANEL, 12, 14, UI.OUTLINE)
 	_content.add_child(quick_panel)
 	var qv := UI.vbox(8)
 	quick_panel.add_child(qv)
-	qv.add_child(UI.label(I18N.tr2("QUICK ACTIONS", "HIZLI İŞLEMLER"), 12, UI.MUTED, true))
+	qv.add_child(UI.label(I18N.tr2("QUICK ACTIONS", "HIZLI İŞLEMLER"), 12, UI.TEXT_MUTED, true))
 	var quick_row := HFlowContainer.new()
 	quick_row.add_theme_constant_override("h_separation", 8)
 	quick_row.add_theme_constant_override("v_separation", 8)
@@ -548,7 +548,7 @@ func _build_dashboard() -> void:
 	grid.add_child(_stat_card(I18N.tr2("SQUAD", "KADRO"), I18N.tr2("%d players" % club.player_ids.size(), "%d oyuncu" % club.player_ids.size()), "%s: %d" % [I18N.tr2("Average overall", "Ortalama güç"), _squad_avg(club)]))
 
 	var board_card := _stat_card(I18N.tr2("BOARD CONFIDENCE", "YÖNETİM GÜVENİ"), "%d%%" % club.board_confidence, "%s: %s  ·  %s" % [I18N.tr2("Now", "Şu an"), _ordinal(int(board_exp["current_pos"])), I18N.tr2("Target top %d" % int(board_exp["target_pos"]), "Hedef ilk %d" % int(board_exp["target_pos"]))])
-	(board_card.get_child(0) as VBoxContainer).add_child(UI.progress(club.board_confidence, UI.GOLD))
+	(board_card.get_child(0) as VBoxContainer).add_child(UI.progress(club.board_confidence, UI.PRIMARY))
 	grid.add_child(board_card)
 
 	var fan_card := _stat_card(I18N.tr2("FAN CONFIDENCE", "TARAFTAR GÜVENİ"), "%d%%" % club.fan_confidence, I18N.tr2("Match results and performances drive support.", "Maç sonuçları ve performanslar desteği etkiler."))
@@ -558,7 +558,7 @@ func _build_dashboard() -> void:
 	grid.add_child(_stat_card(I18N.tr2("TRANSFER BUDGET", "TRANSFER BÜTÇESİ"), UI.money(club.budget), "%s %s/wk" % [I18N.tr2("Wage budget", "Maaş bütçesi"), UI.money(club.wage_budget)]))
 
 	# Media / inbox prompt
-	var media_panel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	var media_panel := UI.panel(UI.PANEL, 12, 14, UI.OUTLINE)
 	_content.add_child(media_panel)
 	var mh := UI.vbox(8)
 	media_panel.add_child(mh)
@@ -567,7 +567,7 @@ func _build_dashboard() -> void:
 	media_head.add_theme_constant_override("v_separation", 6)
 	media_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mh.add_child(media_head)
-	media_head.add_child(UI.label(I18N.tr2("INBOX & MEDIA", "GELEN KUTUSU & MEDYA"), 12, UI.MUTED, true))
+	media_head.add_child(UI.label(I18N.tr2("INBOX & MEDIA", "GELEN KUTUSU & MEDYA"), 12, UI.TEXT_MUTED, true))
 	var media_text := I18N.tr2("Season complete — no pre-match press conference.", "Sezon tamamlandı — maç önü basın toplantısı yok.")
 	if not _career.season_over():
 		var fx_m = _career.next_fixture()
@@ -698,14 +698,14 @@ func _pill_label(text: String, color: Color) -> PanelContainer:
 
 
 func _stat_card(title: String, value: String, sub: String) -> PanelContainer:
-	var card := UI.panel(UI.SURFACE, 12, 16, UI.OUTLINE)
+	var card := UI.panel(UI.PANEL, 12, 16, UI.OUTLINE)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := UI.vbox(4)
 	card.add_child(v)
-	v.add_child(UI.label(title, 12, UI.MUTED, true))
+	v.add_child(UI.label(title, 12, UI.TEXT_MUTED, true))
 	v.add_child(UI.label(value, 22, UI.TEXT, true))
 	if sub != "":
-		var sub_lbl := UI.wrapped_label(sub, 13, UI.MUTED)
+		var sub_lbl := UI.wrapped_label(sub, 13, UI.TEXT_MUTED)
 		sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.add_child(sub_lbl)
 	return card
