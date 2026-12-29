@@ -6,32 +6,46 @@ extends RefCounted
 const AppSettings = preload("res://scripts/core/app_settings.gd")
 const AudioLibrary = preload("res://scripts/core/audio_library.gd")
 
-static var BG := Color("0C1015")
-static var SURFACE := Color("151A22")
-static var SURFACE2 := Color("1D232D")
-static var SURFACE3 := Color("27303B")
-static var GOLD := Color("D4AF37")
+## Premium dark color palette - restrained gold accents, deep charcoal surfaces,
+## refined typography hierarchy. Gold is used sparingly as an accent only,
+## never as dominant background color.
+static var BG := Color("0A0E14")
+static var SURFACE := Color("131923")
+static var SURFACE2 := Color("1C2431")
+static var SURFACE3 := Color("252E3E")
+static var PANEL := Color("171D29")
+static var GOLD := Color("C9A227")
+static var GOLD_DARK := Color("8F731E")
+static var GOLD_MUTED := Color("5B5235")
+static var PRIMARY := Color("2E5E8C")
+static var PRIMARY_HOVER := Color("4A7B9E")
+static var PRIMARY_MUTED := Color("3A6B99")
 static var GREEN := Color("2E7D32")
 static var GREEN_LIGHT := Color("43A047")
 static var TEXT := Color("E8EAED")
-static var MUTED := Color("98A2B1")
-static var RED := Color("E05A57")
-static var OUTLINE := Color("343C48")
+static var TEXT_MUTED := Color("8A97A5")
+static var MUTED := Color("8A97A5")
+static var RED := Color("C0504D")
+static var RED_MUTED := Color("7A3A38")
+static var OUTLINE := Color("2A3542")
+static var SHADOW := Color("000000", 0.35)
 
 # Typography scale (px) for consistent hierarchy across screens.
-const FONT_SIZE_CAPTION := 12
-const FONT_SIZE_BODY := 15
-const FONT_SIZE_LABEL := 17
-const FONT_SIZE_TITLE := 22
-const FONT_SIZE_HERO := 34
+const FONT_SIZE_CAPTION := 11
+const FONT_SIZE_BODY := 14
+const FONT_SIZE_LABEL := 16
+const FONT_SIZE_TITLE := 20
+const FONT_SIZE_HERO := 32
+const FONT_SIZE_DISPLAY := 48
 
 # Spacing / radius tokens (additive helpers; existing call sites unchanged).
-const RADIUS_SM := 8
-const RADIUS_MD := 12
-const RADIUS_LG := 16
-const PAD_SM := 10
-const PAD_MD := 16
-const PAD_LG := 24
+const RADIUS_SM := 6
+const RADIUS_MD := 10
+const RADIUS_LG := 14
+const PAD_SM := 8
+const PAD_MD := 14
+const PAD_LG := 20
+const PAD_XL := 28
 
 const FONT_BODY := "res://assets/fonts/Barlow-Regular.ttf"
 const FONT_BODY_MEDIUM := "res://assets/fonts/Barlow-Medium.ttf"
@@ -75,20 +89,30 @@ static func apply_palette(mode: String) -> void:
 	# Refined studio default palette; accessibility palettes remain source-of-truth.
 	if mode == "default":
 		p = {
-			"bg": Color("0C1015"), "surface": Color("151A22"), "surface2": Color("1D232D"), "surface3": Color("27303B"),
-			"gold": Color("D4AF37"), "green": Color("2E7D32"), "green_light": Color("43A047"),
-			"text": Color("E8EAED"), "muted": Color("98A2B1"), "red": Color("E05A57"), "outline": Color("343C48"),
+			"bg": Color("0A0E14"), "surface": Color("131923"), "surface2": Color("1C2431"), "surface3": Color("252E3E"),
+			"panel": Color("171D29"), "gold": Color("C9A227"), "gold_dark": Color("8F731E"), "gold_muted": Color("5B5235"),
+			"primary": Color("2E5E8C"), "primary_hover": Color("4A7B9E"), "primary_muted": Color("3A6B99"),
+			"green": Color("2E7D32"), "green_light": Color("43A047"),
+			"text": Color("E8EAED"), "text_muted": Color("8A97A5"), "red": Color("C0504D"), "red_muted": Color("7A3A38"), "outline": Color("2A3542"),
 		}
 	BG = p["bg"]
 	SURFACE = p["surface"]
 	SURFACE2 = p["surface2"]
 	SURFACE3 = p["surface3"]
+	PANEL = p["panel"]
 	GOLD = p["gold"]
+	GOLD_DARK = p["gold_dark"]
+	GOLD_MUTED = p["gold_muted"]
+	PRIMARY = p["primary"]
+	PRIMARY_HOVER = p["primary_hover"]
+	PRIMARY_MUTED = p["primary_muted"]
 	GREEN = p["green"]
 	GREEN_LIGHT = p["green_light"]
 	TEXT = p["text"]
-	MUTED = p["muted"]
+	TEXT_MUTED = p["text_muted"]
+	MUTED = p["text_muted"]
 	RED = p["red"]
+	RED_MUTED = p["red_muted"]
 	OUTLINE = p["outline"]
 
 
@@ -140,11 +164,11 @@ static func wrapped_label(text: String, size: int = 15, color = null) -> Label:
 
 
 static func caption(text: String, color = null) -> Label:
-	return label(text, FONT_SIZE_CAPTION, MUTED if color == null else color, false)
+	return label(text, FONT_SIZE_CAPTION, TEXT_MUTED if color == null else color, false)
 
 
 static func section_title(text: String, color = null) -> Label:
-	var l := label(text, FONT_SIZE_CAPTION, MUTED if color == null else color, true)
+	var l := label(text, FONT_SIZE_CAPTION, TEXT_MUTED if color == null else color, true)
 	l.uppercase = true
 	return l
 
@@ -160,7 +184,7 @@ static func title_label(text: String, color = null) -> Label:
 
 static func empty_state_label(text: String, size: int = FONT_SIZE_BODY, color = null) -> Label:
 	## Consistent muted empty-state message (wrapped + centered).
-	var l := wrapped_label(text, size, MUTED if color == null else color)
+	var l := wrapped_label(text, size, TEXT_MUTED if color == null else color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return l
 
@@ -200,7 +224,7 @@ static func button(text: String, cb: Callable = Callable(), accent: bool = false
 	b.add_theme_font_override("font", bold_font())
 	b.focus_mode = Control.FOCUS_ALL if focusable else Control.FOCUS_NONE
 	if variant == "accent" or accent:
-		b.add_theme_stylebox_override("normal", _button_style(GOLD, Color("E3C766")))
+		b.add_theme_stylebox_override("normal", _button_style(GOLD, Color("DFC458")))
 		b.add_theme_stylebox_override("hover", _button_style(Color("DFC458"), Color("F0D97A")))
 		b.add_theme_stylebox_override("pressed", _button_style(Color("B9962D"), Color("CFAF45")))
 		b.add_theme_stylebox_override("disabled", _button_style(Color("4A4535"), Color("5A5442")))
@@ -224,7 +248,7 @@ static func button(text: String, cb: Callable = Callable(), accent: bool = false
 		b.add_theme_stylebox_override("disabled", _button_style(SURFACE, Color("2E3642")))
 		b.add_theme_color_override("font_color", TEXT)
 		b.add_theme_color_override("font_hover_color", TEXT)
-		b.add_theme_color_override("font_pressed_color", MUTED)
+		b.add_theme_color_override("font_pressed_color", TEXT_MUTED)
 		b.add_theme_color_override("font_disabled_color", Color("8A93A1"))
 	if cb.is_valid():
 		b.pressed.connect(cb)
@@ -379,7 +403,7 @@ static func panel(bg = null, radius: int = 14, pad: int = 16, border: Color = Co
 
 static func card(pad: int = PAD_MD) -> PanelContainer:
 	## Standard content card with consistent surface, border and radius.
-	return panel(SURFACE, RADIUS_LG, pad, OUTLINE)
+	return panel(SURFACE2, RADIUS_LG, pad, OUTLINE)
 
 
 static func hbox(sep: int = 12) -> HBoxContainer:

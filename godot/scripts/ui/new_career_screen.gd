@@ -62,7 +62,7 @@ func _ready() -> void:
 	var title_box := UI.vbox(2)
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title_box)
-	var title := UI.label(I18N.t("NEW CAREER"), 26 if narrow else 30, UI.GOLD, true)
+	var title := UI.label(I18N.t("NEW CAREER"), 26 if narrow else 30, UI.PRIMARY, true)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_box.add_child(title)
 	var subtitle := UI.wrapped_label(I18N.t("Set up your manager profile and choose a club to lead."), 14, UI.MUTED)
@@ -87,7 +87,7 @@ func _ready() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(left)
 
-	var id_card := UI.panel(UI.SURFACE, 12 if narrow else 14, 14 if narrow else 16, UI.OUTLINE)
+	var id_card := UI.panel(UI.PANEL, 12 if narrow else 14, 14 if narrow else 16, UI.OUTLINE)
 	left.add_child(id_card)
 	var id_box := UI.vbox(8 if narrow else 10)
 	id_card.add_child(id_box)
@@ -121,7 +121,7 @@ func _ready() -> void:
 	id_box.add_child(_league_opt)
 	id_box.add_child(UI.wrapped_label(I18N.t("Choose a league to see its clubs."), 12, UI.MUTED))
 
-	var start_panel := UI.panel(UI.SURFACE, 12 if narrow else 14, 14 if narrow else 16, UI.OUTLINE)
+	var start_panel := UI.panel(UI.PANEL, 12 if narrow else 14, 14 if narrow else 16, UI.OUTLINE)
 	left.add_child(start_panel)
 	var sp := UI.vbox(8 if narrow else 10)
 	start_panel.add_child(sp)
@@ -150,7 +150,7 @@ func _ready() -> void:
 	list_header.add_child(_club_count_label)
 	mid.add_child(UI.wrapped_label(I18N.t("Tap a club to see its profile and start your career there."), 13, UI.MUTED))
 
-	var list_panel := UI.panel(UI.SURFACE, 10, 10, UI.OUTLINE)
+	var list_panel := UI.panel(UI.PANEL, 10, 10, UI.OUTLINE)
 	list_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mid.add_child(list_panel)
@@ -172,7 +172,7 @@ func _ready() -> void:
 	body.add_child(right)
 	right.add_child(UI.label(I18N.t("CLUB PROFILE"), 13, UI.MUTED, true))
 	right.add_child(UI.wrapped_label(I18N.t("Review the club before taking charge."), 13, UI.MUTED))
-	var info_panel := UI.panel(UI.SURFACE, 12 if narrow else 14, 14 if narrow else 18, UI.OUTLINE)
+	var info_panel := UI.panel(UI.PANEL, 12 if narrow else 14, 14 if narrow else 18, UI.OUTLINE)
 	info_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(info_panel)
 	_club_info = UI.vbox(8 if narrow else 10)
@@ -248,7 +248,7 @@ func _rebuild_club_list() -> void:
 			_club_count_label.text = I18N.tr2("%d clubs", "%d kulüp") % club_n
 
 	if _clubs.is_empty():
-		var empty := UI.panel(UI.SURFACE, 14, 18, UI.OUTLINE)
+		var empty := UI.panel(UI.PANEL, 14, 18, UI.OUTLINE)
 		_club_list.add_child(empty)
 		var ev := UI.vbox(6)
 		empty.add_child(ev)
@@ -258,7 +258,7 @@ func _rebuild_club_list() -> void:
 
 	for club in _clubs:
 		var selected: bool = club.id == _selected_club_id
-		var card := UI.panel(UI.SURFACE2 if selected else UI.SURFACE, 10, 12, UI.GOLD if selected else UI.OUTLINE)
+		var card := UI.panel(UI.SURFACE2 if selected else UI.PANEL, 10, 12, UI.PRIMARY if selected else UI.OUTLINE)
 		var h := UI.hbox(12)
 		card.add_child(h)
 		var swatch := ColorRect.new()
@@ -289,7 +289,7 @@ func _rebuild_club_list() -> void:
 		var right_box := UI.vbox(2)
 		right_box.alignment = BoxContainer.ALIGNMENT_CENTER
 		h.add_child(right_box)
-		var rep_lbl := UI.label(_stars(club.reputation), 15, UI.GOLD)
+		var rep_lbl := UI.label(_stars(club.reputation), 15, UI.PRIMARY)
 		rep_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		right_box.add_child(rep_lbl)
 		var rep_num := UI.label(str(club.reputation), 12, UI.MUTED)
