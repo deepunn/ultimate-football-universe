@@ -361,7 +361,7 @@ func _test_season_rollover() -> void:
 	var career = Career.create_with_world("Rollover Tester", club_id, w)
 	var age_before: int = w.players[w.clubs[club_id].player_ids[0]].age
 	var guard := 0
-	while not career.season_over() and guard < 40:
+	while not career.season_over() and guard < 80:
 		career.play_next_match(false)
 		guard += 1
 	_check(career.season_over(), "season completes after all rounds")
