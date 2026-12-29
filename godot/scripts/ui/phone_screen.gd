@@ -63,7 +63,7 @@ func _ready() -> void:
 	var date_text: String = str(_career.date_string()) if _career != null else ""
 	status.add_child(UI.label(date_text, 12, UI.MUTED, true))
 	status.add_child(UI.spacer())
-	status.add_child(UI.label("UFU", 12, UI.GOLD, true))
+	status.add_child(UI.label("UFU", 12, UI.PRIMARY, true))
 	status.add_child(UI.label("▮▮▮", 12, UI.MUTED))
 	# Header with back button.
 	var header := UI.hbox(8)
