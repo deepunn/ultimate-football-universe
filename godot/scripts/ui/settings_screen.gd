@@ -71,8 +71,8 @@ func _ready() -> void:
 		top_row.add_child(ver_lbl)
 		var title_box := UI.vbox(2)
 		root.add_child(title_box)
-		title_box.add_child(UI.label(I18N.tr2("SETTINGS", "AYARLAR"), 28, UI.GOLD, true))
-		var subtitle := UI.label(I18N.tr2("Presentation, accessibility and save data", "Görünüm, erişilebilirlik ve kayıt verileri"), 13, UI.MUTED)
+		title_box.add_child(UI.label(I18N.tr2("SETTINGS", "AYARLAR"), 28, UI.PRIMARY, true))
+		var subtitle := UI.label(I18N.tr2("Presentation, accessibility and save data", "Görünüm, erişilebilirlik ve kayıt verileri"), 13, UI.TEXT_MUTED)
 		subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title_box.add_child(subtitle)
 	else:
@@ -83,8 +83,8 @@ func _ready() -> void:
 		header.add_child(back_btn)
 		var title_box := UI.vbox(2)
 		header.add_child(title_box)
-		title_box.add_child(UI.label(I18N.tr2("SETTINGS", "AYARLAR"), 30, UI.GOLD, true))
-		title_box.add_child(UI.label(I18N.tr2("Presentation, accessibility and save data", "Görünüm, erişilebilirlik ve kayıt verileri"), 13, UI.MUTED))
+		title_box.add_child(UI.label(I18N.tr2("SETTINGS", "AYARLAR"), 30, UI.PRIMARY, true))
+		title_box.add_child(UI.label(I18N.tr2("Presentation, accessibility and save data", "Görünüm, erişilebilirlik ve kayıt verileri"), 13, UI.TEXT_MUTED))
 		header.add_child(UI.spacer())
 		header.add_child(UI.label(version_text, 14, UI.MUTED))
 
@@ -96,7 +96,7 @@ func _ready() -> void:
 	var left := UI.vbox(14)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(left)
-	var pres := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	var pres := UI.panel(UI.PANEL, 14, 16, UI.OUTLINE)
 	left.add_child(pres)
 	var pv := UI.vbox(10)
 	pres.add_child(pv)
@@ -118,7 +118,7 @@ func _ready() -> void:
 	pv.add_child(_view_opt)
 	pv.add_child(UI.wrapped_label(I18N.tr2("Matches play out in the 2.5D broadcast view, driven by the match simulation. Camera modes can be switched during a match.", "Maçlar, maç simülasyonuna bağlı 2.5D yayın görünümünde oynar. Kamera modları maç sırasında değiştirilebilir."), 13, UI.MUTED))
 
-	var acc := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	var acc := UI.panel(UI.PANEL, 14, 16, UI.OUTLINE)
 	left.add_child(acc)
 	var av := UI.vbox(10)
 	acc.add_child(av)
@@ -220,7 +220,7 @@ func _ready() -> void:
 	av.add_child(_motion_btn)
 	av.add_child(UI.wrapped_label(I18N.tr2("Reduced motion turns off non-essential match effects such as goal flashes, weather animation and celebrations.", "Azaltılmış hareket; gol flaşları, hava animasyonu ve kutlamalar gibi zorunlu olmayan maç efektlerini kapatır."), 13, UI.MUTED))
 
-	var saves := UI.panel(UI.SURFACE, 14, 16, UI.OUTLINE)
+	var saves := UI.panel(UI.PANEL, 14, 16, UI.OUTLINE)
 	left.add_child(saves)
 	var sv := UI.vbox(8)
 	saves.add_child(sv)
@@ -240,7 +240,7 @@ func _ready() -> void:
 		right.custom_minimum_size = Vector2(420, 0)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
-	var credits := UI.panel(UI.SURFACE, 14, 18, UI.OUTLINE)
+	var credits := UI.panel(UI.PANEL, 14, 18, UI.OUTLINE)
 	credits.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(credits)
 	var cv := UI.vbox(8)
