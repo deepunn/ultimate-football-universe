@@ -377,6 +377,8 @@ func _prepare_fixture() -> Dictionary:
 	var league = current_league()
 	var fx: Dictionary = league.next_fixture_for(club_id)
 	if fx.is_empty():
+		# No more fixtures for user's club - advance season to end
+		league.round_index = league.round_count()
 		return {}
 	# Odd club counts give each club a bye round; advance those rounds without a user match.
 	while league.round_index < int(fx["round"]):
