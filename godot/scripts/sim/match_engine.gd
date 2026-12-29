@@ -3,6 +3,7 @@ extends RefCounted
 ## a full result: goals, events (for presentation), stats, lineups and xG.
 
 const Rng = preload("res://scripts/core/rng.gd")
+const AiManager = preload("res://scripts/sim/ai_manager.gd")
 
 const PITCH_HALF_LENGTH := 52.5
 const PITCH_HALF_WIDTH := 34.0
@@ -189,6 +190,36 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 			events.append({"minute": minute, "type": "save", "team": "home", "player": gk_id, "shooter": shooter, "assist": "", "x": px, "z": pz, "xg": shot_xg, "text": "Save"})
 		else:
 			events.append({"minute": minute, "type": "miss", "team": "away", "player": shooter, "assist": "", "x": px, "z": pz, "xg": shot_xg, "text": "Off target"})
+
+	# --- AI managers adapt tactics at halftime based on score ---
+	var home_diff: int = home_goals - away_goals
+	var away_diff: int = away_goals - home_goals
+	var home_mg: float = AiManager.manager_quality(home)
+	var away_mg: float = AiManager.manager_quality(away)
+	var home_quality: float = clampf(hs["overall"] / 100.0, 0.5, 1.5)
+	var away_quality: float = clampf(as_["overall"] / 100.0, 0.5, 1.5)
+
+	if home_diff <= -2:
+		# Trailing: push forward
+		tac_h["mentality"] = clampi(int(tac_h.get("mentality", 3)) + 1, 1, 5)
+		tac_h["tempo"] = clampi(int(tac_h.get("tempo", 3)) + 1, 1, 5)
+		tac_h["pressing"] = clampi(int(tac_h.get("pressing", 3)) + 1, 1, 5)
+		tac_h["passing_risk"] = clampi(int(tac_h.get("passing_risk", 3)) + 1, 1, 5)
+	elif home_diff >= 2:
+		# Leading: protect
+		tac_h["mentality"] = clampi(int(tac_h.get("mentality", 3)) - 1, 1, 5)
+		tac_h["tempo"] = clampi(int(tac_h.get("tempo", 3)) - 1, 1, 5)
+		tac_h["pressing"] = clampi(int(tac_h.get("pressing", 3)) - 1, 1, 5)
+
+	if away_diff <= -2:
+		tac_a["mentality"] = clampi(int(tac_a.get("mentality", 3)) + 1, 1, 5)
+		tac_a["tempo"] = clampi(int(tac_a.get("tempo", 3)) + 1, 1, 5)
+		tac_a["pressing"] = clampi(int(tac_a.get("pressing", 3)) + 1, 1, 5)
+		tac_a["passing_risk"] = clampi(int(tac_a.get("passing_risk", 3)) + 1, 1, 5)
+	elif away_diff >= 2:
+		tac_a["mentality"] = clampi(int(tac_a.get("mentality", 3)) - 1, 1, 5)
+		tac_a["tempo"] = clampi(int(tac_a.get("tempo", 3)) - 1, 1, 5)
+		tac_a["pressing"] = clampi(int(tac_a.get("pressing", 3)) - 1, 1, 5)
 
 	# --- Possession and passing ---
 	var poss_h: float = clampf(50.0 + (hs["midfield"] - as_["midfield"]) * 1.8 + (float(red_a) - float(red_h)) * 4.5 + rng.range_f(-4.0, 4.0), 28.0, 72.0)
