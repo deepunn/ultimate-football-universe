@@ -68,6 +68,7 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 			yellows += 1
 		yellows = clampi(yellows, 0, 5)
 		var yellow_pool: Array = xi.duplicate()
+		var yellowed: Array = []
 		for i in range(yellows):
 			if yellow_pool.is_empty():
 				yellow_pool = xi.duplicate()
@@ -76,6 +77,14 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 			yellow_pool.remove_at(y_idx)
 			var p = world.players[ypid]
 			events.append({"minute": rng.range_i(10, 88), "type": "yellow", "team": side, "player": p.id, "assist": "", "x": rng.range_f(-25.0, 25.0), "z": rng.range_f(-10.0, 60.0), "text": "Yellow card"})
+			yellowed.append(ypid)
+			# Second yellow = red card
+			if yellowed.count(ypid) >= 2:
+				var red_min: int = rng.range_i(25, 90)
+				events.append({"minute": red_min, "type": "red", "team": side, "player": ypid, "assist": "", "x": 0.0, "z": 0.0, "text": "Red card (2nd yellow)"})
+				# Remove from yellow pool so they don't get another card
+				if yellow_pool.has(ypid):
+					yellow_pool.remove_at(yellow_pool.find(ypid))
 		if side == "home":
 			yellow_h = yellows
 		else:
