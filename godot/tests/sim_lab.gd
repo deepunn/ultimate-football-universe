@@ -2,7 +2,7 @@ extends SceneTree
 ## UFU Simulation Laboratory — headless batch match simulation.
 ##
 ## Runs deterministic batches of matches through the match engine, aggregates
-## real football statistics and writes machine-readable JSON reports.
+## real football statistics and writes machine-readable JSON + CSV reports.
 ##
 ## The statistical MatchEngine is used for batch throughput; the positional
 ## engine is reserved for small validation samples because it is per-agent and
@@ -18,12 +18,15 @@ extends SceneTree
 ##   UFU_LAB_MATCHES   number of matches per scenario (default 1000)
 ##   UFU_LAB_SEED      base RNG seed (default 2026)
 ##   UFU_LAB_REPORT    output JSON path (default /tmp/ufu_lab_report.json)
+##   UFU_LAB_CSV       output CSV path (default /tmp/ufu_lab_report.csv)
+##   UFU_LAB_CSV=1     enable CSV export alongside JSON
 
 const Rng = preload("res://scripts/core/rng.gd")
 const WorldGenerator = preload("res://scripts/data/world_generator.gd")
 const MatchEngine = preload("res://scripts/sim/match_engine.gd")
 
 const DEFAULT_MATCHES := 1000
+const MAX_MATCHES := 20000
 const DEFAULT_SEED := 2026
 
 ## Real-football acceptance bands per match (both sides combined), used for
@@ -40,9 +43,20 @@ const BANDS := {
 	"xg_per_match": [2.2, 3.2],
 }
 
+## Scenario definitions: name, home tactics, away tactics.
+const SCENARIOS := [
+	{"name": "equal_teams_base", "home": {"mentality": 3, "pressing": 3, "tempo": 3, "width": 3, "passing_risk": 3}, "away": {"mentality": 3, "pressing": 3, "tempo": 3, "width": 3, "passing_risk": 3}},
+	{"name": "strong_vs_weak", "home": {"mentality": 4, "pressing": 4, "tempo": 4, "width": 4, "passing_risk": 4}, "away": {"mentality": 2, "pressing": 2, "tempo": 2, "width": 2, "passing_risk": 2}},
+	{"name": "high_press_vs_low_block", "home": {"mentality": 4, "pressing": 5, "tempo": 4, "width": 4, "passing_risk": 4}, "away": {"mentality": 2, "pressing": 2, "tempo": 2, "width": 2, "passing_risk": 2}},
+	{"name": "possession_vs_counter", "home": {"mentality": 3, "pressing": 3, "tempo": 3, "width": 4, "passing_risk": 4}, "away": {"mentality": 2, "pressing": 2, "tempo": 4, "width": 3, "passing_risk": 3}},
+	{"name": "direct_vs_possession", "home": {"mentality": 4, "pressing": 3, "tempo": 4, "width": 3, "passing_risk": 4}, "away": {"mentality": 3, "pressing": 4, "tempo": 3, "width": 4, "passing_risk": 3}},
+]
+
 var _matches := 0
 var _seed := 0
 var _report_path := ""
+var _csv_path := ""
+var _write_csv := false
 var _anomalies: Array = []
 
 
@@ -50,35 +64,41 @@ func _init() -> void:
 	var env_matches := OS.get_environment("UFU_LAB_MATCHES")
 	var env_seed := OS.get_environment("UFU_LAB_SEED")
 	var env_report := OS.get_environment("UFU_LAB_REPORT")
+	var env_csv := OS.get_environment("UFU_LAB_CSV")
 	_matches = int(env_matches) if env_matches != "" else DEFAULT_MATCHES
+	_matches = clampi(_matches, 1, MAX_MATCHES)
 	_seed = int(env_seed) if env_seed != "" else DEFAULT_SEED
 	_report_path = env_report if env_report != "" else "/tmp/ufu_lab_report.json"
+	_write_csv = env_csv != ""
+	_csv_path = env_csv if env_csv != "" else "/tmp/ufu_lab_report.csv"
 	print("== UFU Simulation Laboratory ==")
-	print("matches=%d seed=%d report=%s" % [_matches, _seed, _report_path])
+	print("matches=%d seed=%d report=%s csv=%s" % [_matches, _seed, _report_path, _csv_path if _write_csv else "disabled"])
 
-	var base_tac := {"mentality": 3, "pressing": 3, "tempo": 3, "width": 3, "passing_risk": 3}
-	var equal := _run_scenario("equal_teams_base_tactics", base_tac.duplicate(), base_tac.duplicate())
-	_check_bands("equal_teams_base_tactics", equal)
+	var scenarios: Dictionary = {}
+	var anomalies: Array = []
+	var scenario_results: Dictionary = {}
 
-	var high_press := {"mentality": 4, "pressing": 5, "tempo": 4, "width": 4, "passing_risk": 4}
-	var low_block := {"mentality": 2, "pressing": 2, "tempo": 2, "width": 2, "passing_risk": 2}
-	var clash := _run_scenario("high_press_vs_low_block", high_press, low_block)
-	_check_bands("high_press_vs_low_block", clash)
+	for s in SCENARIOS:
+		var name: String = str(s.get("name", ""))
+		var home_tac: Dictionary = s.get("home", {})
+		var away_tac: Dictionary = s.get("away", {})
+		var stats: Dictionary = _run_scenario(name, home_tac.duplicate(), away_tac.duplicate())
+		_check_bands(name, stats)
+		scenarios[name] = stats
 
 	var report: Dictionary = {
 		"laboratory": "ufu_sim_lab",
 		"engine": "match_engine",
 		"matches_per_scenario": _matches,
 		"seed": _seed,
-		"scenarios": {
-			"equal_teams_base_tactics": equal,
-			"high_press_vs_low_block": clash,
-		},
+		"scenarios": scenarios,
 		"bands": BANDS,
 		"anomalies": _anomalies,
 	}
 	_write_report(report)
-	print("== laboratory complete: %d anomalies detected ==" % [_anomalies.size()])
+	if _write_csv:
+		_write_csv_report(report)
+	print("== laboratory complete: %d anomalies detected across %d scenarios ==" % [_anomalies.size(), scenarios.size()])
 	for a in _anomalies:
 		print("  ANOMALY: %s" % a)
 	quit(1 if _anomalies.size() > 0 else 0)
@@ -106,6 +126,9 @@ func _run_scenario(name: String, home_tac: Dictionary, away_tac: Dictionary) -> 
 	var draws := 0
 
 	for i in range(_matches):
+		# Apply scenario tactics to clubs before simulating.
+		home_base.tactics = home_tac.duplicate()
+		away_base.tactics = away_tac.duplicate()
 		var r = MatchEngine.simulate(world, home_base, away_base, Rng.new(_seed + 1000 + i))
 		var st: Dictionary = r.get("stats", {})
 		var hs: Dictionary = st.get("home", {})
@@ -181,3 +204,42 @@ func _write_report(report: Dictionary) -> void:
 	f.store_string("\n")
 	f.close()
 	print("report written: %s (%d bytes)" % [_report_path, text.length()])
+
+
+func _write_csv_report(report: Dictionary) -> void:
+	var dir := _csv_path.get_base_dir()
+	if dir != "" and not DirAccess.dir_exists_absolute(dir):
+		DirAccess.make_dir_absolute(dir)
+	var f := FileAccess.open(_csv_path, FileAccess.WRITE)
+	if f == null:
+		print("WARNING: could not write CSV report to %s" % [_csv_path])
+		return
+	# Header
+	var header := "scenario,matches,goals_per_match,shots_per_match,shots_on_target_pct,save_pct,pass_completion_pct,fouls_per_match,corners_per_match,xg_per_match,home_wins,away_wins,draws,home_win_pct"
+	f.store_string(header)
+	f.store_string("\n")
+	for s in SCENARIOS:
+		var name: String = str(s.get("name", ""))
+		var st: Dictionary = report.get("scenarios", {}).get(name, {})
+		if st.is_empty():
+			continue
+		var line := "%s,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%.2f" % [
+			name,
+			int(st.get("matches", 0)),
+			float(st.get("goals_per_match", 0.0)),
+			float(st.get("shots_per_match", 0.0)),
+			float(st.get("shots_on_target_pct", 0.0)),
+			float(st.get("save_pct", 0.0)),
+			float(st.get("pass_completion_pct", 0.0)),
+			float(st.get("fouls_per_match", 0.0)),
+			float(st.get("corners_per_match", 0.0)),
+			float(st.get("xg_per_match", 0.0)),
+			int(st.get("home_wins", 0)),
+			int(st.get("away_wins", 0)),
+			int(st.get("draws", 0)),
+			float(st.get("home_win_pct", 0.0)),
+		]
+		f.store_string(line)
+		f.store_string("\n")
+	f.close()
+	print("CSV report written: %s" % [_csv_path])
