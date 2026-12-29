@@ -294,7 +294,8 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 				events.append({"minute": rng.range_i(1, 90), "type": "goal", "team": side, "player": taker, "assist": "", "x": 0.0, "z": 0.0, "xg": pen_xg, "text": "Penalty goal"})
 			else:
 				stats[side]["saves"] = int(stats[side]["saves"]) + 1
-				events.append({"minute": rng.range_i(1, 90), "type": "save", "team": 1 - side if side == "home" else 0, "player": gk_id, "shooter": taker, "assist": "", "x": px, "z": pz, "xg": pen_xg, "text": "Penalty saved"})
+				var save_side: String = "away" if side == "home" else "home"
+				events.append({"minute": rng.range_i(1, 90), "type": "save", "team": save_side, "player": gk_id, "shooter": taker, "assist": "", "x": px, "z": pz, "xg": pen_xg, "text": "Penalty saved"})
 	stats["home"]["penalties"] = pen_home
 	stats["away"]["penalties"] = pen_away
 
