@@ -97,7 +97,7 @@ static func simulate(world, home, away, rng) -> Dictionary:
 	var pz: float
 
 	# --- Chances for the home side ---
-	var save_base_h: float = clampf(0.20 + (as_["gk"] - hs["attack"]) * 0.003 + (as_["defense"] - hs["attack"]) * 0.0015, 0.10, 0.40)
+	var save_base_h: float = clampf(0.15 + (as_["gk"] - hs["attack"]) * 0.004, 0.12, 0.45)
 	for i in range(chances_h):
 		# Shot location matters: closer to goal and more central means higher xG.
 		px = rng.range_f(-22.0, 22.0)
@@ -133,7 +133,7 @@ static func simulate(world, home, away, rng) -> Dictionary:
 			events.append({"minute": minute, "type": "miss", "team": "home", "player": shooter, "assist": "", "x": px, "z": pz, "xg": shot_xg, "text": "Off target"})
 
 	# --- Chances for the away side ---
-	var save_base_a: float = clampf(0.20 + (hs["gk"] - as_["attack"]) * 0.003 + (hs["defense"] - as_["attack"]) * 0.0015, 0.10, 0.40)
+	var save_base_a: float = clampf(0.15 + (hs["gk"] - as_["attack"]) * 0.004, 0.12, 0.45)
 	for i in range(chances_a):
 		px = rng.range_f(-22.0, 22.0)
 		pz = rng.range_f(72.0, 100.0)
