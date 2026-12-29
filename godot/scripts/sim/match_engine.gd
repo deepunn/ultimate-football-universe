@@ -265,6 +265,40 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 	stats["away"]["interceptions"] = clampi(int(round(6.0 + (poss_h / 100.0) * 8.0 + rng.range_f(-1.0, 2.0))), 2, 24)
 	stats["home"]["crosses"] = clampi(int(round(2.0 + float(tac_h.get("width", 3)) * 1.2 + float(corners_h) * 0.6 + rng.range_f(0.0, 3.0))), 0, 30)
 	stats["away"]["crosses"] = clampi(int(round(2.0 + float(tac_a.get("width", 3)) * 1.2 + float(corners_a) * 0.6 + rng.range_f(0.0, 3.0))), 0, 30)
+
+	# --- Penalty kicks ---
+	var pen_home: int = 0
+	var pen_away: int = 0
+	for side in ["home", "away"]:
+		var pen_chance: float = clampf(0.05 + float((tac_h if side == "home" else tac_a).get("pressing", 3)) * 0.02, 0.03, 0.15)
+		if rng.chance(pen_chance):
+			var taker_side: Dictionary = hs if side == "home" else as_
+			var gk_side: Dictionary = as_ if side == "home" else hs
+			var taker: String = _pick_scorer(world, taker_side["xi"], rng)
+			var gk_id: String = _pick_goalkeeper(world, gk_side["xi"])
+			var taker_fin: float = float(world.players[taker].attr("finishing")) if world.players.has(taker) else 50.0
+			var gk_ref: float = float(world.players[gk_id].attr("reflexes")) if world.players.has(gk_id) else 50.0
+			var save_chance: float = clampf(0.30 + float(gk_ref) / 200.0 - float(taker_fin) / 200.0, 0.15, 0.80)
+			var is_goal: bool = rng.chance(1.0 - save_chance)
+			var pen_xg: float = 0.76
+			if is_goal:
+				if side == "home":
+					home_goals += 1
+					pen_home += 1
+					stats["home"]["on_target"] += 1
+				else:
+					away_goals += 1
+					pen_away += 1
+					stats["away"]["on_target"] += 1
+				stats[side]["xg"] += pen_xg
+				events.append({"minute": rng.range_i(1, 90), "type": "goal", "team": side, "player": taker, "assist": "", "x": 0.0, "z": 0.0, "xg": pen_xg, "text": "Penalty goal"})
+			else:
+				stats[side]["saves"] = int(stats[side]["saves"]) + 1
+				events.append({"minute": rng.range_i(1, 90), "type": "save", "team": 1 - side if side == "home" else 0, "player": gk_id, "shooter": taker, "assist": "", "x": px, "z": pz, "xg": pen_xg, "text": "Penalty saved"})
+	stats["home"]["penalties"] = pen_home
+	stats["away"]["penalties"] = pen_away
+
+	# --- Possession and passing ---
 	stats["home"]["def_actions_opp_half"] = clampi(int(round(float(stats["home"]["tackles"]) * 0.7 + float(stats["home"]["interceptions"]) * 0.6 + (float(tac_h.get("pressing", 3)) - 1.0) * 1.8)), 1, 60)
 	stats["away"]["def_actions_opp_half"] = clampi(int(round(float(stats["away"]["tackles"]) * 0.7 + float(stats["away"]["interceptions"]) * 0.6 + (float(tac_a.get("pressing", 3)) - 1.0) * 1.8)), 1, 60)
 	stats["home"]["opp_passes_own_half"] = maxi(20, int(round(float(passes_a) * 0.42 + rng.range_f(-10.0, 10.0))))
