@@ -136,7 +136,10 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 		# Select shooter first so finishing skill can shape xG.
 		var shooter: String = _pick_scorer(world, hs["xi"], rng)
 		var shooter_finish: float = clampf(0.85 + float(world.players[shooter].attr("finishing")) / 100.0, 0.75, 1.25)
-		var chance_xg: float = clampf(base_xg * location_mult * shooter_finish * weather_shot_mult * rng.range_f(0.75, 1.25), 0.02, 0.75)
+		# Shot type matters: headers have lower xG than ground shots from same location.
+		var is_header: bool = rng.chance(0.25)
+		var header_mult: float = 0.82 if is_header else 1.0
+		var chance_xg: float = clampf(base_xg * location_mult * shooter_finish * header_mult * weather_shot_mult * rng.range_f(0.75, 1.25), 0.02, 0.75)
 		var shot_xg: float = snappedf(chance_xg, 0.01)
 		stats["home"]["xg"] += shot_xg
 		var minute: int = rng.range_i(1, 90)
@@ -170,7 +173,9 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 		# Select shooter first so finishing skill can shape xG.
 		var shooter: String = _pick_scorer(world, as_["xi"], rng)
 		var shooter_finish: float = clampf(0.85 + float(world.players[shooter].attr("finishing")) / 100.0, 0.75, 1.25)
-		var chance_xg: float = clampf(base_xg * location_mult * shooter_finish * weather_shot_mult * rng.range_f(0.75, 1.25), 0.02, 0.75)
+		var is_header: bool = rng.chance(0.25)
+		var header_mult: float = 0.82 if is_header else 1.0
+		var chance_xg: float = clampf(base_xg * location_mult * shooter_finish * header_mult * weather_shot_mult * rng.range_f(0.75, 1.25), 0.02, 0.75)
 		var shot_xg: float = snappedf(chance_xg, 0.01)
 		stats["away"]["xg"] += shot_xg
 		var minute: int = rng.range_i(1, 90)
