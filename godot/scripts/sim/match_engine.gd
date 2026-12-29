@@ -8,7 +8,7 @@ const PITCH_HALF_LENGTH := 52.5
 const PITCH_HALF_WIDTH := 34.0
 
 
-static func simulate(world, home, away, rng) -> Dictionary:
+static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictionary:
 	var hs := _team_scores(world, home)
 	var as_ := _team_scores(world, away)
 
@@ -16,6 +16,30 @@ static func simulate(world, home, away, rng) -> Dictionary:
 	var cond_a: float = 0.88 + 0.12 * as_["condition"]
 	var tac_h: Dictionary = home.tactics
 	var tac_a: Dictionary = away.tactics
+
+	# Weather modifiers affect stamina, passing accuracy and shot accuracy.
+	var weather_mult_h: float = 1.0
+	var weather_mult_a: float = 1.0
+	var weather_shot_mult: float = 1.0
+	var weather_pass_mult: float = 1.0
+	if weather.is_empty() == false:
+		var rain: float = float(weather.get("rain", 0.0))
+		var snow: float = float(weather.get("snow", 0.0))
+		var wind: float = float(weather.get("wind_kmh", 0.0))
+		var fog: float = float(weather.get("fog", 0.0))
+		var temp_c: float = float(weather.get("temp_c", 15.0))
+		# Weather stamina penalty affects both sides equally.
+		var weather_penalty: float = clampf((rain * 0.15 + snow * 0.20 + wind * 0.005 + fog * 0.10), 0.0, 0.30)
+		# Temperature extremes affect stamina.
+		var temp_penalty: float = clampf((absf(temp_c - 18.0) - 10.0) * 0.01, 0.0, 0.20)
+		weather_mult_h = 1.0 - weather_penalty - temp_penalty
+		weather_mult_a = weather_mult_h
+		# Weather shot multiplier: rain/snow/fog reduce xG.
+		weather_shot_mult = clampf(1.0 - (rain * 0.10 + snow * 0.15 + fog * 0.08), 0.70, 1.0)
+		# Weather pass multiplier: rain/snow/fog reduce pass accuracy.
+		weather_pass_mult = clampf(1.0 - (rain * 0.08 + snow * 0.12 + fog * 0.05), 0.80, 1.0)
+		cond_h = clampf(cond_h * weather_mult_h, 0.60, 1.0)
+		cond_a = clampf(cond_a * weather_mult_a, 0.60, 1.0)
 
 	var atk_h: float = hs["attack"] * _atk_mult(tac_h) * cond_h * 1.06
 	var def_h: float = hs["defense"] * _def_mult(tac_h) * cond_h
@@ -111,7 +135,7 @@ static func simulate(world, home, away, rng) -> Dictionary:
 		# Select shooter first so finishing skill can shape xG.
 		var shooter: String = _pick_scorer(world, hs["xi"], rng)
 		var shooter_finish: float = clampf(0.85 + float(world.players[shooter].attr("finishing")) / 100.0, 0.75, 1.25)
-		var chance_xg: float = clampf(base_xg * location_mult * shooter_finish * rng.range_f(0.75, 1.25), 0.02, 0.75)
+		var chance_xg: float = clampf(base_xg * location_mult * shooter_finish * weather_shot_mult * rng.range_f(0.75, 1.25), 0.02, 0.75)
 		var shot_xg: float = snappedf(chance_xg, 0.01)
 		stats["home"]["xg"] += shot_xg
 		var minute: int = rng.range_i(1, 90)
@@ -145,7 +169,7 @@ static func simulate(world, home, away, rng) -> Dictionary:
 		# Select shooter first so finishing skill can shape xG.
 		var shooter: String = _pick_scorer(world, as_["xi"], rng)
 		var shooter_finish: float = clampf(0.85 + float(world.players[shooter].attr("finishing")) / 100.0, 0.75, 1.25)
-		var chance_xg: float = clampf(base_xg * location_mult * shooter_finish * rng.range_f(0.75, 1.25), 0.02, 0.75)
+		var chance_xg: float = clampf(base_xg * location_mult * shooter_finish * weather_shot_mult * rng.range_f(0.75, 1.25), 0.02, 0.75)
 		var shot_xg: float = snappedf(chance_xg, 0.01)
 		stats["away"]["xg"] += shot_xg
 		var minute: int = rng.range_i(1, 90)
@@ -172,8 +196,10 @@ static func simulate(world, home, away, rng) -> Dictionary:
 	stats["away"]["possession"] = 100 - int(round(poss_h))
 	var pass_risk_h: float = float(tac_h.get("passing_risk", 3))
 	var pass_risk_a: float = float(tac_a.get("passing_risk", 3))
-	var acc_h: int = clampi(int(round(74.0 + (hs["midfield"] - 60.0) * 0.35 + (pass_risk_h - 3.0) * -2.0 + (hs["overall"] - 60.0) * 0.08)), 58, 93)
-	var acc_a: int = clampi(int(round(74.0 + (as_["midfield"] - 60.0) * 0.35 + (pass_risk_a - 3.0) * -2.0 + (as_["overall"] - 60.0) * 0.08)), 58, 93)
+	var acc_h_raw: float = 74.0 + (hs["midfield"] - 60.0) * 0.35 + (pass_risk_h - 3.0) * -2.0 + (hs["overall"] - 60.0) * 0.08
+	var acc_a_raw: float = 74.0 + (as_["midfield"] - 60.0) * 0.35 + (pass_risk_a - 3.0) * -2.0 + (as_["overall"] - 60.0) * 0.08
+	var acc_h: int = clampi(int(round(acc_h_raw * weather_pass_mult)), 58, 93)
+	var acc_a: int = clampi(int(round(acc_a_raw * weather_pass_mult)), 58, 93)
 	var tempo_h: float = clampf(0.85 + (float(tac_h.get("tempo", 3)) - 3.0) * 0.06, 0.70, 1.10)
 	var tempo_a: float = clampf(0.85 + (float(tac_a.get("tempo", 3)) - 3.0) * 0.06, 0.70, 1.10)
 	var passes_h: int = maxi(120, int(round(poss_h * 5.2 * tempo_h)))
