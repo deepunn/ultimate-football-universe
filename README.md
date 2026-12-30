@@ -53,7 +53,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 
 ## What works today (v1.2.6)
 
-- **Real football world database:** 124 countries, 166 leagues, 2,517 clubs and 62,915 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
+- **Real football world database:** 159 countries, 275 leagues, 5,390 clubs and 110,196 players with real club names, squads, stadiums, cities, kit colours and player names/ages (sourced from Wikipedia 2026-27 season pages, see `ATTRIBUTION.md`). Attributes, form, finances and market values are derived deterministically from the career seed, so every save stays internally consistent.
 - **New career:** manager name, country, league and club selection with club profile (stadium, capacity, reputation, budget, star player), built from the real database.
 - **Career shell:** dashboard (next fixture, league position, squad, budgets, board/fan confidence, manager record, news feed), squad list, player profiles (attribute groups, season/career stats), league table.
 - **Tactics:** 4 formations with projected best XI; mentality / pressing / tempo / width / passing risk sliders plus 11 individual player instructions (attack, defend, press, hold, shoot, pass, wide, inside, tight, zonal, balanced) that directly change match engine behaviour.
@@ -85,7 +85,7 @@ Install the APK on an Android device (allow "install unknown apps" for your brow
 - **Player conversations & dressing room:** talk to any squad player once a week - praise, encourage, demand more, promise playing time (tracked over the next four rounds) or clear the air over a transfer request. Players have confidence (20-90) and leadership (1-99) carried between matches - your captain is the top leader and wears the armband - plus dressing-room relationships, squad chemistry and weekly mentoring dynamics that feed into match nerves.
 - **Saves:** 8 slots in `user://saves`, gzip-compressed binary format with SHA-256 checksum, automatic backup and fallback on corruption; the real-world career is stored compactly (~1 MB) and the shipped database is re-read on load; legacy JSON saves still load. Autosave after every match.
 
-Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): national teams, other countries' national cups, preliminary continental rounds, extra time, loan-to-buy/loan fees, U19/U21 competitions, skeletal animation, Windows verification and the full master-prompt scale (158 countries etc.).
+Not yet implemented (see `FEATURE_COMPLETION_MATRIX.md` for honest levels): national teams, other countries' national cups, preliminary continental rounds, loan-to-buy/loan fees, U19/U21 competitions, skeletal animation, Windows verification and the full master-prompt scale (158 countries etc.).
 
 ## Run and test locally (no editor needed)
 

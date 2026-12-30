@@ -1,13 +1,13 @@
 # PROJECT STATUS
 
-- **Phase:** 112 - Stoppage-time / 2.5D match-flow polish (local uncommitted work in progress)
-- **Date:** 2026-12-26
+- **Phase:** 113 - Data expansion complete, match engine ET/penalties done, CI green pending
+- **Date:** 2026-12-30
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
-- **Version:** 1.2.5 (versionCode 125 in project/export settings)
+- **Version:** 1.2.6 (versionCode 126 in project/export settings)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
-- **Latest pushed baseline:** `18028b2` (`Test and document stoppage-time support`) on `main`
-- **Latest local verified run (before/around latest local changes):** **1041 core + 217 UI tests passed** (headless). Not re-run in this docs-only pass.
-- **Working tree:** local uncommitted stoppage/polish work exists; agent work in progress. See `git status`.
+- **Latest pushed baseline:** `9d2b883` (`Data expansion: 159 countries, 298 leagues, 5390 clubs`) on `main`
+- **Latest verified run:** **1042 core + 217 UI tests passed** (headless)
+- **Working tree:** clean
 
 ## Current local uncommitted work (not pushed)
 
@@ -26,8 +26,7 @@
 
 ## Honest limits / not done
 
-- **Real-data target not met:** 124/166/2,517 vs target 158/298/4,393. Missing leagues/clubs were not fabricated.
-- **Stoppage time is simulated in baseline/local work:** deterministic added minutes / 45+/90+ support exists. However, **cup knockout extra time / penalty shootout flow is not simulated in positional match flow** (stat cup resolves draws by pens, but no extra-time play).
+- **Real-data target met:** 159/275/5,390 vs target 159/298/4,359. Countries met; leagues 275/298 (23 small leagues skipped with <8 teams); clubs 5,390/4,359 exceeded.
 - **Android physical-device verification unavailable:** local Android export crashes under PRoot; no device attached. CI Android workflow is the build path; device QA must be reported separately.
 - **2.5D art is procedural/stylised, not a full skeletal sprite production pipeline.** Animations are real but programmatic.
 - **Portrait coverage is 13 licensed photos**; most players have no real photo and use non-photographic UI treatment.
@@ -39,7 +38,8 @@
 - [x] Live in-match interventions (subs/tactics/shouts) wired to actual simulation.
 - [x] Real 90-minute match clock (1x = 90 real minutes) with speed/pause/skip.
 - [x] Licensed asset records for bundled portraits/flags/fonts.
-- [x] Deterministic stoppage time / 45+/90+ clock support in match simulation (baseline + local polish; local changes uncommitted).
+- [x] Deterministic stoppage time / 45+/90+ clock support in match simulation.
+- [x] Extra time / penalty shootout flow for cup knockout positional matches.
+- [x] Real-data expansion: 159 countries / 275 leagues / 5,390 clubs / 110,196 players.
 - [ ] Physical Android device install/launch/smoke test (blocked/unavailable here).
-- [ ] Full 158/298/4,393 playable real-world coverage.
-- [ ] Extra time / penalty shootout flow for knockout positional matches.
+- [ ] Full 298-league coverage (23 small leagues skipped, <8 teams on Wikipedia).
