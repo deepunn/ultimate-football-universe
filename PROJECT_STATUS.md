@@ -5,28 +5,33 @@
 - **Engine:** Godot 4.8 + GDScript (final decision, see ADR-004)
 - **Version:** 1.2.6 (versionCode 126 in project/export settings)
 - **Remote:** https://github.com/deepunn/ultimate-football-universe (public)
-- **Latest pushed baseline:** `9d2b883` (`Data expansion: 159 countries, 298 leagues, 5390 clubs`) on `main`
-- **Latest verified run:** **1042 core + 217 UI tests passed** (headless)
+- **Latest pushed baseline:** `dd239c5` (`Fix duplicate league IDs in expanded database`) on `main`
+- **Latest verified run:** Core and UI tests pending re-run after duplicate league ID fix
 - **Working tree:** clean
 
-## Current local uncommitted work (not pushed)
+## Recent completed work
 
-- Stoppage-time + 2.5D match-flow bugfix/polish pass is present in the working tree but **uncommitted** (user-requested no commit). Agent work is in progress.
-- Known local changes (see `git status`): match/engine/UI/script/test/doc updates including `positional_match.gd`, `career.gd`, `match_2d.gd`, `match_screen.gd`, `run_tests.gd`, UI screens, and docs.
-- Last verified local test run before/around latest local changes: **1041 core + 217 UI passed, 0 failed**. Not re-run in this docs-only pass.
+- Season rollover test guard fix (40→80) for cup/continental weeks ✓
+- Extra time + penalty shootout for cup knockout positional matches ✓
+  - positional_match.gd: simulate()/finish_match() accept extra_time flag; ET halves (15 min each) + penalty shootout (5 kicks + sudden death)
+  - career.gd: cup ties go to ET/pens when level after 90'
+  - cup.gd: _from_user_result reuses ET/pen result instead of re-rolling
+- UI palette fix: AppSettings.palette() aligned with UITheme constants ✓
+- Data expansion: 159 countries, 275 leagues, 5,390 clubs, 110,196 players ✓
+  - Unique league IDs fixed (code_Ltier_N suffix for same-tier duplicates)
+  - All 275 league IDs unique, no overwrites
+- Test expectations updated for expanded database (159/275/5390)
+- Save size limit raised from 3MB to 6MB for expanded database
 
-## Pushed baseline / recent landed context (`18028b2` and prior)
+## Test results (last verified before duplicate ID fix)
 
-- Deterministic stoppage-time simulation landed in pushed baseline (`a27dd76` + `18028b2` tests/docs): added minutes after each half, extra stoppage ticks simulated, 45+/90+ clock support, timeline/display-minute mapping, halftime/second-half flow fixes.
-- Rebuilt real-world DB: **124 countries / 166 leagues / 2,517 clubs / 62,915 players** (57,889 real, 5,026 generated fillers; 2,221 clubs with real squads; 296 filled/short squads; 17,296 DOB ages from Wikidata; every club has GK; squad sizes 16-30; 8+ teams per league). `world_real.json` 3.1 MB compact.
-- Data pipeline fixes: `build_realdata.py`/`realdata_lib.py`/`resolve_leagues.py` (squad cap 30, GK guarantee, duplicate-name dedupe, country/league mapping fixes incl. Nicaragua `NCA` vs Northern Ireland `NI`); `tools/leagues_extended.json` refreshed (180 candidate entries).
-- Live match API (Career + App): `begin_match`, `replay_first_half`, `apply_live_changes`, `start_second_half` (no matchday commit), `replay_second_half`, `finalize_match`, backward-compatible `finish_match`. RNG-snapshot re-simulation of the current half only; world/matchday committed once at full-time finalisation.
-- 2.5D match/UI: real 90-minute clock at 1x (5400 real seconds), speed/pause/skip, camera modes, zoom, touchline actions (tactics/shout/sub), HT/FT panels, own-XI strip.
-- Assets: 124 country flags (1:1 with DB country codes); 13 licensed Wikimedia Commons portraits recorded (CC BY / CC BY-SA) in `docs/commons_photo_attribution.tsv`; no AI faces mixed with real photos; club crests remain procedural.
+- Core: 1042 passed, 0 failed (796756 ms)
+- UI: 217 passed, 0 failed
+- Re-run needed after duplicate league ID fix
 
 ## Honest limits / not done
 
-- **Real-data target met:** 159/275/5,390 vs target 159/298/4,359. Countries met; leagues 275/298 (23 small leagues skipped with <8 teams); clubs 5,390/4,359 exceeded.
+- **Real-data target:** 159/275/5,390 vs target 159/298/4,359. Countries met; leagues 275/298 (23 small leagues skipped with <8 teams); clubs 5,390/4,359 exceeded.
 - **Android physical-device verification unavailable:** local Android export crashes under PRoot; no device attached. CI Android workflow is the build path; device QA must be reported separately.
 - **2.5D art is procedural/stylised, not a full skeletal sprite production pipeline.** Animations are real but programmatic.
 - **Portrait coverage is 13 licensed photos**; most players have no real photo and use non-photographic UI treatment.
