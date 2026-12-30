@@ -67,6 +67,13 @@ COUNTRY_CODES = {
     "Kuwait": "KW", "Mozambique": "MZ", "Gabon": "GA", "Burkina Faso": "BF",
     "Guinea": "GN", "Sudan": "SD", "Honduras": "HN", "Guatemala": "GT",
     "Panama": "PA", "Trinidad and Tobago": "TT", "Haiti": "HT", "Suriname": "SR",
+    # New countries added for v1.3 expansion
+    "Afghanistan": "AF", "Benin": "BJ", "Bhutan": "BT", "Brunei": "BN",
+    "Chad": "TD", "Comoros": "KM", "Congo": "CG", "Eswatini": "SZ",
+    "French Guiana": "GF", "Gambia": "GM", "Guadeloupe": "GP",
+    "Guinea-Bissau": "GW", "Lesotho": "LS", "Liberia": "LR", "Macau": "MO",
+    "Martinique": "MQ", "Mauritania": "MR", "Mongolia": "MN", "Niger": "NE",
+    "San Marino": "SM", "Sierra Leone": "SL", "Togo": "TG", "United States": "US",
 }
 
 LEAGUE_STRENGTH = {
