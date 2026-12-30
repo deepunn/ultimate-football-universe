@@ -255,19 +255,26 @@ static func _from_user_result(world, home_id: String, away_id: String, user_res:
 		ag = tmp
 	var pens := [0, 0]
 	var winner := ""
+	var went_to_et := bool(user_res.get("went_to_et", false))
 	if hg > ag:
 		winner = home_id
 	elif ag > hg:
 		winner = away_id
 	else:
 		# Knockout cup: level scores after 90 minutes are decided by penalties.
-		pens = _shootout(rng)
+		# If extra time was already played and went to penalties, use that
+		# result instead of re-rolling.
+		if bool(user_res.get("went_to_pens", false)):
+			pens = [int(user_res.get("pens_home", 0)), int(user_res.get("pens_away", 0))]
+		else:
+			pens = _shootout(rng)
 		winner = home_id if int(pens[0]) > int(pens[1]) else away_id
 	if winner == "":
 		# Safety: knockout ties must never remain undecided.
 		pens = _shootout(rng)
 		winner = home_id if int(pens[0]) > int(pens[1]) else away_id
-	return {"home_goals": hg, "away_goals": ag, "pens": pens, "winner": winner}
+	return {"home_goals": hg, "away_goals": ag, "pens": pens, "winner": winner,
+		"went_to_et": went_to_et, "went_to_pens": bool(user_res.get("went_to_pens", false))}
 
 
 static func _tie_line(world, home_id: String, away_id: String, outcome: Dictionary) -> String:

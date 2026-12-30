@@ -650,7 +650,9 @@ func _run_second_half() -> Dictionary:
 	var plan: Dictionary = {"side": side, "defer_world": true}
 	for k in pending.get("ht_plan", {}).keys():
 		plan[k] = pending["ht_plan"][k]
-	var res: Dictionary = PositionalMatch.finish_match(session_run, plan)
+	# Cup knockout ties go to extra time (and penalties) when level after 90'.
+	var is_cup: bool = str(pending.get("kind", "league")) == "cup"
+	var res: Dictionary = PositionalMatch.finish_match(session_run, plan, is_cup)
 	_set_match_meta(res, str(pending.get("kind", "league")))
 	pending["second_res"] = res
 	pending["rng_state_after_second"] = rng.state()

@@ -30,6 +30,13 @@ const SHORT_CORNER_CHANCE := 0.30
 const INDIRECT_FK_CHANCE := 0.35
 const REVIEW_MINUTES := [10, 20, 30, 40, 50, 60, 70, 80, 86]
 
+# Extra time: two 15-minute halves (30 minutes total) for cup knockout ties.
+const ET_HALF_TICKS := 1800      # 15 minutes per extra-time half
+const ET_HALF_MINUTES := 15
+const PENALTY_SHOOTOUT_KICKS := 5
+const PENALTY_SCORE_CHANCE := 0.76
+const PENALTY_SUDDEN_DEATH_CHANCE := 0.72
+
 const ROLE_OF := {
 	"GK": "GK", "DC": "DEF", "DL": "DEF", "DR": "DEF", "DM": "MID",
 	"MC": "MID", "ML": "MID", "MR": "MID", "AMC": "ATT",
@@ -124,7 +131,7 @@ static func tactic_factors(tac: Dictionary) -> Dictionary:
 	}
 
 
-static func simulate(world, home, away, rng, plans_in: Dictionary = {}) -> Dictionary:
+static func simulate(world, home, away, rng, plans_in: Dictionary = {}, extra_time: bool = false) -> Dictionary:
 	## Two independently simulated halves with the teams' roles swapped at the
 	## break (like changing ends). This keeps every emergent effect symmetric:
 	## neither club can benefit from a persistent numerical bias of one side.
@@ -133,8 +140,12 @@ static func simulate(world, home, away, rng, plans_in: Dictionary = {}) -> Dicti
 	##    "formation2": "...", "tactics2": {...}, "team_talk": "calm"}
 	## "ai" defaults to true, which lets the in-match AI manage substitutions
 	## and tactical changes for that side.
+	## extra_time: when true and the score is level after 90 minutes, two
+	## 15-minute extra-time halves are played; if still level, a penalty
+	## shootout decides the winner (cup knockout flow).
 	var session: Dictionary = start_match(world, home, away, rng, plans_in)
-	return finish_match(session, {})
+	var res: Dictionary = finish_match(session, {}, extra_time)
+	return res
 
 
 static func start_match(world, home, away, rng, plans_in: Dictionary = {}) -> Dictionary:
@@ -168,13 +179,16 @@ static func start_match(world, home, away, rng, plans_in: Dictionary = {}) -> Di
 	}
 
 
-static func finish_match(session: Dictionary, user_plan: Dictionary = {}) -> Dictionary:
+static func finish_match(session: Dictionary, user_plan: Dictionary = {}, extra_time: bool = false) -> Dictionary:
 	## Plays the second half for a session started by start_match() (roles
 	## swapped), merges the halves, applies match stats and returns the full
 	## result. user_plan may carry:
 	##   {"side": "home"/"away", "team_talk": "calm", "ht_subs": [{out, in}]}
 	## The team talk changes the second-half tactics and stamina of that side
 	## and applies post-match morale to the players who featured.
+	## extra_time: when true and the score is level after 90 minutes, two
+	## 15-minute extra-time halves are played; if still level, a penalty
+	## shootout decides the winner.
 	var S = load("res://scripts/sim/positional_match.gd")
 	var InMatchAI = load("res://scripts/sim/in_match_ai.gd")
 	var TeamTalk = load("res://scripts/core/team_talk.gd")
@@ -322,10 +336,78 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}) -> Dic
 		res["events"].append({"minute": 45.998, "type": "talk", "team": tkey, "player": "", "assist": "", "x": 0.0, "z": 52.5, "text": "Team talk: %s" % str(talk_applied["label"])})
 		res["events"].sort_custom(func(a, b): return float(a.get("minute", 0)) < float(b.get("minute", 0)))
 	res["weather"] = plans_in.get("weather", {}).duplicate(true)
+	# --- Extra time for cup knockout ties ---------------------------------
+	if extra_time and int(res["home_goals"]) == int(res["away_goals"]):
+		res["went_to_et"] = true
+		var et_rng = session["rng"]
+		# Build ET plans from the end-of-90 state (subs exhausted, tactics kept).
+		var et_plans = {}
+		for key in ["home", "away"]:
+			et_plans[key] = {
+				"lineup": res["lineups"][key],
+				"subs": [],
+				"instructions": {},
+				"tactics": {},
+				"stamina": res.get("stamina", {}),
+				"ai_plan": bool(plans_in.get(key, {}).get("ai", false)),
+			}
+		# Period 3: home vs away, minute offset 90.
+		var et_first = S.new()
+		var et_r1 = et_first.run_half(world, home, away, et_rng, 90, et_plans, ET_HALF_TICKS)
+		# Period 4: away vs home (sides swapped), minute offset 105.
+		var et_second = S.new()
+		var et_plans_swapped = {}
+		et_plans_swapped["home"] = et_plans["away"]
+		et_plans_swapped["away"] = et_plans["home"]
+		var et_r2 = et_second.run_half(world, away, home, et_rng, 105, et_plans_swapped, ET_HALF_TICKS)
+		# ET goals: et_r1 is home-vs-away, et_r2 is away-vs-home (swap et_r2).
+		var et_hg: int = int(et_r1["home_goals"]) + int(et_r2["away_goals"])
+		var et_ag: int = int(et_r1["away_goals"]) + int(et_r2["home_goals"])
+		res["home_goals"] = int(res["home_goals"]) + et_hg
+		res["away_goals"] = int(res["away_goals"]) + et_ag
+		res["et_home_goals"] = et_hg
+		res["et_away_goals"] = et_ag
+		# ET events: et_r1 events are correct; swap et_r2 team labels.
+		for ev in et_r1["events"]:
+			res["events"].append(ev.duplicate(true))
+		for ev in et_r2["events"]:
+			var e: Dictionary = ev.duplicate(true)
+			e["team"] = "away" if str(e["team"]) == "home" else "home"
+			res["events"].append(e)
+		res["events"].sort_custom(func(a, b): return float(a.get("minute", 0)) < float(b.get("minute", 0)))
+		# ET stats merge (swap et_r2 home/away to original home/away).
+		for side in ["home", "away"]:
+			var other: String = "away" if side == "home" else "home"
+			for k in et_r1["stats"][side].keys():
+				if k == "possession":
+					continue
+				res["stats"][side][k] = int(res["stats"][side].get(k, 0)) + int(et_r1["stats"][side].get(k, 0)) + int(et_r2["stats"][other].get(k, 0))
+		res["added_time_3"] = int(et_r1.get("added_time", 0))
+		res["added_time_4"] = int(et_r2.get("added_time", 0))
+		# Final result after extra time.
+		var is_draw: bool = int(res["home_goals"]) == int(res["away_goals"])
+		res["draw"] = is_draw
+		res["is_draw"] = is_draw
+		res["winner_id"] = "" if is_draw else str(home.id if int(res["home_goals"]) > int(res["away_goals"]) else away.id)
+		res["winner_name"] = "" if is_draw else str(home.name if int(res["home_goals"]) > int(res["away_goals"]) else away.name)
+		# Penalties if still level after extra time.
+		if is_draw:
+			res["went_to_pens"] = true
+			var pens: Array = _penalty_shootout(et_rng)
+			res["pens_home"] = pens[0]
+			res["pens_away"] = pens[1]
+			if int(pens[0]) > int(pens[1]):
+				res["winner_id"] = home.id
+				res["winner_name"] = home.name
+			else:
+				res["winner_id"] = away.id
+				res["winner_name"] = away.name
+			res["draw"] = false
+			res["is_draw"] = false
 	return res
 
 
-func run_half(world, home, away, rng, minute_offset: int, half_plan: Dictionary = {}) -> Dictionary:
+func run_half(world, home, away, rng, minute_offset: int, half_plan: Dictionary = {}, tick_count: int = HALF_TICKS) -> Dictionary:
 	_world = world
 	_rng = rng
 	_home_club = home
@@ -356,7 +438,8 @@ func run_half(world, home, away, rng, minute_offset: int, half_plan: Dictionary 
 			pending_changes.append(c)
 	pending_changes.sort_custom(func(a, b): return int(a.get("minute", 0)) < int(b.get("minute", 0)))
 	var chg_i := 0
-	for tick in range(HALF_TICKS):
+	var half_len: int = tick_count  # ticks this half (2700 for regulation, 1800 for ET)
+	for tick in range(half_len):
 		_minute = minute_offset + int(float(tick) * DT / 60.0)
 		# Allow subs/changes at natural breaks (not mid-restart) for realism.
 		if _pause <= 0:
@@ -372,18 +455,19 @@ func run_half(world, home, away, rng, minute_offset: int, half_plan: Dictionary 
 		_ball_frames.append(float(_ball["pos"].z))
 		if tick % RECORD_EVERY == 0:
 			_record()
-	# Stoppage time: deterministic extra minutes simulated after regulation.
-	# Added time is calculated from regulation-time events only (announced at
-	# 45'/90'), so the extra period is bounded and does not extend itself.
-	var stoppage_minutes: int = _calc_added_time(minute_offset)
-	var stoppage_ticks: int = maxi(0, stoppage_minutes) * 60
+	# Stoppage time only for regulation halves (not extra time).
+	var stoppage_minutes: int = 0
+	var stoppage_ticks: int = 0
+	if tick_count == HALF_TICKS:
+		stoppage_minutes = _calc_added_time(minute_offset)
+		stoppage_ticks = maxi(0, stoppage_minutes) * 60
 	for st in range(stoppage_ticks):
 		var frac: float = (float(st) + 1.0) / float(maxi(1, stoppage_ticks))
 		# Keep event minutes compressed inside the half's added-time window so
 		# merged timelines do not collide with the other half's minute range.
-		_minute = float(minute_offset + 45) + frac * 0.99
-		# But trigger scheduled subs/changes by logical stoppage minute (45+1, 45+2...).
-		var stoppage_logical_minute: int = minute_offset + 45 + int(floor(float(st) / 60.0))
+		_minute = float(minute_offset + (half_len / 60)) + frac * 0.99
+		# But trigger scheduled subs/changes by logical stoppage minute.
+		var stoppage_logical_minute: int = minute_offset + (half_len / 60) + int(floor(float(st) / 60.0))
 		if _pause <= 0:
 			while sub_i < pending.size() and int(pending[sub_i]["minute"]) <= stoppage_logical_minute:
 				_execute_sub(pending[sub_i])
@@ -391,15 +475,15 @@ func run_half(world, home, away, rng, minute_offset: int, half_plan: Dictionary 
 			while chg_i < pending_changes.size() and int(pending_changes[chg_i].get("minute", 0)) <= stoppage_logical_minute:
 				_apply_live_change(pending_changes[chg_i])
 				chg_i += 1
-		_tick(HALF_TICKS + st)
+		_tick(half_len + st)
 		_ball_frames.append(float(_ball["pos"].x))
 		_ball_frames.append(float(_ball["pos"].y))
 		_ball_frames.append(float(_ball["pos"].z))
-		if (HALF_TICKS + st) % RECORD_EVERY == 0:
+		if (half_len + st) % RECORD_EVERY == 0:
 			_record()
 	# Flush any due subs/changes deferred by a restart pause (rare edge case).
 	_pause = 0
-	var final_logical: int = minute_offset + 45 + maxi(0, stoppage_minutes)
+	var final_logical: int = minute_offset + (half_len / 60) + maxi(0, stoppage_minutes)
 	while sub_i < pending.size() and int(pending[sub_i]["minute"]) <= final_logical:
 		_execute_sub(pending[sub_i])
 		sub_i += 1
@@ -3443,3 +3527,25 @@ static func apply_world_result(world, res: Dictionary, rng) -> void:
 		if int(pst.get("minutes", 0)) > 0 and str(pst.get("team", "")) == tkey:
 			var wp = world.players[pid]
 			wp.morale = clampi(int(wp.morale) + dm, 0, 100)
+
+
+static func _penalty_shootout(rng) -> Array:
+	## Penalty shootout: 5 kicks each, then sudden death until a winner.
+	## Returns [home_pens, away_pens] with a guaranteed winner.
+	var hp := 0
+	var ap := 0
+	for i in range(PENALTY_SHOOTOUT_KICKS):
+		if rng.chance(PENALTY_SCORE_CHANCE):
+			hp += 1
+		if rng.chance(PENALTY_SCORE_CHANCE):
+			ap += 1
+	var guard := 0
+	while hp == ap and guard < 20:
+		guard += 1
+		if rng.chance(PENALTY_SUDDEN_DEATH_CHANCE):
+			hp += 1
+		if rng.chance(PENALTY_SUDDEN_DEATH_CHANCE):
+			ap += 1
+	if hp == ap:
+		hp += 1
+	return [hp, ap]
