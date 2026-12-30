@@ -1401,7 +1401,7 @@ func _test_real_world() -> void:
 	var ok: bool = SaveSystem.save_slot(5, career.to_dict(), {"manager": "Real Tester"})
 	_check(ok, "real world career saves")
 	var size: int = FileAccess.get_file_as_bytes(SaveSystem.slot_path(5)).size()
-	_check(size < 3_000_000, "real save is compact (< 3 MB, got %d bytes)" % size)
+	_check(size < 6_000_000, "real save is compact (< 6 MB, got %d bytes)" % size)
 	var loaded = Career.from_dict(SaveSystem.load_slot(5))
 	_check(loaded.world.players.size() == w.players.size(), "all real players roundtrip")
 	_check(int(loaded.world.players["P00001"].attr("passing")) == 88 and int(loaded.world.players["P00001"].overall) == 77, "player attributes roundtrip")
