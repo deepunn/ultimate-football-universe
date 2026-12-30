@@ -1120,12 +1120,17 @@ func start_next_season(skip_preseason: bool = false, fast_forward: bool = false)
 			_add_news("%d player(s) left their clubs at contract expiry and are now free agents." % released.size())
 		FreeAgents.ensure_pool(world, self, market_rng)
 	# Process outstanding transfer installments at rollover.
-	for line in Transfers.process_installments(world):
-		_add_news(str(line))
-	for line in Cup.rollover(world, self):
-		_add_news(str(line))
-	for line in Continental.rollover(world, self, continental_standings):
-		_add_news(str(line))
+	if not fast_forward:
+		for line in Transfers.process_installments(world):
+			_add_news(str(line))
+	# Cup rollover: skip detailed resolution in fast-forward mode.
+	if not fast_forward:
+		for line in Cup.rollover(world, self):
+			_add_news(str(line))
+	# Continental rollover: skip detailed resolution in fast-forward mode.
+	if not fast_forward:
+		for line in Continental.rollover(world, self, continental_standings):
+			_add_news(str(line))
 	if league_id != previous_league_id:
 		if int(current_league().tier) < previous_tier:
 			_add_news("PROMOTED! %s will play in %s next season." % [current_club().name, current_league().name])
