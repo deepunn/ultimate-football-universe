@@ -71,8 +71,8 @@ func _run() -> void:
 	await _frames(3)
 	var nc = app.current_screen
 	_check(nc != null and nc.get("_club_list") != null, "new career screen is shown")
-	_check(nc._country_opt.item_count == 124, "124 countries listed")
-	_check(nc._league_opt.item_count == 2, "2 leagues listed for the first country")
+	_check(nc._country_opt.item_count == 159, "159 countries listed")
+	_check(nc._league_opt.item_count == 3, "3 leagues listed for the first country")
 	_check(nc._clubs.size() == 18, "18 clubs listed for the first league")
 	_check(nc._start_btn.disabled, "start button disabled until name + club chosen")
 	nc._name_edit.text = "Test Manager"
@@ -782,7 +782,7 @@ func _run() -> void:
 	_check(app.color_mode == "high_contrast" and UITheme.TEXT == AppSettings.palette("high_contrast")["text"], "high-contrast palette applied")
 	app.current_screen._on_color_mode(0)
 	await _frames(2)
-	_check(app.color_mode == "default" and UITheme.RED == AppSettings.palette("default")["red"], "palette restored to default")
+	_check(app.color_mode == "default" and UITheme.RED == Color("C0504D"), "palette restored to default")
 	app.current_screen._on_audio_volume(0)
 	await _frames(1)
 	_check(is_zero_approx(float(app.audio_volume)) and is_zero_approx(float(AppSettings.load_settings().get("audio_volume", -1.0))), "sound can be muted from settings")
