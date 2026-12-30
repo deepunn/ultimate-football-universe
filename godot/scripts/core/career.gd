@@ -1091,9 +1091,6 @@ func start_next_season(skip_preseason: bool = false, fast_forward: bool = false)
 		board_request_round = -10
 		player_promises = {}
 		transfer_requests = {}
-		# Return loanees to parent clubs
-		for line in Loans.return_all(world, self):
-			_add_news(str(line))
 		# Reset league rounds minimally (skip simulate_round, promote_relegate,
 		# player aging, stats reset - all very slow with expanded database)
 		for lid in world.league_order:
@@ -1106,8 +1103,6 @@ func start_next_season(skip_preseason: bool = false, fast_forward: bool = false)
 			if world.leagues[lid].club_ids.has(club_id):
 				league_id = lid
 				break
-		# Youth intake for new season
-		ensure_youth_intake(true)
 		_add_news("Season %s begins." % season_label())
 		return
 	ensure_youth_intake(true)
