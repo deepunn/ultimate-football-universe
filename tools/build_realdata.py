@@ -287,8 +287,11 @@ def build():
         if country not in country_by_name:
             country_by_name[country] = code
             countries.append({"code": code, "name": country})
-        lid = f"{code}_L{l['tier']}"
-        # Ensure unique league ids if a country has same tier twice (none)
+        # Build unique league id: code_Ltier, with a suffix if the same
+        # country already has a league at this tier (e.g. England has two
+        # tier-6 leagues: National League North and South).
+        tier_count = sum(1 for o in out_leagues if o["country_code"] == code and o["tier"] == l["tier"])
+        lid = f"{code}_L{l['tier']}" if tier_count == 0 else f"{code}_L{l['tier']}_{tier_count + 1}"
         base = LEAGUE_STRENGTH.get(lid, 70)
         teams = l["teams"]
         # Performance score from this league's previous-season final table.
