@@ -67,7 +67,7 @@ func _run() -> void:
 	await _frames(1)
 	_check(UITheme._click_player != null and UITheme._click_player.stream != null, "UI click sound player is initialised")
 
-	app.show_new_career()
+	await app.show_new_career()
 	await _frames(3)
 	var nc = app.current_screen
 	_check(nc != null and nc.get("_club_list") != null, "new career screen is shown")
@@ -761,7 +761,7 @@ func _run() -> void:
 	app.current_screen._on_continue()
 	await _frames(3)
 	_check(app.career.season_over(), "season marked over after final round")
-	app.start_next_season()
+	app.start_next_season(true, true)
 	await _frames(3)
 	_check(app.career.world.season == 2027, "next season started through the app")
 	_check(not app.career.next_fixture().is_empty(), "new season has a next fixture")

@@ -1078,7 +1078,7 @@ func _ordinal(n: int) -> String:
 	return "%d%s" % [n, suffix]
 
 
-func start_next_season() -> void:
+func start_next_season(skip_preseason: bool = false, fast_forward: bool = false) -> void:
 	# Final standings of every league feed continental qualification, so
 	# snapshot them before the rollover resets the tables.
 	var continental_standings: Dictionary = Continental.standings_snapshot(world)
@@ -1099,7 +1099,7 @@ func start_next_season() -> void:
 	var previous_league_id: String = league_id
 	var previous_tier: int = int(current_league().tier)
 	var previous_name: String = str(current_league().name)
-	LeagueSim.advance_season(world, Rng.new(world.seed_value + world.season * 104729))
+	LeagueSim.advance_season(world, Rng.new(world.seed_value + world.season * 104729), fast_forward)
 	for lid in world.league_order:
 		if world.leagues[lid].club_ids.has(club_id):
 			league_id = lid
@@ -1133,7 +1133,8 @@ func start_next_season() -> void:
 	_add_news("Season %s begins. %s finished %s last season." % [season_label(), current_club().name, _ordinal(user_pos)])
 	_add_news("Champion of the previous season: %s." % champion)
 	_add_news(str(review["text"]))
-	run_preseason()
+	if not skip_preseason:
+		run_preseason()
 	ensure_youth_intake(true)
 	for line in Staff.season_rollover(self):
 		_add_news(str(line))

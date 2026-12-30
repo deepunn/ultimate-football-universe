@@ -130,13 +130,19 @@ static func weekly_recovery(world, league) -> void:
 				p.fitness = mini(100, int(p.fitness) + 6)
 
 
-static func advance_season(world, rng) -> void:
+static func advance_season(world, rng, fast_forward: bool = false) -> void:
 	## Ages players, applies development/decline, resets morale, starts new seasons.
 	# Lower divisions can have more rounds than the user's league: finish them
 	# so every table is final before promotion/relegation.
 	for lid in world.league_order:
 		var lg = world.leagues.get(lid)
 		if lg == null:
+			continue
+		if fast_forward:
+			# Skip remaining match simulations; mark all divisions as season over
+			# for fast test scenarios. Promotion/relegation still runs on the
+			# current tables.
+			lg.round_index = lg.fixtures.size() if typeof(lg.fixtures) == TYPE_ARRAY else 0
 			continue
 		var guard := 0
 		while not lg.is_season_over() and guard < 200:
