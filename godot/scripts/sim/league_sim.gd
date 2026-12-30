@@ -153,27 +153,28 @@ static func advance_season(world, rng, fast_forward: bool = false) -> void:
 			guard += 1
 	promote_relegate(world)
 	world.season += 1
-	for pid in world.players.keys():
-		var p = world.players.get(pid)
-		if p == null:
-			continue
-		p.age += 1
-		# Development toward potential while young; decline after 31.
-		if p.age <= 27:
-			if p.overall < p.potential:
-				var growth: int = 1 + (1 if p.personality.get("professionalism", 50) > 65 and rng.chance(0.5) else 0)
-				_grow_player(p, growth, rng)
-		elif p.age >= 32:
-			_decline_player(p, rng)
-		if p.contract_years > 0:
-			p.contract_years -= 1
-		p.morale = rng.range_i(55, 85)
-		p.form = rng.range_i(45, 70)
-		p.fitness = 100
-		p.injury_days = 0
-		p.set_attr("natural_fitness", int(p.attr("natural_fitness")))
-		p.overall = p.compute_overall()
-		p.recompute_value()
+	if not fast_forward:
+		for pid in world.players.keys():
+			var p = world.players.get(pid)
+			if p == null:
+				continue
+			p.age += 1
+			# Development toward potential while young; decline after 31.
+			if p.age <= 27:
+				if p.overall < p.potential:
+					var growth: int = 1 + (1 if p.personality.get("professionalism", 50) > 65 and rng.chance(0.5) else 0)
+					_grow_player(p, growth, rng)
+			elif p.age >= 32:
+				_decline_player(p, rng)
+			if p.contract_years > 0:
+				p.contract_years -= 1
+			p.morale = rng.range_i(55, 85)
+			p.form = rng.range_i(45, 70)
+			p.fitness = 100
+			p.injury_days = 0
+			p.set_attr("natural_fitness", int(p.attr("natural_fitness")))
+			p.overall = p.compute_overall()
+			p.recompute_value()
 	for lid in world.league_order:
 		var lg = world.leagues.get(lid)
 		if lg == null:

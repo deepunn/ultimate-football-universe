@@ -1113,11 +1113,12 @@ func start_next_season(skip_preseason: bool = false, fast_forward: bool = false)
 	player_promises = {}
 	transfer_requests = {}
 	# Expiring contracts leave their clubs and feed the free-agent pool.
-	var market_rng = Rng.new(world.seed_value * 47 + world.season * 2017 + 13)
-	var released: Array = FreeAgents.process_contract_expiry(world, self)
-	if not released.is_empty():
-		_add_news("%d player(s) left their clubs at contract expiry and are now free agents." % released.size())
-	FreeAgents.ensure_pool(world, self, market_rng)
+	if not fast_forward:
+		var market_rng = Rng.new(world.seed_value * 47 + world.season * 2017 + 13)
+		var released: Array = FreeAgents.process_contract_expiry(world, self)
+		if not released.is_empty():
+			_add_news("%d player(s) left their clubs at contract expiry and are now free agents." % released.size())
+		FreeAgents.ensure_pool(world, self, market_rng)
 	# Process outstanding transfer installments at rollover.
 	for line in Transfers.process_installments(world):
 		_add_news(str(line))
