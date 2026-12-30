@@ -47,7 +47,7 @@ static func fixture_seed(seed_value: int, season: int, league_id: String) -> int
 	return seed_value * 7 + season * 7919 + hash(league_id)
 
 
-static func start_season(world, league, rng) -> void:
+static func start_season(world, league, rng, fast_forward: bool = false) -> void:
 	if league == null:
 		return
 	league.round_index = 0
@@ -56,12 +56,14 @@ static func start_season(world, league, rng) -> void:
 	var club_ids: Array = league.club_ids if league.club_ids != null else []
 	league.fixtures = build_fixtures(club_ids, rng)
 	# Clear season stats for all players (including free agents), not only those
-	# currently rostered in this league's clubs.
-	for pid in world.players.keys():
-		var p = world.players.get(pid)
-		if p == null:
-			continue
-		p.season_stats = {"apps": 0, "goals": 0, "assists": 0}
+	# currently rostered in this league's clubs. Skipped in fast-forward mode
+	# (test scenarios) because iterating 100K+ players per league is too slow.
+	if not fast_forward:
+		for pid in world.players.keys():
+			var p = world.players.get(pid)
+			if p == null:
+				continue
+			p.season_stats = {"apps": 0, "goals": 0, "assists": 0}
 
 
 static func simulate_round(world, league, rng, user_result: Dictionary = {}) -> Array:
@@ -179,7 +181,7 @@ static func advance_season(world, rng, fast_forward: bool = false) -> void:
 		var lg = world.leagues.get(lid)
 		if lg == null:
 			continue
-		start_season(world, lg, Rng.new(fixture_seed(world.seed_value, world.season, lid)))
+		start_season(world, lg, Rng.new(fixture_seed(world.seed_value, world.season, lid)), fast_forward)
 
 
 static func promote_relegate(world) -> Array:
