@@ -182,6 +182,8 @@ static func start_match(world, home, away, rng, plans_in: Dictionary = {}) -> Di
 			"live_changes": plans_in.get(key, {}).get("live_changes", []).duplicate(true),
 		}
 	hp1["weather"] = plans_in.get("weather", {})
+	# Referee personality: chosen per match, affects card/foul thresholds.
+	_referee = REFEREE_NAMES[rng.range_i(0, REFEREE_NAMES.size())]
 	var first = S.new()
 	var r1: Dictionary = first.run_half(world, home, away, rng, 0, hp1)
 	return {
@@ -873,8 +875,6 @@ static func _sum_stats(a: Dictionary, b: Dictionary) -> Dictionary:
 func _setup(home, away, half_plan: Dictionary = {}) -> void:
 	var wth = half_plan.get("weather", {})
 	_weather = wth if typeof(wth) == TYPE_DICTIONARY else {}
-	# Referee personality: chosen per match, affects card/foul thresholds.
-	_referee = REFEREE_NAMES[_rng.range_i(0, REFEREE_NAMES.size())]
 	_home_xi = []
 	_away_xi = []
 	# Reset per-half state so a reused instance starts clean.
