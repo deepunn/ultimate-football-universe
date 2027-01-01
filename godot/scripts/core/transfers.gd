@@ -528,19 +528,46 @@ static func extend_contract(world, player_id: String, years: int, wage_offer: in
 
 # ---------------------------------------------------------------- Transfer listing
 
-static func list_for_transfer(world, player_id: String, price: int, career_or_loans = null) -> Dictionary:
+static func list_for_transfer(world, player_id: String, price: int, career_or_loans = null, club = null) -> Dictionary:
 	## List a player for transfer with an asking price.
+	## Backward-compatible: old calls pass (world, player_id, price[, career_or_loans]).
+	## When `club` is provided, ownership is enforced against that club.
+	## Also accepts a club-like object as the 4th arg for convenience.
 	if world == null:
 		return {"ok": false, "reason": "World not found."}
 	var player = world.players.get(player_id)
 	if player == null:
 		return {"ok": false, "reason": "Player not found."}
-	var loan_reason: String = _loan_block_reason(player_id, career_or_loans, player)
+	# Backward/ergonomic flexibility: allow (world, player_id, price, club)
+	var acting_club = club
+	var loan_ctx = career_or_loans
+	if acting_club == null and career_or_loans != null and typeof(career_or_loans) == TYPE_OBJECT:
+		var obj = career_or_loans
+		var has_player_ids := false
+		var has_loans := false
+		for prop in obj.get_property_list():
+			var pn: String = str(prop.get("name", ""))
+			if pn == "player_ids":
+				has_player_ids = true
+			elif pn == "loans":
+				has_loans = true
+		if has_player_ids and not has_loans:
+			acting_club = career_or_loans
+			loan_ctx = null
+	var loan_reason: String = _loan_block_reason(player_id, loan_ctx, player)
 	if loan_reason != "":
 		return {"ok": false, "reason": loan_reason}
-	var club = world.clubs.get(player.club_id)
-	if club == null or str(player.club_id) != str(club.id):
-		return {"ok": false, "reason": "Player is not in your squad."}
+	var owner_club = world.clubs.get(player.club_id)
+	if owner_club == null:
+		return {"ok": false, "reason": "Player is not at a club."}
+	if acting_club != null:
+		# Strict ownership context when caller provides the acting club.
+		if str(player.club_id) != str(acting_club.id):
+			return {"ok": false, "reason": "Player is not in your squad."}
+	else:
+		# Legacy/backward-compatible call: keep basic sanity check.
+		if str(player.club_id) == "":
+			return {"ok": false, "reason": "Player is not in your squad."}
 	if price <= 0:
 		return {"ok": false, "reason": "Asking price must be positive."}
 	if int(player.transfer_listed):
@@ -550,13 +577,41 @@ static func list_for_transfer(world, player_id: String, price: int, career_or_lo
 	return {"ok": true, "price": price, "player": player, "reason": "Player listed for transfer."}
 
 
-static func unlist_transfer(world, player_id: String) -> Dictionary:
+static func unlist_transfer(world, player_id: String, career_or_loans = null, club = null) -> Dictionary:
 	## Remove a player from the transfer list.
+	## Backward-compatible: old calls pass (world, player_id).
+	## When `club` is provided, ownership is enforced against that club.
+	## Also accepts a club-like object as the 3rd arg for convenience.
 	if world == null:
 		return {"ok": false, "reason": "World not found."}
 	var player = world.players.get(player_id)
 	if player == null:
 		return {"ok": false, "reason": "Player not found."}
+	# Backward/ergonomic flexibility: allow (world, player_id, club)
+	var acting_club = club
+	var loan_ctx = career_or_loans
+	if acting_club == null and career_or_loans != null and typeof(career_or_loans) == TYPE_OBJECT:
+		var obj = career_or_loans
+		var has_player_ids := false
+		var has_loans := false
+		for prop in obj.get_property_list():
+			var pn: String = str(prop.get("name", ""))
+			if pn == "player_ids":
+				has_player_ids = true
+			elif pn == "loans":
+				has_loans = true
+		if has_player_ids and not has_loans:
+			acting_club = career_or_loans
+			loan_ctx = null
+	var loan_reason: String = _loan_block_reason(player_id, loan_ctx, player)
+	if loan_reason != "":
+		return {"ok": false, "reason": loan_reason}
+	var owner_club = world.clubs.get(player.club_id)
+	if owner_club == null:
+		return {"ok": false, "reason": "Player is not at a club."}
+	if acting_club != null:
+		if str(player.club_id) != str(acting_club.id):
+			return {"ok": false, "reason": "Player is not in your squad."}
 	if not int(player.transfer_listed):
 		return {"ok": false, "reason": "Player is not listed for transfer."}
 	player.transfer_listed = false

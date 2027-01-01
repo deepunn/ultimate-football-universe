@@ -270,11 +270,18 @@ static func return_all(world, career) -> Array:
 			p.club_id = _sid(parent.id)
 			p.squad_number = Transfers._free_number(world, parent)
 			p.morale = clampi(int(p.morale), 0, 100)
-			# Renew the contract so the player is not immediately released by
-			# contract expiry later in the same rollover (advance_season
-			# decrements contract_years, then process_contract_expiry releases
-			# players with 0 years left). Also guard against preseason sales.
-			p.contract_years = maxi(10, int(p.contract_years))
+			# Ensure the player is not immediately released by contract expiry
+			# later in the same rollover (advance_season decrements contract_years,
+			# then process_contract_expiry releases players with 0 years left).
+			# Keep the existing term, but guarantee at least 2 years remaining.
+			# advance_season() decrements contract_years by 1 during rollover,
+			# and process_contract_expiry() releases players at 0 years. Setting
+			# to at least 2 ensures the returned loanee survives both steps.
+			p.contract_years = maxi(2, int(p.contract_years))
+			# Defensive: a returning loanee should not remain transfer-listed.
+			if p.transfer_listed or int(p.transfer_listed_price) != 0:
+				p.transfer_listed = false
+				p.transfer_listed_price = 0
 			world.invalidate_strength(parent.id)
 			lines.append("Loan ended: %s returns to %s." % [p.full_name(), parent.name])
 		else:

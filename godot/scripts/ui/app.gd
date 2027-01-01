@@ -378,11 +378,11 @@ func finish_match() -> void:
 	show_career()
 
 
-func start_next_season() -> void:
+func start_next_season(skip_preseason: bool = false, fast_forward: bool = false) -> void:
 	if career == null or _busy:
 		return
 	_busy = true
-	career.start_next_season()
+	career.start_next_season(skip_preseason, fast_forward)
 	save_career(current_save_slot)
 	_busy = false
 	show_career()

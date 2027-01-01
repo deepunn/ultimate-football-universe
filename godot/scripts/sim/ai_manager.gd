@@ -911,11 +911,28 @@ static func ai_transfer(world, buyer, seller, player, fee: int) -> bool:
 	return true
 
 
-static func run_transfer_window(world, rng, user_club_id: String, max_deals: int, season_tag: String = "") -> Array:
+static func run_transfer_window(world, rng, user_club_id: String, max_deals: int, season_tag: String = "", force: bool = false, month: int = -1) -> Array:
 	## Simulates an AI transfer window (preseason or weekly). Returns news lines.
+	## By default respects transfer-window months; pass force=true for explicit
+	## preseason/off-window setup calls.
 	var news: Array = []
 	if world == null or rng == null:
 		return news
+	if not force:
+		var month_val: int = int(month)
+		if month_val < 1 and world != null and world.has_method("get"):
+			var wm = world.get("month")
+			if wm == null:
+				wm = world.get("date_month")
+			if typeof(wm) == TYPE_INT or typeof(wm) == TYPE_FLOAT:
+				month_val = int(wm)
+		if month_val >= 1:
+			if not Transfers.window_open(month_val):
+				return news
+		elif max_deals < 5:
+			# No calendar month available: preserve legacy preseason bulk calls,
+			# but block small periodic mid-season calls outside an explicit window.
+			return news
 	var target_deals: int = maxi(0, int(max_deals))
 	if target_deals == 0:
 		# Still allow bidding wars for already-listed/release-clause players.

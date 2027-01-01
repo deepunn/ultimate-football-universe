@@ -233,6 +233,8 @@ def build():
         "leagues_skipped_small": 0,
         "clubs_missing_goalkeeper": 0,
         "clubs_short_squad": 0,
+        "duplicate_player_names_dropped": 0,
+        "duplicate_club_names_disambiguated": 0,
     }
     used_club_names = {}
     report = {
@@ -319,11 +321,24 @@ def build():
             club_counter += 1
             article = t["article"]
             name = clean_club_name(t["name"], article)
-            # disambiguate duplicate names in same league
-            if name in used_club_names and used_club_names[name] != lid:
-                pass
-            used_club_names.setdefault(name, lid)
             cid = f"{lid}_C{ci + 1:02d}"
+            # disambiguate duplicate club names deterministically
+            if name in used_club_names:
+                city_hint = (t.get("city") or "").strip()
+                if not city_hint:
+                    city_hint = re.sub(r"^(FC|AFC|AC|AS|SS|SC|SK|SV|VfL|VfB|CF|CD|CA|Club)\s+", "", name).strip() or name
+                candidate = f"{name} ({city_hint})"
+                if candidate in used_club_names:
+                    candidate = f"{name} ({city_hint}, {country})"
+                if candidate in used_club_names:
+                    candidate = f"{name} ({city_hint}, {country}, {cid})"
+                stats["duplicate_club_names_disambiguated"] += 1
+                report.setdefault("disambiguated_club_names", []).append({
+                    "club_id": cid, "league": lid, "original_name": name,
+                    "disambiguated_name": candidate, "city": city_hint, "country": country,
+                })
+                name = candidate
+            used_club_names[name] = lid
             p = perf.get(article, 0.3)
             # Wider reputation spread: title contenders at the top of their
             # league, promoted/lower-table sides clearly below.
@@ -348,7 +363,13 @@ def build():
             seen_names = set(); plist = []
             for rp in raw_players:
                 nm = rp["name"].strip()
-                if not nm or nm in seen_names:
+                if not nm:
+                    continue
+                if nm in seen_names:
+                    stats["duplicate_player_names_dropped"] += 1
+                    report.setdefault("duplicate_player_names_dropped", []).append({
+                        "club_id": cid, "club": name, "league": lid, "player_name": nm,
+                    })
                     continue
                 seen_names.add(nm); plist.append(rp)
             # sort: GK, DF, MF, FW then number
@@ -573,6 +594,8 @@ def build():
         "generated_player_events": len(report["generated_players"]),
         "generated_player_total": stats["generated_players"],
         "estimated_age_count": stats["ages_estimated"],
+        "duplicate_player_names_dropped": stats["duplicate_player_names_dropped"],
+        "duplicate_club_names_disambiguated": stats["duplicate_club_names_disambiguated"],
     }
     os.makedirs(os.path.dirname(REPORT_OUT), exist_ok=True)
     with open(REPORT_OUT, "w", encoding="utf-8") as f:

@@ -218,11 +218,20 @@ static func read_meta(slot: int) -> Dictionary:
 
 static func list_slots(max_slots: int = 8) -> Array:
 	## Returns an array of slot descriptors: {slot, exists, meta...}.
+	## A slot is considered existing when any readable candidate (main, backup,
+	## or legacy) is available; meta comes from the first readable candidate.
 	var out: Array = []
 	var limit := clampi(max_slots, 0, MAX_SLOT)
 	for slot in range(MIN_SLOT, limit + 1):
-		var exists := FileAccess.file_exists(slot_path(slot))
-		var meta := read_meta(slot) if exists else {}
+		var meta := read_meta(slot)
+		var exists := not meta.is_empty()
+		# Also treat a present-but-unreadable candidate as existing so callers can
+		# surface a corrupt slot, while still preferring readable meta.
+		if not exists:
+			for path in _candidate_paths(slot):
+				if FileAccess.file_exists(path):
+					exists = true
+					break
 		out.append({"slot": slot, "exists": exists, "meta": meta})
 	return out
 

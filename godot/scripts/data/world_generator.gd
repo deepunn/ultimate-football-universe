@@ -145,10 +145,18 @@ static func generate_real(seed_value: int) -> WorldData:
 	for ldef in leagues_raw:
 		if typeof(ldef) != TYPE_DICTIONARY:
 			continue
+		var league_id := str(ldef.get("id", ""))
+		if league_id.is_empty():
+			var n: int = world.leagues.size() + 1
+			league_id = "L_%d" % n
+			while world.leagues.has(league_id) or world.league_order.has(league_id):
+				n += 1
+				league_id = "L_%d" % n
+		if world.leagues.has(league_id) or world.league_order.has(league_id):
+			push_warning("WorldGenerator.generate_real: duplicate league id '%s', skipping." % league_id)
+			continue
 		var league = LeagueData.new()
-		league.id = str(ldef.get("id", ""))
-		if league.id.is_empty():
-			league.id = "L_%d" % (world.leagues.size() + 1)
+		league.id = league_id
 		league.name = str(ldef.get("name", league.id))
 		league.country = str(ldef.get("country", ""))
 		league.country_code = str(ldef.get("country_code", ""))

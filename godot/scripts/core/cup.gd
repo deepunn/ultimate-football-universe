@@ -138,8 +138,15 @@ static func user_tie(career) -> Dictionary:
 	if career == null or career.cup.is_empty() or bool(career.cup.get("user_out", false)):
 		return {}
 	for tie in career.cup.get("ties", []):
-		if str(tie[0]) == str(career.club_id) or str(tie[1]) == str(career.club_id):
-			return {"home": str(tie[0]), "away": str(tie[1])}
+		if tie == null or not (tie is Array) or tie.size() < 2:
+			continue
+		var home_id := str(tie[0])
+		var away_id := str(tie[1])
+		# Ignore bye/placeholder ties (missing home or away).
+		if home_id == "" or away_id == "":
+			continue
+		if home_id == str(career.club_id) or away_id == str(career.club_id):
+			return {"home": home_id, "away": away_id}
 	return {}
 
 
@@ -336,13 +343,19 @@ static func _resolve_round_once(world, career, rng, user_result: Dictionary = {}
 	var user_outcome: Dictionary = {}
 	var user_tie_pair: Array = []
 	for tie in cup["ties"]:
+		if tie == null or not (tie is Array) or tie.size() < 2:
+			continue
 		var home_id := str(tie[0])
 		var away_id := str(tie[1])
+		if home_id == "" and away_id == "":
+			continue
 		if away_id == "":
-			winners.append(home_id)
+			if home_id != "":
+				winners.append(home_id)
 			continue
 		if home_id == "":
-			winners.append(away_id)
+			if away_id != "":
+				winners.append(away_id)
 			continue
 		var outcome: Dictionary
 		if not user_result.is_empty() and (home_id == user_club or away_id == user_club):
@@ -373,23 +386,27 @@ static func _resolve_round_once(world, career, rng, user_result: Dictionary = {}
 		var line := _tie_line(world, str(user_tie_pair[0]), str(user_tie_pair[1]), user_outcome)
 		var pens: Array = user_outcome.get("pens", [0, 0])
 		var decided_on_pens := int(pens[0]) > 0 or int(pens[1]) > 0
+		var my_club = career.current_club() if career != null else null
+		var my_name: String = str(my_club.name) if my_club != null else user_club
 		if winner == user_club:
-			career.current_club().board_confidence = mini(100, int(career.current_club().board_confidence) + 2)
+			if my_club != null:
+				my_club.board_confidence = mini(100, int(my_club.board_confidence) + 2)
 			if decided_on_pens:
-				cup["notice"] = "%s, %s: %s advanced on penalties. %s" % [str(cup.get("name", "Cup")), rname, career.current_club().name, line]
-				lines.append("Cup (%s): %s advanced on penalties. %s Prize: %s." % [rname, career.current_club().name, line, Transfers._short_money(prize)])
+				cup["notice"] = "%s, %s: %s advanced on penalties. %s" % [str(cup.get("name", "Cup")), rname, my_name, line]
+				lines.append("Cup (%s): %s advanced on penalties. %s Prize: %s." % [rname, my_name, line, Transfers._short_money(prize)])
 			else:
-				cup["notice"] = "%s, %s: %s advanced in regulation time. %s" % [str(cup.get("name", "Cup")), rname, career.current_club().name, line]
-				lines.append("Cup (%s): %s advanced in regulation time. %s Prize: %s." % [rname, career.current_club().name, line, Transfers._short_money(prize)])
+				cup["notice"] = "%s, %s: %s advanced in regulation time. %s" % [str(cup.get("name", "Cup")), rname, my_name, line]
+				lines.append("Cup (%s): %s advanced in regulation time. %s Prize: %s." % [rname, my_name, line, Transfers._short_money(prize)])
 		else:
 			cup["user_out"] = true
-			career.current_club().board_confidence = maxi(0, int(career.current_club().board_confidence) - 2)
+			if my_club != null:
+				my_club.board_confidence = maxi(0, int(my_club.board_confidence) - 2)
 			if decided_on_pens:
-				cup["notice"] = "%s, %s: %s eliminated on penalties. %s" % [str(cup.get("name", "Cup")), rname, career.current_club().name, line]
-				lines.append("Cup (%s): %s eliminated on penalties. %s" % [rname, career.current_club().name, line])
+				cup["notice"] = "%s, %s: %s eliminated on penalties. %s" % [str(cup.get("name", "Cup")), rname, my_name, line]
+				lines.append("Cup (%s): %s eliminated on penalties. %s" % [rname, my_name, line])
 			else:
-				cup["notice"] = "%s, %s: %s eliminated in regulation time. %s" % [str(cup.get("name", "Cup")), rname, career.current_club().name, line]
-				lines.append("Cup (%s): %s eliminated in regulation time. %s" % [rname, career.current_club().name, line])
+				cup["notice"] = "%s, %s: %s eliminated in regulation time. %s" % [str(cup.get("name", "Cup")), rname, my_name, line]
+				lines.append("Cup (%s): %s eliminated in regulation time. %s" % [rname, my_name, line])
 	cup.set("log", cup.get("log", []) + [{"round": round_idx, "winners": winners.size(), "user": bool(cup.get("user_out", false))}])
 	cup["teams"] = winners
 	cup["round_index"] = round_idx + 1
@@ -401,7 +418,9 @@ static func _resolve_round_once(world, career, rng, user_result: Dictionary = {}
 		cup["notice"] = "%s: %s are the cup winners." % [str(cup.get("name", "Cup")), champ_name]
 		lines.append("Cup: %s won the %s." % [champ_name, str(cup.get("name", "Cup"))])
 		if str(cup["winner"]) == user_club:
-			career.current_club().board_confidence = mini(100, int(career.current_club().board_confidence) + 5)
+			var my_club = career.current_club() if career != null else null
+			if my_club != null:
+				my_club.board_confidence = mini(100, int(my_club.board_confidence) + 5)
 	return lines
 
 

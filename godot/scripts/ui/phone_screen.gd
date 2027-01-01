@@ -25,6 +25,7 @@ var _title: Label
 var _current := "home"
 var _thread_from := ""
 var _read_threads: Dictionary = {}
+var _pending_delete_slot: int = -1
 
 
 func build(app) -> Control:
@@ -95,6 +96,7 @@ func _clear() -> void:
 
 func _go_home() -> void:
 	_current = "home"
+	_pending_delete_slot = -1
 	if _title != null:
 		_title.text = I18N.t("HOME")
 	_clear()
@@ -174,6 +176,8 @@ func _open_thread(sender: String) -> void:
 func _open_app(id: String) -> void:
 	_current = id
 	_thread_from = ""
+	if id != "settings":
+		_pending_delete_slot = -1
 	_clear()
 	if _title == null or _body == null or _career == null:
 		return
@@ -749,10 +753,26 @@ func _build_table() -> void:
 func _build_settings() -> void:
 	_body.add_child(UI.label(I18N.t("GAME SETTINGS"), 12, UI.MUTED, true))
 	var view_opt := OptionButton.new()
-	view_opt.add_item(I18N.tr2("Match view: 2.5D broadcast", "Maç görünümü: 2.5D yayın"))
-	view_opt.select(0)
+	var view_options := [
+		{"value": "2d", "label": I18N.tr2("Match view: 2.5D broadcast", "Maç görünümü: 2.5D yayın")},
+	]
+	var selected_view := str(_app.default_match_view) if _app != null else "2d"
+	if selected_view == "2.5d" or selected_view == "broadcast":
+		selected_view = "2d"
+	var view_selected_idx := 0
+	for i in range(view_options.size()):
+		view_opt.add_item(str(view_options[i]["label"]))
+		if str(view_options[i]["value"]) == selected_view:
+			view_selected_idx = i
+	view_opt.select(view_selected_idx)
 	view_opt.custom_minimum_size = Vector2(0, 42)
-	view_opt.item_selected.connect(func(_i: int): _app.default_match_view = "2d")
+	view_opt.item_selected.connect(func(idx: int) -> void:
+		if _app == null:
+			return
+		var safe_idx: int = clampi(idx, 0, view_options.size() - 1)
+		_app.default_match_view = str(view_options[safe_idx]["value"])
+		_app.save_app_settings()
+	)
 	_body.add_child(view_opt)
 	_body.add_child(UI.divider())
 	_body.add_child(UI.label(I18N.t("SAVE MANAGEMENT"), 12, UI.MUTED, true))
@@ -761,16 +781,35 @@ func _build_settings() -> void:
 		_body.add_child(row)
 		if slot["exists"]:
 			var meta: Dictionary = slot["meta"]
-			row.add_child(UI.label(I18N.tr2("Slot %d  ·  %s  ·  %s" % [int(slot["slot"]), str(meta.get("manager", "?")), str(meta.get("date", ""))], "Slot %d  ·  %s  ·  %s" % [int(slot["slot"]), str(meta.get("manager", "?")), str(meta.get("date", ""))]), 12, UI.TEXT))
+			var slot_id: int = int(slot["slot"])
+			row.add_child(UI.label(I18N.tr2("Slot %d  ·  %s  ·  %s" % [slot_id, str(meta.get("manager", "?")), str(meta.get("date", ""))], "Slot %d  ·  %s  ·  %s" % [slot_id, str(meta.get("manager", "?")), str(meta.get("date", ""))]), 12, UI.TEXT))
 			row.add_child(UI.spacer())
-			row.add_child(UI.small_button(I18N.t("DELETE"), Callable(self, "_on_delete_slot").bind(int(slot["slot"]))))
+			var is_pending: bool = _pending_delete_slot == slot_id
+			var del_text: String = I18N.tr2("CONFIRM DELETE", "SİLMEYİ ONAYLA") if is_pending else I18N.t("DELETE")
+			var del_btn := UI.small_button(del_text, Callable(self, "_on_delete_slot").bind(slot_id))
+			if is_pending:
+				del_btn.modulate = UI.RED
+			row.add_child(del_btn)
+			if is_pending:
+				row.add_child(UI.small_button(I18N.tr2("CANCEL", "VAZGEÇ"), Callable(self, "_on_cancel_delete_slot")))
 		else:
 			row.add_child(UI.label(I18N.tr2("Slot %d  ·  empty" % int(slot["slot"]), "Slot %d  ·  boş" % int(slot["slot"])), 12, UI.MUTED))
 	_body.add_child(UI.divider())
-	_body.add_child(UI.label("Ultimate Football World · v0.8 · Godot 4.8", 12, UI.MUTED))
+	var version_text := "v" + str(ProjectSettings.get_setting("application/config/version", "1.2.6"))
+	_body.add_child(UI.label("Ultimate Football World · %s · Godot 4.8" % version_text, 12, UI.MUTED))
 	_body.add_child(UI.wrapped_label(I18N.tr2("Data attribution: club and squad data derived from Wikipedia (CC BY-SA 4.0). No API keys or secrets are shipped with the game.", "Veri atfı: kulüp ve kadro verileri Wikipedia'dan türetilmiştir (CC BY-SA 4.0). Oyunla birlikte herhangi bir API anahtarı veya gizli bilgi gönderilmez."), 12, UI.MUTED))
 
 
 func _on_delete_slot(slot: int) -> void:
+	if _pending_delete_slot != slot:
+		_pending_delete_slot = slot
+		_open_app("settings")
+		return
+	_pending_delete_slot = -1
 	SaveSystem.delete_slot(slot)
+	_open_app("settings")
+
+
+func _on_cancel_delete_slot() -> void:
+	_pending_delete_slot = -1
 	_open_app("settings")

@@ -30,8 +30,9 @@ var player_ids := []
 
 
 func slot_list() -> Array:
-	if FORMATION_SLOTS.has(formation):
-		return FORMATION_SLOTS[formation]
+	var key := str(formation)
+	if FORMATION_SLOTS.has(key):
+		return FORMATION_SLOTS[key]
 	return FORMATION_SLOTS["4-3-3"]
 
 
@@ -41,7 +42,8 @@ func best_xi(players: Dictionary) -> Array:
 	var available: Array = []
 	if typeof(players) != TYPE_DICTIONARY:
 		players = {}
-	for pid in player_ids:
+	var pids = player_ids if typeof(player_ids) == TYPE_ARRAY else []
+	for pid in pids:
 		var pid_str := str(pid)
 		if pid_str.is_empty() or not players.has(pid_str):
 			continue

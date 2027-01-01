@@ -166,6 +166,15 @@ func compute_overall() -> int:
 	return clampi(int(round(total)), 1, 99)
 
 
+func recompute_overall() -> void:
+	overall = clampi(compute_overall(), 1, 99)
+	potential = clampi(potential, overall, 99)
+
+
+func recompute_potential() -> void:
+	potential = clampi(potential, overall, 99)
+
+
 func role_score() -> float:
 	## Position-specific strength used by the match engine.
 	var group := "MID"

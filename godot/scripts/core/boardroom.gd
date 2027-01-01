@@ -304,6 +304,8 @@ static func apply_debt_interest(career) -> Array:
 	## this check only reports pressure when debt becomes unsustainable and does
 	## not mutate budget or debt to avoid double-counting (it may adjust board
 	## confidence as a pressure signal).
+	## Note: intended to be called by the career weekly tick if this pressure
+	## signal is desired; it remains safe to call (no-op when no debt/club).
 	var lines: Array = []
 	if career == null:
 		return lines

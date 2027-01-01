@@ -13,7 +13,7 @@ static func max_contract_years(player) -> int:
 		return 2
 	var age: int = maxi(14, int(player.age))
 	var cap: int = MAX_YEARS
-	if age >= 34:
+	if age >= 35:
 		cap = 1
 	elif age >= 32:
 		cap = 2
@@ -84,7 +84,9 @@ static func desired_wage(player, club = null) -> int:
 
 	# Value-based floor: wages should track market value (realism guard).
 	var floor_by_value: int = _value_wage_floor(player)
+	var floor_by_current: int = int(float(current_wage) * 0.90)
 	var wanted: int = int(ceil(maxf(demand, float(MIN_WAGE)) / 100.0)) * 100
+	wanted = maxi(wanted, floor_by_current)
 	return maxi(wanted, floor_by_value)
 
 

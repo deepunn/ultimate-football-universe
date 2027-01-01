@@ -79,6 +79,8 @@ func pick(arr: Array):
 
 
 func shuffle(arr: Array) -> void:
+	if arr.size() < 2:
+		return
 	for i in range(arr.size() - 1, 0, -1):
 		var j := range_i(0, i)
 		var tmp = arr[i]

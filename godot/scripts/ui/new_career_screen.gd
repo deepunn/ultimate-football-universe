@@ -24,11 +24,16 @@ var _clubs: Array = []
 
 func build(app) -> Control:
 	_app = app
+	if _app == null:
+		return self
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	return self
 
 
 func _ready() -> void:
+	if _app == null or _app.world_preview == null:
+		_show_missing_world_state()
+		return
 	_world = _app.world_preview
 	var backdrop = PitchBackdrop.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -438,6 +443,8 @@ func _badge(text: String, color: Color) -> PanelContainer:
 
 
 func _refresh_start() -> void:
+	if _world == null or _name_edit == null or _start_btn == null:
+		return
 	var has_name: bool = not _name_edit.text.strip_edges().is_empty()
 	var has_club: bool = _selected_club_id != "" and _world.clubs.has(_selected_club_id)
 	_start_btn.disabled = not (has_name and has_club)
@@ -472,10 +479,45 @@ func _refresh_start() -> void:
 
 
 func _on_start() -> void:
-	if _start_btn.disabled:
+	if _start_btn == null or _start_btn.disabled:
+		return
+	if _app == null or _world == null:
 		return
 	_app.start_new_career(_name_edit.text.strip_edges(), _selected_club_id)
 
 
+func _show_missing_world_state() -> void:
+	var backdrop = PitchBackdrop.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(backdrop)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_top", 24)
+	margin.add_theme_constant_override("margin_bottom", 24)
+	add_child(margin)
+
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(center)
+
+	var panel := UI.panel(UI.PANEL, 20, 24, UI.OUTLINE)
+	panel.custom_minimum_size = Vector2(420, 0)
+	center.add_child(panel)
+
+	var box := UI.vbox(12)
+	panel.add_child(box)
+	box.add_child(UI.label(I18N.t("NEW CAREER"), 24, UI.PRIMARY, true))
+	box.add_child(UI.wrapped_label(I18N.tr2("World data is not available right now.", "Dünya verisi şu anda kullanılamıyor."), 16, UI.TEXT))
+	box.add_child(UI.wrapped_label(I18N.tr2("Please go back to the main menu and try again.", "Lütfen ana menüye dönüp tekrar dene."), 14, UI.MUTED))
+	if _app != null and _app.has_method("show_menu"):
+		box.add_child(UI.button(I18N.t("BACK"), Callable(self, "_on_back"), true, 44))
+
+
 func _on_back() -> void:
+	if _app == null:
+		return
 	_app.show_menu()

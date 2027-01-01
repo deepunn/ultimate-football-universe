@@ -54,6 +54,7 @@ var _replay_active := false
 var _replay_until := 0.0
 var _replay_return_minute := 0.0
 var _replay_return_speed := 0.0
+var _replay_return_speed_mult := 1.0
 var _replay_pending := 0.0
 var _home_goals := 0
 var _away_goals := 0
@@ -522,6 +523,7 @@ func _process(delta: float) -> void:
 			_replay_active = false
 			_minute = _replay_return_minute
 			_speed = _replay_return_speed
+			_speed_mult = _replay_return_speed_mult
 		return
 	var advancing := _speed_mult > 0.01
 	if not advancing:
@@ -1928,6 +1930,7 @@ func _cancel_replay() -> void:
 	if _replay_active:
 		_replay_active = false
 		_speed = _replay_return_speed
+		_speed_mult = _replay_return_speed_mult
 
 
 func has_replay() -> bool:
@@ -1943,9 +1946,12 @@ func replay_last_goal() -> bool:
 	_replay_active = true
 	_replay_return_minute = _minute
 	_replay_return_speed = _speed
+	_replay_return_speed_mult = _speed_mult
 	_replay_until = _last_goal_minute + 0.5
 	_minute = maxf(0.0, _last_goal_minute - 0.6)
 	_speed = _replay_return_speed * 0.45
+	if _speed_mult <= 0.01:
+		_speed_mult = 1.0
 	return true
 
 

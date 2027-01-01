@@ -282,6 +282,9 @@ static func process_contract_expiry(world, career) -> Array:
 			p.club_id = ""
 			p.squad_number = 0
 			p.contract_years = 0
+			# Free agents should not remain on the transfer market list.
+			p.transfer_listed = false
+			p.transfer_listed_price = 0
 			p.morale = clampi(int(p.morale) - 4, 1, 100)
 			if not career.free_agent_ids.has(pid):
 				career.free_agent_ids.append(pid)
@@ -361,6 +364,9 @@ static func sign(world, career, player_id: String) -> Dictionary:
 	p.club_id = str(club.id)
 	p.squad_number = Transfers._free_number(world, club)
 	p.contract_years = 2 if int(p.age) >= 32 else 3
+	# A signed free agent should not carry stale transfer listing state.
+	p.transfer_listed = false
+	p.transfer_listed_price = 0
 	p.morale = clampi(int(p.morale) + 10, 1, 100)
 	p.fitness = clampi(int(p.fitness), 1, 100)
 	if world.has_method("invalidate_strength"):
@@ -452,6 +458,9 @@ static func ai_sign(world, career, rng, max_deals: int = 3, user_club_id: String
 		best.club_id = cid
 		best.squad_number = Transfers._free_number(world, club)
 		best.contract_years = 1 if int(best.age) >= 33 else rng.range_i(2, 3)
+		# A signed free agent should not carry stale transfer listing state.
+		best.transfer_listed = false
+		best.transfer_listed_price = 0
 		best.morale = clampi(int(best.morale) + 8, 1, 100)
 		if world.has_method("invalidate_strength"):
 			world.invalidate_strength(cid)

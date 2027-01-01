@@ -168,3 +168,13 @@ static func safe_area_margin(base_margin: int, safe_inset: float) -> int:
 	## Returns a margin that respects a safe-area inset (e.g. notch / rounded
 	## corner). Use max(base, inset) so content never sits under the inset.
 	return maxi(base_margin, int(ceil(safe_inset)))
+
+
+static func modal_margins(viewport_size: Vector2, min_margin: int = 16, max_margin: int = 64) -> Vector2i:
+	## Recommended outer margins for a centered modal/popup panel.
+	## Scales with the viewport (6% width, 8% height) then clamps each axis to
+	## [min_margin, max_margin] so modals stay usable on small phones and keep
+	## comfortable breathing room on large desktops.
+	var mx: int = clampi(int(round(viewport_size.x * 0.06)), min_margin, max_margin)
+	var my: int = clampi(int(round(viewport_size.y * 0.08)), min_margin, max_margin)
+	return Vector2i(mx, my)

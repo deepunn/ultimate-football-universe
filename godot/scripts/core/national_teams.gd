@@ -225,6 +225,9 @@ static func reconcile_duty_rosters(world, career) -> Array:
 		return lines
 	var current_round: int = current_league_round(career)
 	for pid in world.players.keys():
+		var pid_str: String = str(pid)
+		if pid_str == "":
+			continue
 		var p = world.players.get(pid)
 		if p == null:
 			continue
@@ -241,15 +244,15 @@ static func reconcile_duty_rosters(world, career) -> Array:
 
 		if until > current_round:
 			# Active duty: ensure removed from duty club roster.
-			# If player moved clubs, clear stale duty flags (do not force roster changes).
-			if duty_club_id == "" or str(p.club_id) != duty_club_id:
+			# If player moved clubs or the duty club entry was removed, clear stale duty flags.
+			if duty_club_id == "" or str(p.club_id) != duty_club_id or club == null:
 				clear_international_duty_flags(p)
 				continue
 			if not (p.season_stats is Dictionary):
 				p.season_stats = {}
 			p.season_stats["intl_duty_until"] = until
 			p.season_stats["intl_club_id"] = duty_club_id
-			_remove_player_from_club_roster(world, club, str(pid))
+			_remove_player_from_club_roster(world, club, pid_str)
 			continue
 
 		# Duty expired: clear flags and restore to duty club if appropriate.
@@ -258,7 +261,7 @@ static func reconcile_duty_rosters(world, career) -> Array:
 			continue
 		if str(p.club_id) != duty_club_id:
 			continue
-		if _restore_player_to_club_roster(world, club, str(pid)):
+		if _restore_player_to_club_roster(world, club, pid_str):
 			lines.append("%s returned from international duty." % p.short_name())
 	return lines
 
@@ -270,12 +273,16 @@ static func clear_duty_for_season_boundary(world) -> Array:
 	if world == null or world.players == null:
 		return lines
 	for pid in world.players.keys():
+		var pid_str: String = str(pid)
+		if pid_str == "":
+			continue
 		var p = world.players.get(pid)
 		if p == null:
 			continue
 		if not has_international_duty_metadata(p):
 			continue
 		var duty_club_id: String = str(_duty_club_id(p))
+		# Clear duty flags regardless of whether roster restoration is possible.
 		clear_international_duty_flags(p)
 		if duty_club_id == "":
 			continue
@@ -284,7 +291,7 @@ static func clear_duty_for_season_boundary(world) -> Array:
 		var club = _club(world, duty_club_id)
 		if club == null:
 			continue
-		if _restore_player_to_club_roster(world, club, str(pid)):
+		if _restore_player_to_club_roster(world, club, pid_str):
 			lines.append("%s returned from international duty (season boundary)." % p.short_name())
 	return lines
 

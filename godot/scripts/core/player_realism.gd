@@ -57,13 +57,8 @@ static func ensure(p) -> void:
 	if p == null:
 		return
 	var lead := int(p.leadership)
-	var derived_lead := clampi(initial_leadership(p), 1, 99)
-	var lead_legacy_default := (lead == 50)
 	if lead < 1 or lead > 99:
-		p.leadership = derived_lead
-	elif lead_legacy_default and derived_lead != 50:
-		# Old saves defaulted leadership to 50; adopt the attribute-derived value.
-		p.leadership = derived_lead
+		p.leadership = clampi(initial_leadership(p), 1, 99)
 
 	var conf := int(p.confidence)
 	if conf <= 0:
@@ -341,12 +336,12 @@ static func weekly(world, career, rng) -> Array:
 		for pid in club.player_ids:
 			var p2 = world.players.get(pid)
 			if p2 != null:
-				p2.morale = maxi(0, int(p2.morale) - 1)
+				p2.morale = clampi(int(p2.morale) - 1, 10, 100)
 		if rng != null and rng.chance(0.3):
 			lines.append("Dressing room tension is affecting morale (chemistry %.0f)." % chem)
 	elif chem > 70.0 and rng.chance(0.2):
 		for pid in club.player_ids:
 			var p3 = world.players.get(pid)
 			if p3 != null:
-				p3.morale = mini(100, int(p3.morale) + 1)
+				p3.morale = clampi(int(p3.morale) + 1, 10, 100)
 	return lines

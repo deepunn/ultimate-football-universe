@@ -86,8 +86,12 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 		var drop: int = rng.range_i(2, int(3 + intensity * 4))
 		# Never push a player below the training floor, but also never raise an
 		# already-exhausted player's fitness just because it is below that floor.
-		var fitness_floor: int = mini(35, before_fit)
-		p.fitness = clampi(maxi(fitness_floor, before_fit - drop), 0, 100)
+		var fitness_floor: int = 35
+		if before_fit <= fitness_floor:
+			# Exhausted: still allow a small drop, but not below 20.
+			p.fitness = clampi(mini(before_fit, maxi(20, before_fit - 1)), 0, 100)
+		else:
+			p.fitness = clampi(maxi(fitness_floor, before_fit - drop), 0, 100)
 		report["fitness"] += int(p.fitness) - before_fit
 		# Injury risk grows with intensity and low fitness.
 		var inj_risk: float = 0.004 * intensity * (1.6 - float(p.fitness) / 100.0) * (1.4 - float(p.attr("natural_fitness")) / 130.0)
@@ -133,14 +137,14 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 				var before: int = int(p.attr(key))
 				p.set_attr(key, before + 1)
 				var new_overall: int = p.compute_overall()
-				if new_overall <= int(p.potential) + 1:
-					p.overall = new_overall
+				if new_overall <= int(p.potential):
+					p.overall = clampi(new_overall, 1, maxi(1, int(p.potential)))
 					p.recompute_value()
 					report["improved"].append([pid_s, key, before, before + 1])
 				else:
-					# Safety: never let training push a player far beyond potential.
+					# Safety: never let training push a player beyond potential.
 					p.set_attr(key, before)
-					p.overall = p.compute_overall()
+					p.overall = clampi(p.compute_overall(), 1, maxi(1, int(p.potential)))
 		elif age_factor < 0.0 and rng.chance(clampf(0.08 + (-age_factor) * 0.12, 0.05, 0.2)):
 			var phys: Array = ["pace", "acceleration", "stamina", "agility", "jumping", "balance"]
 			var valid_phys: Array = []
@@ -152,7 +156,7 @@ static func weekly(world, club, focus: String, rng, facility_mult: float = 1.0) 
 				var key2: String = valid_phys[rng.range_i(0, valid_phys.size() - 1)]
 				var b2: int = int(p.attr(key2))
 				p.set_attr(key2, b2 - 1)
-				p.overall = p.compute_overall()
+				p.overall = clampi(p.compute_overall(), 1, maxi(1, int(p.potential)))
 				p.recompute_value()
 				report["declined"].append([pid_s, key2, b2, b2 - 1])
 	# Morale: recovery helps a little, normal weeks are neutral.

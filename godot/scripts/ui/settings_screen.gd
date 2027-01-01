@@ -406,6 +406,8 @@ func _on_delete(slot: int) -> void:
 		return
 	_pending_delete_slot = -1
 	SaveSystem.delete_slot(slot)
+	if _app != null and int(_app.current_save_slot) == slot:
+		_app.current_save_slot = 0
 	_set_save_status(I18N.tr2("Slot %d deleted.", "%d. yuva silindi.") % slot, UI.GREEN_LIGHT)
 	_refresh_slots()
 

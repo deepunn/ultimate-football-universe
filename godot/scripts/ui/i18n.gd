@@ -234,6 +234,15 @@ const STRINGS := {
 	"WEEK": {"tr": "HAFTA"},
 	"MATCHDAY": {"tr": "MAÇ GÜNÜ"},
 	"NO RESULTS": {"tr": "SONUÇ YOK"},
+	"Exit": {"tr": "Çık"},
+	"No saved careers yet.": {"tr": "Kayıtlı kariyer yok."},
+	"Load failed.": {"tr": "Yükleme başarısız."},
+	"Save failed.": {"tr": "Kaydetme başarısız."},
+	"MARRY": {"tr": "EVLEN"},
+	"NAME": {"tr": "AD VER"},
+	"RENT": {"tr": "KİRALA"},
+	"SHOUT": {"tr": "SESLEN"},
+	"START": {"tr": "BAŞLAT"},
 }
 
 static func t(text: String) -> String:

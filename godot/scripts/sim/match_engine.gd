@@ -69,9 +69,15 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 		yellows = clampi(yellows, 0, 5)
 		var yellow_pool: Array = xi.duplicate()
 		var yellowed: Array = []
+		var dismissed: Array = []
 		for i in range(yellows):
 			if yellow_pool.is_empty():
-				yellow_pool = xi.duplicate()
+				yellow_pool = []
+				for pid in xi:
+					if not dismissed.has(str(pid)):
+						yellow_pool.append(pid)
+				if yellow_pool.is_empty():
+					break
 			var y_idx: int = rng.range_i(0, yellow_pool.size() - 1)
 			var ypid: String = str(yellow_pool[y_idx])
 			yellow_pool.remove_at(y_idx)
@@ -79,9 +85,14 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 			events.append({"minute": rng.range_i(10, 88), "type": "yellow", "team": side, "player": p.id, "assist": "", "x": rng.range_f(-25.0, 25.0), "z": rng.range_f(-10.0, 60.0), "text": "Yellow card"})
 			yellowed.append(ypid)
 			# Second yellow = red card
-			if yellowed.count(ypid) >= 2:
+			if yellowed.count(ypid) >= 2 and not dismissed.has(ypid):
 				var red_min: int = rng.range_i(25, 90)
 				events.append({"minute": red_min, "type": "red", "team": side, "player": ypid, "assist": "", "x": 0.0, "z": 0.0, "text": "Red card (2nd yellow)"})
+				dismissed.append(ypid)
+				if side == "home":
+					red_h += 1
+				else:
+					red_a += 1
 				# Remove from yellow pool so they don't get another card
 				if yellow_pool.has(ypid):
 					yellow_pool.remove_at(yellow_pool.find(ypid))
@@ -91,14 +102,19 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 			yellow_a = yellows
 		var red_chance: float = 0.035 + maxf(0.0, card_bias) * 0.01
 		if rng.chance(red_chance):
-			var red_pool: Array = yellow_pool if not yellow_pool.is_empty() else xi.duplicate()
-			var rp = world.players[rng.pick(red_pool)]
-			var red_min: int = rng.range_i(25, 90)
-			events.append({"minute": red_min, "type": "red", "team": side, "player": rp.id, "assist": "", "x": 0.0, "z": 0.0, "text": "Red card"})
-			if side == "home":
-				red_h = 1
-			else:
-				red_a = 1
+			var red_pool: Array = []
+			for pid in xi:
+				if not dismissed.has(str(pid)):
+					red_pool.append(pid)
+			if not red_pool.is_empty():
+				var rp = world.players[rng.pick(red_pool)]
+				var red_min: int = rng.range_i(25, 90)
+				events.append({"minute": red_min, "type": "red", "team": side, "player": rp.id, "assist": "", "x": 0.0, "z": 0.0, "text": "Red card"})
+				dismissed.append(str(rp.id))
+				if side == "home":
+					red_h += 1
+				else:
+					red_a += 1
 
 	# A red card reduces chance creation and increases vulnerability.
 	var chance_mod_h: float = 1.0 - (0.18 * float(red_h)) + (0.08 * float(red_a))
@@ -281,21 +297,24 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 			var save_chance: float = clampf(0.30 + float(gk_ref) / 200.0 - float(taker_fin) / 200.0, 0.15, 0.80)
 			var is_goal: bool = rng.chance(1.0 - save_chance)
 			var pen_xg: float = 0.76
+			var pen_x: float = 0.0
+			var pen_z: float = 94.0
+			stats[side]["shots"] += 1
+			stats[side]["xg"] += pen_xg
 			if is_goal:
 				if side == "home":
 					home_goals += 1
 					pen_home += 1
-					stats["home"]["on_target"] += 1
 				else:
 					away_goals += 1
 					pen_away += 1
-					stats["away"]["on_target"] += 1
-				stats[side]["xg"] += pen_xg
-				events.append({"minute": rng.range_i(1, 90), "type": "goal", "team": side, "player": taker, "assist": "", "x": 0.0, "z": 0.0, "xg": pen_xg, "text": "Penalty goal"})
+				stats[side]["on_target"] += 1
+				events.append({"minute": rng.range_i(1, 90), "type": "goal", "team": side, "player": taker, "assist": "", "x": pen_x, "z": pen_z, "xg": pen_xg, "text": "Penalty goal"})
 			else:
-				stats[side]["saves"] = int(stats[side]["saves"]) + 1
+				stats[side]["on_target"] += 1
 				var save_side: String = "away" if side == "home" else "home"
-				events.append({"minute": rng.range_i(1, 90), "type": "save", "team": save_side, "player": gk_id, "shooter": taker, "assist": "", "x": px, "z": pz, "xg": pen_xg, "text": "Penalty saved"})
+				stats[save_side]["saves"] = int(stats[save_side]["saves"]) + 1
+				events.append({"minute": rng.range_i(1, 90), "type": "save", "team": save_side, "player": gk_id, "shooter": taker, "assist": "", "x": pen_x, "z": pen_z, "xg": pen_xg, "text": "Penalty saved"})
 	stats["home"]["penalties"] = pen_home
 	stats["away"]["penalties"] = pen_away
 

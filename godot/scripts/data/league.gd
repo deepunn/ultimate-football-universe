@@ -39,10 +39,12 @@ func init_table() -> void:
 	table = {}
 	if typeof(club_ids) != TYPE_ARRAY:
 		return
+	var seen := {}
 	for cid in club_ids:
 		var cid_str := str(cid).strip_edges()
-		if cid_str.is_empty():
+		if cid_str.is_empty() or seen.has(cid_str):
 			continue
+		seen[cid_str] = true
 		table[cid_str] = _empty_table_row()
 
 
@@ -52,16 +54,26 @@ func ensure_table_consistency() -> void:
 		table = {}
 	if typeof(club_ids) != TYPE_ARRAY:
 		return
+	var seen := {}
 	for cid in club_ids:
 		var cid_str := str(cid).strip_edges()
-		if cid_str.is_empty():
+		if cid_str.is_empty() or seen.has(cid_str):
 			continue
+		seen[cid_str] = true
 		ensure_table_row(cid_str)
 
 
 func standings() -> Array:
 	## Returns club ids sorted by points, goal difference, goals for.
-	var ids: Array = club_ids.duplicate()
+	var ids: Array = []
+	var seen := {}
+	if typeof(club_ids) == TYPE_ARRAY:
+		for cid in club_ids:
+			var cid_str := str(cid).strip_edges()
+			if cid_str.is_empty() or seen.has(cid_str):
+				continue
+			seen[cid_str] = true
+			ids.append(cid_str)
 	ids.sort_custom(func(a, b):
 		var ta_raw = table.get(a, {})
 		var tb_raw = table.get(b, {})
@@ -81,7 +93,7 @@ func standings() -> Array:
 
 
 func position_of(club_id: String) -> int:
-	return standings().find(club_id) + 1
+	return standings().find(str(club_id).strip_edges()) + 1
 
 
 func next_fixture_for(club_id: String) -> Dictionary:
@@ -234,7 +246,7 @@ static func from_dict(d: Dictionary):
 	if typeof(raw_clubs) == TYPE_ARRAY:
 		for cid in raw_clubs:
 			var s := str(cid)
-			if not s.is_empty():
+			if not s.is_empty() and not l.club_ids.has(s):
 				l.club_ids.append(s)
 	var raw_fixtures = d.get("fixtures", [])
 	l.fixtures = sanitize_fixtures(raw_fixtures)

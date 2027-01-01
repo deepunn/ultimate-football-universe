@@ -176,14 +176,18 @@ static func palette(mode: String) -> Dictionary:
 		"colourblind":
 			return {
 				"bg": Color("0E1116"), "surface": Color("161A21"), "surface2": Color("1F242D"), "surface3": Color("2A303C"),
-				"gold": Color("E6C34A"), "green": Color("0072B2"), "green_light": Color("56B4E9"),
-				"text": Color("E8EAED"), "muted": Color("A7B0BE"), "red": Color("D55E00"), "outline": Color("3A4150"),
+				"panel": Color("161A21"), "gold": Color("E6C34A"), "gold_dark": Color("8F731E"), "gold_muted": Color("5B5235"),
+				"text": Color("E8EAED"), "muted": Color("A7B0BE"), "text_muted": Color("A7B0BE"), "red": Color("D55E00"), "red_muted": Color("B45F0E"),
+				"outline": Color("3A4150"), "primary": Color("0072B2"), "primary_hover": Color("0A84C0"), "primary_muted": Color("56B4E9"),
+				"green": Color("0072B2"), "green_light": Color("56B4E9"),
 			}
 		"high_contrast":
 			return {
 				"bg": Color("000000"), "surface": Color("0A0A0A"), "surface2": Color("141414"), "surface3": Color("1F1F1F"),
-				"gold": Color("FFD84D"), "green": Color("00E676"), "green_light": Color("69F0AE"),
-				"text": Color("FFFFFF"), "muted": Color("C9D1DB"), "red": Color("FF5252"), "outline": Color("8A93A3"),
+				"panel": Color("0A0A0A"), "gold": Color("FFD84D"), "gold_dark": Color("B5A000"), "gold_muted": Color("6B6026"),
+				"text": Color("FFFFFF"), "muted": Color("C9D1DB"), "text_muted": Color("C9D1DB"), "red": Color("FF5252"), "red_muted": Color("E04040"),
+				"outline": Color("8A93A3"), "primary": Color("FFFFFF"), "primary_hover": Color("E6E6E6"), "primary_muted": Color("A0A0A0"),
+				"green": Color("00E676"), "green_light": Color("69F0AE"),
 			}
 		_:
 			return {

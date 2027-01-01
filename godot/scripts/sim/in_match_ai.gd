@@ -25,6 +25,8 @@ static func pre_match(world, club, side: String, given: Dictionary) -> Dictionar
 	var lineup: Array = club.best_xi(world.players).duplicate()
 	var subs1: Array = []
 	var seen_sub1 := {}
+	var used_out1 := {}
+	var used_in1 := {}
 	for s in _as_array(given.get("subs", [])):
 		if typeof(s) != TYPE_DICTIONARY:
 			continue
@@ -40,7 +42,11 @@ static func pre_match(world, club, side: String, given: Dictionary) -> Dictionar
 			continue
 		if not lineup.has(out_id) or lineup.has(in_id):
 			continue
+		if used_out1.has(out_id) or used_in1.has(in_id) or used_out1.has(in_id) or used_in1.has(out_id):
+			continue
 		seen_sub1[key] = true
+		used_out1[out_id] = true
+		used_in1[in_id] = true
 		subs1.append({"minute": minute, "out": out_id, "in": in_id})
 	var ai_managed: bool = bool(given.get("ai", true))
 	var planned: Array = []
@@ -132,7 +138,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 		if out_id == "" or in_id == "" or out_id == in_id:
 			continue
 		var idx: int = lineup2.find(out_id)
-		if idx < 0 or not world.players.has(in_id) or used_out.has(out_id) or used_in.has(in_id):
+		if idx < 0 or not world.players.has(in_id) or used_out.has(out_id) or used_in.has(in_id) or used_out.has(in_id) or used_in.has(out_id):
 			continue
 		if lineup2.has(in_id) or not _club_has_player(club, in_id):
 			continue
@@ -159,7 +165,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 		var i_id: String = str(s.get("in", ""))
 		if o_id == "" or i_id == "" or o_id == i_id:
 			continue
-		if not lineup2.has(o_id) or lineup2.has(i_id) or used_out.has(o_id) or used_in.has(i_id):
+		if not lineup2.has(o_id) or lineup2.has(i_id) or used_out.has(o_id) or used_in.has(i_id) or used_out.has(i_id) or used_in.has(o_id):
 			continue
 		if not world.players.has(i_id) or not _club_has_player(club, i_id):
 			continue
@@ -206,7 +212,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 			if repl == null:
 				continue
 			var repl_id := str(repl.id)
-			if repl_id == "" or used_in.has(repl_id) or lineup2.has(repl_id):
+			if repl_id == "" or used_in.has(repl_id) or used_out.has(repl_id) or lineup2.has(repl_id) or not _club_has_player(club, repl_id):
 				continue
 			lineup2[idx_inj] = repl_id
 			used_out[inj_id] = true
@@ -224,7 +230,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 			if out_id2 == "" or in_id2 == "" or out_id2 == in_id2:
 				continue
 			var idx2: int = lineup2.find(out_id2)
-			if idx2 <= 0 or used_out.has(out_id2) or used_in.has(in_id2) or lineup2.has(in_id2):
+			if idx2 <= 0 or used_out.has(out_id2) or used_in.has(in_id2) or used_out.has(in_id2) or used_in.has(out_id2) or lineup2.has(in_id2):
 				continue
 			if not world.players.has(in_id2) or not _club_has_player(club, in_id2):
 				continue
@@ -254,18 +260,19 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 					var weak = world.players[lineup2[weak_idx]]
 					if weak != null and int(best_att.overall) + 4 >= int(weak.overall):
 						var o_id3: String = str(lineup2[weak_idx])
-						if o_id3 != "" and not used_out.has(o_id3) and not used_in.has(str(best_att.id)):
+						var i_id3: String = str(best_att.id)
+						if o_id3 != "" and i_id3 != "" and o_id3 != i_id3 and not used_out.has(o_id3) and not used_in.has(o_id3) and not used_in.has(i_id3) and not used_out.has(i_id3) and not lineup2.has(i_id3) and _club_has_player(club, i_id3):
 							if used_count < MAX_SUBS and ht_subs.size() < 2 and used_count + subs2.size() < MAX_SUBS:
 								# Half-time attacking switch when chasing feels natural.
-								lineup2[weak_idx] = str(best_att.id)
+								lineup2[weak_idx] = i_id3
 								used_out[o_id3] = true
-								used_in[str(best_att.id)] = true
-								ht_subs.append({"out": o_id3, "in": str(best_att.id)})
+								used_in[i_id3] = true
+								ht_subs.append({"out": o_id3, "in": i_id3})
 								used_count += 1
 							elif used_count + subs2.size() < MAX_SUBS:
-								subs2.append({"minute": (58 if diff <= -2 else 62), "out": o_id3, "in": str(best_att.id)})
+								subs2.append({"minute": (58 if diff <= -2 else 62), "out": o_id3, "in": i_id3})
 								used_out[o_id3] = true
-								used_in[str(best_att.id)] = true
+								used_in[i_id3] = true
 		elif diff >= 1:
 			# Protecting a lead: slightly more conservative and fresh legs late.
 			tactics["mentality"] = clampi(int(tactics.get("mentality", 3)) - (2 if diff >= 2 else 1), 1, 5)
@@ -284,10 +291,11 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 						var threshold: int = 8 if diff == 1 else 4
 						if int(best_def.overall) + threshold >= int(weak2.overall):
 							var o_id4: String = str(lineup2[weak_att])
-							if o_id4 != "" and not used_out.has(o_id4) and not used_in.has(str(best_def.id)):
-								subs2.append({"minute": (74 if diff == 1 else 68), "out": o_id4, "in": str(best_def.id)})
+							var i_id4: String = str(best_def.id)
+							if o_id4 != "" and i_id4 != "" and o_id4 != i_id4 and not used_out.has(o_id4) and not used_in.has(o_id4) and not used_in.has(i_id4) and not used_out.has(i_id4) and not lineup2.has(i_id4) and _club_has_player(club, i_id4):
+								subs2.append({"minute": (74 if diff == 1 else 68), "out": o_id4, "in": i_id4})
 								used_out[o_id4] = true
-								used_in[str(best_def.id)] = true
+								used_in[i_id4] = true
 		else:
 			# Level: freshen up the weakest outfielder if the bench offers a real
 			# upgrade or the starter is fading.
@@ -310,10 +318,11 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 							var weak_fit: int = int(weak3.fitness) if weak3 != null else 100
 							if int(best_rep.overall) >= int(weak3.overall) + 2 or (weak_fit < 78 and int(best_rep.overall) + 2 >= int(weak3.overall)):
 								var o_id5: String = str(lineup2[weak_mid])
-								if o_id5 != "" and not used_out.has(o_id5) and not used_in.has(str(best_rep.id)):
-									subs2.append({"minute": 66, "out": o_id5, "in": str(best_rep.id)})
+								var i_id5: String = str(best_rep.id)
+								if o_id5 != "" and i_id5 != "" and o_id5 != i_id5 and not used_out.has(o_id5) and not used_in.has(o_id5) and not used_in.has(i_id5) and not used_out.has(i_id5) and not lineup2.has(i_id5) and _club_has_player(club, i_id5):
+									subs2.append({"minute": 66, "out": o_id5, "in": i_id5})
 									used_out[o_id5] = true
-									used_in[str(best_rep.id)] = true
+									used_in[i_id5] = true
 
 	# A red card forces pragmatism: protect shape rather than overcommitting.
 	if ai_managed:

@@ -131,14 +131,22 @@ static func from_dict(d: Dictionary):
 	if typeof(raw_order) == TYPE_ARRAY:
 		for lid in raw_order:
 			var s := str(lid)
-			if not s.is_empty():
-				w.league_order.append(s)
+			if s.is_empty() or w.league_order.has(s):
+				continue
+			w.league_order.append(s)
 	var raw_leagues = d.get("leagues", {})
 	if typeof(raw_leagues) == TYPE_DICTIONARY:
 		for lid in raw_leagues.keys():
+			var lid_s := str(lid)
+			if lid_s.is_empty():
+				continue
 			var ld = raw_leagues[lid]
-			if typeof(ld) == TYPE_DICTIONARY:
-				w.leagues[str(lid)] = LeagueData.from_dict(ld)
+			if typeof(ld) != TYPE_DICTIONARY:
+				continue
+			var league_obj = LeagueData.from_dict(ld)
+			if league_obj == null:
+				continue
+			w.leagues[lid_s] = league_obj
 	var raw_clubs = d.get("clubs", {})
 	if typeof(raw_clubs) == TYPE_DICTIONARY:
 		for cid in raw_clubs.keys():
@@ -163,12 +171,13 @@ static func from_dict(d: Dictionary):
 			l.round_index = 0
 		elif int(l.round_index) > fixtures.size():
 			l.round_index = fixtures.size()
-	# Drop dangling league ids (keeps partial/corrupt saves from leaving ghost references).
+	# Drop dangling/duplicate league ids (keeps partial/corrupt saves from leaving ghost references).
 	var valid_order: Array = []
 	for lid in w.league_order:
 		var lid_s := str(lid)
-		if w.leagues.has(lid_s):
-			valid_order.append(lid_s)
+		if lid_s.is_empty() or not w.leagues.has(lid_s) or valid_order.has(lid_s):
+			continue
+		valid_order.append(lid_s)
 	w.league_order = valid_order
 	return w
 
@@ -376,8 +385,9 @@ static func _from_real_dict(d: Dictionary):
 	if typeof(raw_order) == TYPE_ARRAY:
 		for lid in raw_order:
 			var s := str(lid)
-			if not s.is_empty():
-				w.league_order.append(s)
+			if s.is_empty() or w.league_order.has(s):
+				continue
+			w.league_order.append(s)
 	var base_season := int(src.get("season", 2026))
 	var age_shift: int = w.season - base_season
 	var base_count: int = maxi(0, int(WG.real_player_count()))
@@ -455,18 +465,25 @@ static func _from_real_dict(d: Dictionary):
 	var raw_league_state = d.get("leagues", {})
 	var league_state: Dictionary = raw_league_state if typeof(raw_league_state) == TYPE_DICTIONARY else {}
 	for lid in w.league_order:
-		if not league_defs.has(lid):
-			push_warning("World._from_real_dict: missing league definition for %s, skipping." % lid)
+		var lid_s := str(lid)
+		if lid_s.is_empty():
 			continue
-		var ldef: Dictionary = league_defs[lid] if typeof(league_defs[lid]) == TYPE_DICTIONARY else {}
+		if not league_defs.has(lid_s):
+			push_warning("World._from_real_dict: missing league definition for %s, skipping." % lid_s)
+			continue
+		var ldef_raw = league_defs[lid_s]
+		if typeof(ldef_raw) != TYPE_DICTIONARY:
+			push_warning("World._from_real_dict: invalid league definition for %s, skipping." % lid_s)
+			continue
+		var ldef: Dictionary = ldef_raw
 		var league = LeagueData.new()
-		league.id = lid
-		league.name = str(ldef.get("name", lid))
+		league.id = lid_s
+		league.name = str(ldef.get("name", lid_s))
 		league.country = str(ldef.get("country", ""))
 		league.country_code = str(ldef.get("country_code", ""))
 		league.tier = int(ldef.get("tier", 1))
 		league.strength = int(ldef.get("strength", 70))
-		var raw_ls = league_state.get(lid, [])
+		var raw_ls = league_state.get(lid_s, [])
 		var ls: Array = raw_ls if typeof(raw_ls) == TYPE_ARRAY else []
 		league.round_index = maxi(0, int(ls[0])) if ls.size() > 0 else 0
 		league.season = int(ls[1]) if ls.size() > 1 else w.season
@@ -474,8 +491,9 @@ static func _from_real_dict(d: Dictionary):
 		if ls.size() > 2 and typeof(ls[2]) == TYPE_ARRAY:
 			for cid in ls[2]:
 				var cid_s := str(cid)
-				if not cid_s.is_empty() and w.clubs.has(cid_s):
-					league.club_ids.append(cid_s)
+				if cid_s.is_empty() or not w.clubs.has(cid_s) or league.club_ids.has(cid_s):
+					continue
+				league.club_ids.append(cid_s)
 		# Fallback: if saved club list is missing/corrupt, rebuild from club definitions.
 		if league.club_ids.is_empty():
 			var def_clubs = ldef.get("clubs", [])
@@ -484,8 +502,17 @@ static func _from_real_dict(d: Dictionary):
 					if typeof(cdef) != TYPE_DICTIONARY:
 						continue
 					var cid_s := str(cdef.get("id", ""))
-					if not cid_s.is_empty() and w.clubs.has(cid_s):
-						league.club_ids.append(cid_s)
+					if cid_s.is_empty() or not w.clubs.has(cid_s) or league.club_ids.has(cid_s):
+						continue
+					league.club_ids.append(cid_s)
+		# Defensive: fixtures rebuild must only see valid, unique club ids.
+		var valid_club_ids: Array = []
+		for cid in league.club_ids:
+			var cid_s := str(cid)
+			if cid_s.is_empty() or not w.clubs.has(cid_s) or valid_club_ids.has(cid_s):
+				continue
+			valid_club_ids.append(cid_s)
+		league.club_ids = valid_club_ids
 		league.init_table()
 		var raw_tf = ls[3] if ls.size() > 3 else []
 		var tf: Array = raw_tf if typeof(raw_tf) == TYPE_ARRAY else []
@@ -677,11 +704,13 @@ static func _from_real_dict(d: Dictionary):
 					p.season_stats[xkey] = xs[xk]
 		w.players[p.id] = p
 		k += 1
-	# Drop league ids that could not be reconstructed (keeps saves from crashing on partial corruption).
+	# Drop league ids that could not be reconstructed or are duplicated.
 	var valid_order: Array = []
 	for lid in w.league_order:
-		if w.leagues.has(lid):
-			valid_order.append(lid)
+		var lid_s := str(lid)
+		if lid_s.is_empty() or not w.leagues.has(lid_s) or valid_order.has(lid_s):
+			continue
+		valid_order.append(lid_s)
 	w.league_order = valid_order
 	# Rebuild club squad lists in player-index order.
 	for pid in w.players.keys():

@@ -678,11 +678,17 @@ static func advance_week(world, career, rng) -> Array:
 	var club = career.current_club()
 	if club == null:
 		return lines
+	var club_id: String = str(club.id) if club.id != null else ""
+	if club_id == "":
+		return lines
 	var st: Dictionary = league_state(world, career)
+	var week: int = maxi(0, int(st.get("week", 0)))
 	var squad: Array = youth_squad_for_club(world, career, club, rng, true)
 	if squad.size() < YOUTH_SQUAD_MIN:
 		# Not enough youth players for a match; just train them.
 		lines.append_array(_training_fallback(world, squad, rng))
+		st["week"] = week + 1
+		_refresh_sorted_table(st)
 		return lines
 	var league = career.current_league()
 	if league == null:
@@ -690,11 +696,10 @@ static func advance_week(world, career, rng) -> Array:
 	var opp_ids: Array = []
 	for cid in league.club_ids:
 		var sid := str(cid)
-		if sid != "" and sid != str(club.id):
+		if sid != "" and sid != club_id:
 			opp_ids.append(sid)
 	if opp_ids.is_empty():
 		return lines
-	var week: int = int(st.get("week", 0))
 	var opp_id: String = str(opp_ids[week % opp_ids.size()])
 	var opp_club = world.clubs.get(opp_id)
 	var opp_squad: Array = youth_squad_for_club(world, career, opp_club, rng, false)
@@ -729,14 +734,15 @@ static func advance_week(world, career, rng) -> Array:
 	var user_home: bool = (week % 2) == 0
 	var home_ids: Array = squad if user_home else opp_squad
 	var away_ids: Array = opp_squad if user_home else squad
-	var home_club_id: String = str(club.id) if user_home else opp_id
-	var away_club_id: String = opp_id if user_home else str(club.id)
+	var home_club_id: String = club_id if user_home else opp_id
+	var away_club_id: String = opp_id if user_home else club_id
 	var res: Dictionary = simulate_youth_match(world, home_ids, away_ids, rng, home_club_id, away_club_id)
 	for pid in temp_ids:
 		var sid := str(pid)
 		if world.players.has(sid):
 			world.players.erase(sid)
 	if typeof(res) != TYPE_DICTIONARY or res.is_empty():
+		st["week"] = week + 1
 		_refresh_sorted_table(st)
 		return lines
 	# If simulation could not produce a valid played match, skip recording.
@@ -749,6 +755,7 @@ static func advance_week(world, career, rng) -> Array:
 	# Only treat as "not simulated" when there's no trace of a played match.
 	if not has_stats and not has_events and hg0 == 0 and ag0 == 0:
 		lines.append_array(_training_fallback(world, squad, rng))
+		st["week"] = week + 1
 		_refresh_sorted_table(st)
 		return lines
 	# Apply development to the user's youth players who featured.
@@ -770,7 +777,7 @@ static func advance_week(world, career, rng) -> Array:
 		table = init_youth_table(league.club_ids.duplicate() if league.club_ids is Array else [])
 		st["table"] = table
 	# Ensure table rows exist for the actual participants.
-	_ensure_table_rows(table, [str(club.id), opp_id])
+	_ensure_table_rows(table, [club_id, opp_id])
 	apply_result(table, home_club_id, away_club_id, hg, ag)
 	st["week"] = week + 1
 	st["table"] = table

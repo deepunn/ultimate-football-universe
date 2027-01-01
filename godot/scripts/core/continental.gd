@@ -418,7 +418,14 @@ static func ensure_season(world, career) -> void:
 	## career). Uses the current tables as a proxy for the final standings.
 	if not career.continental.is_empty():
 		migrate(career)
-		return
+		# Stale season mismatch (e.g. after fast-forward save/load): clear and
+		# reseed so the calendar cannot deadlock on an old season's state.
+		if career.continental.is_empty():
+			pass
+		elif int(career.continental.get("season", -1)) != int(world.season):
+			career.continental = {}
+		else:
+			return
 	if career.season_over():
 		return
 	var standings := {}
@@ -446,6 +453,9 @@ static func migrate(career) -> void:
 static func round_due(career) -> bool:
 	var cont: Dictionary = career.continental
 	if cont.is_empty():
+		return false
+	# Stale save/load state: continental belongs to a different world season.
+	if career.world == null or int(cont.get("season", -1)) != int(career.world.season):
 		return false
 	if int(cont.get("matchday", 0)) >= total_matchdays(cont):
 		return false
@@ -548,8 +558,14 @@ static func user_fixture(career) -> Dictionary:
 			if md < 0 or md >= md_rounds.size():
 				return {}
 			for pair in md_rounds[md]:
-				if str(pair[0]) == user or str(pair[1]) == user:
-					return {"comp": key, "name": comp["name"], "home": str(pair[0]), "away": str(pair[1]),
+				var home_id := str(pair[0])
+				var away_id := str(pair[1])
+				if home_id == "" or away_id == "":
+					continue
+				if career.world == null or not career.world.clubs.has(home_id) or not career.world.clubs.has(away_id):
+					continue
+				if home_id == user or away_id == user:
+					return {"comp": key, "name": comp["name"], "home": home_id, "away": away_id,
 						"stage": "Group stage, matchday %d" % (md + 1)}
 		return {}
 	var ko: Array = comp.get("ko", [])
@@ -565,6 +581,10 @@ static func user_fixture(career) -> Dictionary:
 	for tie in round_ties:
 		var home_id := str(tie.get("home", ""))
 		var away_id := str(tie.get("away", ""))
+		if home_id == "" or away_id == "":
+			continue
+		if career.world == null or not career.world.clubs.has(home_id) or not career.world.clubs.has(away_id):
+			continue
 		if home_id == user or away_id == user:
 			var leg_home := home_id if leg == 0 else away_id
 			var leg_away := away_id if leg == 0 else home_id
@@ -625,6 +645,8 @@ static func _play_group_matchday(world, career, comp: Dictionary, rng, user_resu
 			var home_id := str(pair[0])
 			var away_id := str(pair[1])
 			if home_id == "" or away_id == "":
+				continue
+			if not world.clubs.has(home_id) or not world.clubs.has(away_id):
 				continue
 			var hg := 0
 			var ag := 0
@@ -875,7 +897,9 @@ static func _play_ko_leg(world, career, comp: Dictionary, rng, user_result: Dict
 	for tie in ties:
 		var home_id := str(tie["home"])
 		var away_id := str(tie["away"])
-		if home_id == "" or away_id == "":
+		var home_missing: bool = home_id == "" or not world.clubs.has(home_id)
+		var away_missing: bool = away_id == "" or not world.clubs.has(away_id)
+		if home_missing or away_missing:
 			tie["legs"][leg] = [0, 0]
 			continue
 		var leg_home := home_id if leg == 0 else away_id
@@ -904,8 +928,12 @@ static func _play_ko_leg(world, career, comp: Dictionary, rng, user_result: Dict
 	for tie in ties:
 		var home_id := str(tie["home"])
 		var away_id := str(tie["away"])
-		if home_id == "" or away_id == "":
-			var bye_winner := home_id if home_id != "" else away_id
+		var home_missing: bool = home_id == "" or not world.clubs.has(home_id)
+		var away_missing: bool = away_id == "" or not world.clubs.has(away_id)
+		if home_missing or away_missing:
+			var bye_winner := "" if home_missing else home_id
+			if bye_winner == "":
+				bye_winner = "" if away_missing else away_id
 			tie["winner"] = bye_winner
 			tie["pens"] = [0, 0]
 			winners.append(bye_winner)

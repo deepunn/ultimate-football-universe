@@ -47,7 +47,7 @@ static func fixture_seed(seed_value: int, season: int, league_id: String) -> int
 	return seed_value * 7 + season * 7919 + hash(league_id)
 
 
-static func start_season(world, league, rng, fast_forward: bool = false) -> void:
+static func start_season(world, league, rng, fast_forward: bool = false, reset_player_stats: bool = true) -> void:
 	if league == null:
 		return
 	league.round_index = 0
@@ -58,7 +58,7 @@ static func start_season(world, league, rng, fast_forward: bool = false) -> void
 	# Clear season stats for all players (including free agents), not only those
 	# currently rostered in this league's clubs. Skipped in fast-forward mode
 	# (test scenarios) because iterating 100K+ players per league is too slow.
-	if not fast_forward:
+	if reset_player_stats and not fast_forward:
 		for pid in world.players.keys():
 			var p = world.players.get(pid)
 			if p == null:
@@ -104,15 +104,11 @@ static func weekly_recovery(world, league) -> void:
 	if league == null or league.club_ids == null:
 		return
 	for cid in league.club_ids:
-		if not world.clubs.has(cid):
-			continue
-		var club = world.clubs[cid]
+		var club = world.clubs.get(cid)
 		if club == null or club.player_ids == null:
 			continue
 		for pid in club.player_ids:
-			if not world.players.has(pid):
-				continue
-			var p = world.players[pid]
+			var p = world.players.get(pid)
 			if p == null:
 				continue
 			# Older or less naturally fit players recover a touch slower.
@@ -174,6 +170,7 @@ static func advance_season(world, rng, fast_forward: bool = false) -> void:
 			p.form = rng.range_i(45, 70)
 			p.fitness = 100
 			p.injury_days = 0
+			p.season_stats = {"apps": 0, "goals": 0, "assists": 0}
 			p.set_attr("natural_fitness", int(p.attr("natural_fitness")))
 			p.overall = p.compute_overall()
 			p.recompute_value()
@@ -181,7 +178,8 @@ static func advance_season(world, rng, fast_forward: bool = false) -> void:
 		var lg = world.leagues.get(lid)
 		if lg == null:
 			continue
-		start_season(world, lg, Rng.new(fixture_seed(world.seed_value, world.season, lid)), fast_forward)
+		# Player season stats are already reset once above; avoid repeating per league.
+		start_season(world, lg, Rng.new(fixture_seed(world.seed_value, world.season, lid)), fast_forward, false)
 
 
 static func promote_relegate(world) -> Array:

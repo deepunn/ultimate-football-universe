@@ -1,5 +1,5 @@
 extends Control
-## Main menu: career entry points over a night stadium key art.
+## Main menu: clean career entry point.
 
 const UI = preload("res://scripts/ui/ui.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
@@ -28,84 +28,116 @@ func _ready() -> void:
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(backdrop)
 
+	# Soft dark overlay for readability (keeps art, removes visual noise).
+	var veil := ColorRect.new()
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.color = Color(0.04, 0.06, 0.08, 0.42)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(veil)
+
 	var width: float = get_viewport_rect().size.x
 	var narrow: bool = Responsive.is_narrow(width)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", Responsive.page_margin(width))
 	margin.add_theme_constant_override("margin_right", Responsive.page_margin(width))
-	margin.add_theme_constant_override("margin_top", 16 if narrow else 30)
-	margin.add_theme_constant_override("margin_bottom", 14 if narrow else 22)
+	margin.add_theme_constant_override("margin_top", 18 if narrow else 34)
+	margin.add_theme_constant_override("margin_bottom", 16 if narrow else 24)
 	add_child(margin)
 
-	var root: BoxContainer = UI.vbox(16) if narrow else UI.hbox(56)
+	var root := UI.vbox(0)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(root)
 
-	# Left column: brand + menu actions
-	var left := UI.vbox(12)
-	if not narrow:
-		left.custom_minimum_size = Vector2(420, 0)
+	# Top bar
+	var top := UI.hbox(12)
+	root.add_child(top)
+	var brand := UI.label("UFU", 16, UI.PRIMARY, true)
+	brand.add_theme_constant_override("letter_spacing", 2)
+	top.add_child(brand)
+	var brand_sub := UI.label(I18N.tr2("Football Manager", "Futbol Menajeri"), 12, UI.TEXT_MUTED)
+	brand_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(brand_sub)
+	top.add_child(UI.label(_version_text(), 11, UI.TEXT_MUTED))
+
+	root.add_child(UI.spacer())
+
+	# Main content
+	var content: BoxContainer = UI.vbox(18) if narrow else UI.hbox(40)
+	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(content)
+
+	var left := UI.vbox(10)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.add_child(left)
+	left.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if not narrow:
+		left.custom_minimum_size = Vector2(460, 0)
+	content.add_child(left)
 
-	# Brand: subtle tag + wordmark
-	var brand_tag := UI.label(I18N.tr2("CAREER FOOTBALL MANAGEMENT", "KARİYER FUTBOL MENAJERLİĞİ"), 11, UI.PRIMARY_MUTED, true)
-	brand_tag.add_theme_constant_override("letter_spacing", 3)
-	left.add_child(brand_tag)
-	left.add_child(UI.spacer())
+	var kicker := UI.label(I18N.tr2("CAREER MODE", "KARİYER MODU"), 11, UI.PRIMARY_MUTED, true)
+	kicker.add_theme_constant_override("letter_spacing", 3)
+	left.add_child(kicker)
 
-	var title := UI.label("ULTIMATE", 56 if narrow else 84, UI.TEXT, true)
+	var title := UI.label("ULTIMATE\nFOOTBALL\nUNIVERSE", 54 if narrow else 74, UI.TEXT, true)
 	title.add_theme_font_override("font", UI.display_black_font())
-	title.add_theme_constant_override("line_spacing", -12)
+	title.add_theme_constant_override("line_spacing", -10)
 	left.add_child(title)
 
-	var title2 := UI.label("FOOTBALL UNIVERSE", 34 if narrow else 46, UI.PRIMARY, true)
-	title2.add_theme_font_override("font", UI.display_font())
-	title2.add_theme_constant_override("line_spacing", -8)
-	left.add_child(title2)
+	var line := ColorRect.new()
+	line.color = Color(UI.PRIMARY.r, UI.PRIMARY.g, UI.PRIMARY.b, 0.9)
+	line.custom_minimum_size = Vector2(84, 3)
+	line.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.add_child(line)
 
-	left.add_child(UI.spacer())
+	left.add_child(UI.wrapped_label(I18N.tr2(
+		"Build your squad, control matchday, and take your club through a full season.",
+		"Kadronu kur, maç gününü yönet ve kulübünü bir sezon boyunca taşı."
+	), 14, UI.TEXT_MUTED))
 
-	var rule := ColorRect.new()
-	rule.color = UI.PRIMARY
-	rule.custom_minimum_size = Vector2(96, 3)
-	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	left.add_child(rule)
+	# Actions card
+	var card := UI.panel(UI.PANEL, 18, 18, UI.OUTLINE)
+	card.custom_minimum_size = Vector2(320 if narrow else 360, 0)
+	card.size_flags_horizontal = Control.SIZE_FILL if narrow else Control.SIZE_SHRINK_END
+	card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	content.add_child(card)
 
-	left.add_child(UI.label(I18N.tr2("Pick a club. Shape the season.", "Bir kulüp seç. Sezonu şekillendir."), 15, UI.TEXT_MUTED, false))
-	left.add_child(UI.spacer())
-
-	# Menu actions
 	var menu := UI.vbox(10)
-	menu.custom_minimum_size = Vector2(320, 0)
-	menu.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	left.add_child(menu)
-	menu.add_child(UI.label(I18N.tr2("CAREER", "KARİYER"), 11, UI.TEXT_MUTED, true))
+	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_child(menu)
 
-	_continue_slot = 0
-	var latest_saved_at := ""
-	for slot in SaveSystem.list_slots(8):
-		if not bool(slot.get("exists", false)):
-			continue
-		var slot_id := int(slot.get("slot", 0))
-		var meta: Dictionary = slot.get("meta", {})
-		var saved_at := str(meta.get("saved_at", ""))
-		if _continue_slot == 0 or saved_at > latest_saved_at or (saved_at == latest_saved_at and slot_id < _continue_slot):
-			_continue_slot = slot_id
-			latest_saved_at = saved_at
+	_continue_slot = _latest_save_slot()
 	var has_save := _continue_slot > 0
+
+	menu.add_child(UI.label(I18N.tr2("START", "BAŞLA"), 11, UI.TEXT_MUTED, true))
+
 	var primary_btn: Button = null
 	if has_save:
-		var continue_text := I18N.tr2("CONTINUE CAREER  ·  SLOT %d", "KARİYERE DEVAM ET  ·  YUVA %d") % _continue_slot
-		primary_btn = UI.button(continue_text, Callable(self, "_on_continue"), true, 56, true, "accent")
+		var meta := SaveSystem.read_meta(_continue_slot)
+		var club := str(meta.get("club", ""))
+		var continue_text := I18N.tr2("Continue Career", "Kariyere Devam Et")
+		if club != "":
+			continue_text = I18N.tr2("Continue · %s", "Devam Et · %s") % club
+		primary_btn = UI.button(continue_text, Callable(self, "_on_continue"), true, 54, true, "accent")
 		primary_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		menu.add_child(primary_btn)
-	var new_btn := UI.button(I18N.t("NEW CAREER"), Callable(self, "_on_new_career"), not has_save, 56, not has_save, "solid")
+
+		var meta_line := I18N.tr2("Slot %d", "Yuva %d") % _continue_slot
+		var manager := str(meta.get("manager", ""))
+		var date := str(meta.get("date", ""))
+		if manager != "":
+			meta_line += "  ·  " + manager
+		if date != "":
+			meta_line += "  ·  " + date
+		menu.add_child(UI.label(meta_line, 11, UI.TEXT_MUTED))
+
+	var new_btn := UI.button(I18N.t("NEW CAREER"), Callable(self, "_on_new_career"), not has_save, 52, not has_save, "solid")
 	new_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(new_btn)
 	if primary_btn == null:
 		primary_btn = new_btn
-	var load_btn := UI.button(I18N.t("LOAD CAREER"), Callable(self, "_on_toggle_load"), false, 56, false, "outline")
+
+	var load_btn := UI.button(I18N.t("LOAD CAREER"), Callable(self, "_on_toggle_load"), false, 48, false, "outline")
 	load_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(load_btn)
 
@@ -113,79 +145,50 @@ func _ready() -> void:
 	_load_box.visible = false
 	menu.add_child(_load_box)
 
-	# Season status strip: quick context for the latest save before you resume.
-	if has_save:
-		var latest_slot = SaveSystem.list_slots(8)
-		var latest_meta: Dictionary = {}
-		var latest_id := 0
-		var latest_at := ""
-		for s in latest_slot:
-			if not bool(s.get("exists", false)):
-				continue
-			var sid := int(s.get("slot", 0))
-			var meta: Dictionary = s.get("meta", {})
-			var sat := str(meta.get("saved_at", ""))
-			if latest_at == "" or sat > latest_at or (sat == latest_at and sid < latest_id):
-				latest_id = sid
-				latest_at = sat
-				latest_meta = meta
-		if not latest_meta.is_empty():
-			var strip := UI.panel(UI.PANEL, 8, 12, UI.OUTLINE)
-			strip.custom_minimum_size = Vector2(0, 52)
-			var strip_row := UI.hbox(12)
-			strip.add_child(strip_row)
-			var club_lbl := UI.label(str(latest_meta.get("club", "—")), 14, UI.TEXT, true)
-			club_lbl.custom_minimum_size = Vector2(0, 0)
-			club_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			strip_row.add_child(club_lbl)
-			var mgr_lbl := UI.label(I18N.tr2("Manager: %s", "Yönetici: %s") % str(latest_meta.get("manager", "—")), 12, UI.TEXT_MUTED)
-			strip_row.add_child(mgr_lbl)
-			var date_lbl := UI.label(str(latest_meta.get("date", "")), 11, UI.TEXT_MUTED)
-			strip_row.add_child(date_lbl)
-			menu.add_child(strip)
-			menu.add_child(UI.spacer())
-
 	menu.add_child(UI.divider())
 	menu.add_child(UI.label(I18N.tr2("OPTIONS", "SEÇENEKLER"), 11, UI.TEXT_MUTED, true))
-	var settings_btn := UI.button(I18N.t("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 54, false, "solid")
+
+	var settings_btn := UI.button(I18N.t("SETTINGS & CREDITS"), Callable(self, "_on_settings"), false, 46, false, "solid")
 	settings_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(settings_btn)
+
 	var lang_btn := UI.ghost_button(("DİL: TÜRKÇE" if I18N.lang == "tr" else "LANG: ENGLISH"), Callable(self, "_on_toggle_lang"))
 	lang_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.add_child(lang_btn)
+
 	if not OS.has_feature("web"):
 		var quit_btn := UI.ghost_button(I18N.t("QUIT"), Callable(self, "_on_quit"))
 		quit_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		menu.add_child(quit_btn)
 
+	root.add_child(UI.spacer())
+
+	# Footer
+	var footer := UI.hbox(12)
+	root.add_child(footer)
+	var footer_left := UI.label(I18N.tr2("Offline career mode", "Çevrimdışı kariyer modu"), 11, UI.TEXT_MUTED)
+	footer_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(footer_left)
+	if WorldGenerator.real_world_available():
+		var rs: Dictionary = WorldGenerator.real_summary()
+		footer.add_child(UI.label(I18N.tr2("%d leagues · %s players", "%d lig · %s oyuncu") % [int(rs.get("leagues", 0)), _thousands(int(rs.get("players", 0)))], 11, UI.TEXT_MUTED))
+
 	primary_btn.call_deferred("grab_focus")
 
-	left.add_child(UI.spacer())
-	left.add_child(UI.label("%s  ·  %s" % [_version_text(), I18N.tr2("Offline career mode", "Çevrimdışı kariyer modu")], 12, UI.TEXT_MUTED))
 
-	# Right column: feature card (hidden on narrow phones where art fills the screen)
-	if not narrow:
-		var right := UI.vbox(16)
-		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		root.add_child(right)
-		right.add_child(UI.spacer())
-		var card := UI.card()
-		card.custom_minimum_size = Vector2(340, 0)
-		right.add_child(card)
-		var cv := UI.vbox(12)
-		card.add_child(cv)
-		cv.add_child(UI.label(I18N.tr2("THE MANAGER'S OFFICE", "TEKNİK DİREKTÖR ODASI"), 12, UI.PRIMARY_MUTED, true))
-		cv.add_child(UI.label(I18N.tr2("Take control on matchday.", "Maç gününde kontrol sende."), 20, UI.TEXT, true))
-		cv.add_child(UI.wrapped_label(I18N.tr2("Run a real club through the season: set your squad, make the calls on tactics, and follow every fixture in the live 2.5D match engine.", "Gerçek bir kulübü sezon boyunca yönet: kadronu kur, taktik kararlarını ver ve her maçı canlı 2.5D maç motorunda takip et."), 13, UI.TEXT_MUTED))
-		cv.add_child(UI.divider())
-		cv.add_child(UI.label(I18N.tr2("DATABASE", "VERİ TABANI"), 11, UI.TEXT_MUTED, true))
-		if WorldGenerator.real_world_available():
-			var rs: Dictionary = WorldGenerator.real_summary()
-			cv.add_child(UI.label(I18N.tr2("%d countries  ·  %d leagues  ·  %d clubs  ·  %s players", "%d ülke  ·  %d lig  ·  %d kulüp  ·  %s oyuncu") % [int(rs["countries"]), int(rs["leagues"]), int(rs["clubs"]), _thousands(int(rs["players"]))], 13, UI.TEXT))
-			cv.add_child(UI.label(I18N.tr2("Real clubs, squads and stadiums. Deterministic match simulation.", "Gerçek kulüpler, kadrolar ve stadyumlar. Belirleyici maç simülasyonu."), 13, UI.TEXT_MUTED))
-		else:
-			cv.add_child(UI.label(I18N.tr2("6 countries  ·  12 leagues  ·  192 clubs  ·  4,608 players", "6 ülke  ·  12 lig  ·  192 kulüp  ·  4.608 oyuncu"), 13, UI.TEXT))
-			cv.add_child(UI.label(I18N.tr2("Full season cycle with local save slots. Deterministic match simulation.", "Yerel kayıt yuvalarıyla tam sezon döngüsü. Belirleyici maç simülasyonu."), 13, UI.TEXT_MUTED))
+func _latest_save_slot() -> int:
+	var best := 0
+	var best_at := ""
+	for slot in SaveSystem.list_slots(8):
+		if not bool(slot.get("exists", false)):
+			continue
+		var slot_id := int(slot.get("slot", 0))
+		var meta: Dictionary = slot.get("meta", {})
+		var saved_at := str(meta.get("saved_at", ""))
+		if best == 0 or saved_at > best_at or (saved_at == best_at and slot_id < best):
+			best = slot_id
+			best_at = saved_at
+	return best
 
 
 func _thousands(n: int) -> String:
@@ -210,12 +213,11 @@ func _on_new_career() -> void:
 func _on_continue() -> void:
 	var slot := _continue_slot
 	if slot <= 0:
-		for s in SaveSystem.list_slots(8):
-			if bool(s.get("exists", false)):
-				slot = int(s.get("slot", 0))
-				break
-	if slot > 0:
-		_app.load_career(slot)
+		slot = _latest_save_slot()
+	if slot <= 0:
+		return
+	if not _app.load_career(slot):
+		_show_load_error(I18N.tr2("Could not load saved career.", "Kayıtlı kariyer yüklenemedi."))
 
 
 func _on_settings() -> void:
@@ -244,53 +246,31 @@ func _on_toggle_load() -> void:
 			existing.append(s)
 
 	if existing.is_empty():
-		_load_box.add_child(UI.label(I18N.tr2("No saved careers yet.", "Henüz kayıtlı kariyer yok."), 14, UI.MUTED))
+		_load_box.add_child(UI.label(I18N.tr2("No saved careers yet.", "Henüz kayıtlı kariyer yok."), 13, UI.TEXT_MUTED))
 		_load_box.visible = true
 		return
 
-	var list := UI.vbox(8)
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var first_slot_btn: Button = null
 	for s in existing:
 		var meta: Dictionary = s.get("meta", {})
 		var text := I18N.tr2("Slot %d  ·  %s  ·  %s  ·  %s", "Yuva %d  ·  %s  ·  %s  ·  %s") % [int(s.get("slot", 0)), str(meta.get("manager", "?")), str(meta.get("club", "?")), str(meta.get("date", ""))]
-		var slot_btn := UI.small_button(text, Callable(self, "_on_load_slot").bind(int(s.get("slot", 0))))
+		var slot_btn := UI.button(text, Callable(self, "_on_load_slot").bind(int(s.get("slot", 0))), false, 42, false, "solid")
 		slot_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if first_slot_btn == null:
-			first_slot_btn = slot_btn
-		list.add_child(slot_btn)
-
-	if existing.size() > 4:
-		var scroll := ScrollContainer.new()
-		scroll.custom_minimum_size = Vector2(0, 220)
-		scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.add_child(list)
-		_load_box.add_child(scroll)
-	else:
-		_load_box.add_child(list)
-
+		_load_box.add_child(slot_btn)
 	_load_box.visible = true
-	if first_slot_btn != null and is_instance_valid(first_slot_btn):
-		first_slot_btn.call_deferred("grab_focus")
-
-
-func _show_load_error(msg: String) -> void:
-	if _load_error_label != null and is_instance_valid(_load_error_label):
-		_load_error_label.text = msg
-		_load_error_label.visible = true
-		return
-	_load_error_label = UI.label(msg, 14, UI.RED)
-	_load_box.add_child(_load_error_label)
 
 
 func _on_load_slot(slot: int) -> void:
 	if not _app.load_career(slot):
-		_show_load_error(I18N.tr2("That save could not be loaded.", "Bu kayıt yüklenemedi."))
+		_show_load_error(I18N.tr2("This save could not be loaded.", "Bu kayıt yüklenemedi."))
+
+
+func _show_load_error(msg: String) -> void:
+	if _load_error_label == null:
+		_load_error_label = UI.label("", 12, UI.RED)
+		_load_box.add_child(_load_error_label)
+		_load_box.visible = true
+	_load_error_label.text = msg
 
 
 func _on_quit() -> void:
-	if OS.has_feature("web"):
-		return
 	get_tree().quit()

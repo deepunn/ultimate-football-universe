@@ -24,9 +24,9 @@ static func ensure_intake(world, career, rng, force: bool = false) -> Array:
 	var club = career.current_club()
 	if club == null:
 		return []
-	# Prune stale/invalid prospects. Over-age prospects are graduated out of
-	# the academy but left in the world as unattached players so history is
-	# preserved and they can still surface as free agents.
+	# Prune stale/invalid prospects. Over-age or unattached-invalid prospects
+	# dropped from the academy are also removed from world.players to avoid
+	# orphan leaked records (only for youth_ids pruned here; never rostered).
 	var kept: Array = []
 	var seen := {}
 	for pid in career.youth_ids:
@@ -38,6 +38,8 @@ static func ensure_intake(world, career, rng, force: bool = false) -> Array:
 			continue
 		var p = world.players[sid]
 		if p == null:
+			# Invalid orphan record; clean it up.
+			world.players.erase(sid)
 			continue
 		# If already in the senior squad, it is no longer an academy prospect.
 		if club.player_ids.has(sid):
@@ -50,8 +52,8 @@ static func ensure_intake(world, career, rng, force: bool = false) -> Array:
 			# by detaching from senior ownership.
 			p.club_id = ""
 		if int(p.age) > 21:
-			# Too old for academy; release to the free pool.
-			p.club_id = ""
+			# Too old for academy; drop the orphan prospect record.
+			world.players.erase(sid)
 			continue
 		kept.append(sid)
 	career.youth_ids = kept

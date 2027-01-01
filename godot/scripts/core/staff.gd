@@ -216,13 +216,16 @@ static func medical_weekly(world, career) -> Array:
 		var p = world.players.get(pid)
 		if p == null:
 			continue
-		if int(p.injury_days) > 0 and days > 0:
+		var injury_days_at_start: int = int(p.injury_days)
+		var healed_this_pass: bool = false
+		if injury_days_at_start > 0 and days > 0:
 			treated += 1
-			p.injury_days = maxi(0, int(p.injury_days) - days)
+			p.injury_days = maxi(0, injury_days_at_start - days)
 			if int(p.injury_days) == 0:
 				recovered += 1
+				healed_this_pass = true
 				lines.append("Physio: %s has recovered and is available for selection." % p.short_name())
-		elif fit > 0 and int(p.injury_days) <= 0:
+		elif injury_days_at_start == 0 and not healed_this_pass and fit > 0:
 			p.fitness = mini(100, int(p.fitness) + fit)
 	if treated > 0:
 		lines.append("Physio: treatment shortened recovery for %d injured player(s) (-%d day(s))." % [treated, days])
