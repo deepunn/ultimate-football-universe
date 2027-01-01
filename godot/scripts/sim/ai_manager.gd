@@ -135,7 +135,6 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 	var club_id: String = str(club.id)
 	var seed_hash: int = absi(hash(club_id + "|" + season_tag))
 	var jitter: int = (seed_hash % 3) - 1  # -1, 0, +1
-	var style_bias: int = seed_hash % 5 # stable club personality (0..4)
 
 	# Squad profile: athletic/technical teams can sustain a higher press/tempo.
 	var athletic := 0.0
@@ -190,10 +189,6 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 		tempo += 1
 	elif ath_avg <= 44.0 and tempo > 1:
 		tempo -= 1
-	if style_bias == 0 and tempo > 1:
-		tempo -= 1
-	elif style_bias == 4 and tempo < 5:
-		tempo += 1
 
 	var passing_risk := 3
 	if diff >= 12.0:
@@ -203,10 +198,6 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 	if tech_avg >= 62.0 and passing_risk < 5 and mentality >= 3:
 		passing_risk += 1
 	elif tech_avg <= 45.0 and passing_risk > 1:
-		passing_risk -= 1
-	if style_bias == 1 and passing_risk < 5:
-		passing_risk += 1
-	elif style_bias == 2 and passing_risk > 1:
 		passing_risk -= 1
 
 	var width := 3
@@ -223,29 +214,7 @@ static func choose_tactics(world, club, opponent = null, is_home: bool = false) 
 		width -= 1
 
 	# --- Club personality archetypes (stable per club + season) ---
-	# style_bias 0 = deep-lying defensive block, 1 = possession, 2 = direct/counter,
-	# 3 = high press, 4 = balanced attacking.
-	if style_bias == 0:
-		mentality = clampi(mentality - 1, 1, 5)
-		pressing = clampi(pressing - 1, 1, 5)
-		passing_risk = clampi(passing_risk - 1, 1, 5)
-	elif style_bias == 1:
-		passing_risk = clampi(passing_risk + 1, 1, 5)
-		tempo = clampi(tempo, 1, 4)
-		width = clampi(width + 1, 1, 5)
-	elif style_bias == 2:
-		passing_risk = clampi(passing_risk + 1, 1, 5)
-		tempo = clampi(tempo + 1, 1, 5)
-		mentality = clampi(mentality, 1, 4)
-	elif style_bias == 3:
-		pressing = clampi(pressing + 1, 1, 5)
-		tempo = clampi(tempo + 1, 1, 5)
-		mentality = clampi(mentality + 1, 1, 5)
-	elif style_bias == 4:
-		mentality = clampi(mentality + 1, 1, 5)
-		passing_risk = clampi(passing_risk + 1, 1, 5)
-
-	# Manager personality bias: clubs keep a recognizable tactical identity.
+	# Applied once via manager_personality_for / apply_personality_bias below.
 	var personality: String = manager_personality_for(club)
 	var biased: Dictionary = apply_personality_bias({
 		"mentality": mentality, "pressing": pressing,
