@@ -31,7 +31,8 @@ const INDIRECT_FK_CHANCE := 0.35
 const REVIEW_MINUTES := [10, 20, 30, 40, 50, 60, 70, 80, 86]
 
 # Extra time: two 15-minute halves (30 minutes total) for cup knockout ties.
-const ET_HALF_TICKS := 1800      # 15 minutes per extra-time half
+# DT=1.0 => 60 ticks/minute, so 15 min = 900 ticks.
+const ET_HALF_TICKS := 900       # 15 minutes per extra-time half
 const ET_HALF_MINUTES := 15
 const PENALTY_SHOOTOUT_KICKS := 5
 const PENALTY_SCORE_CHANCE := 0.76
@@ -313,7 +314,8 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}, extra_
 		res["events"] = clean_events
 	var defer_world: bool = bool(user_plan.get("defer_world", false))
 	if not defer_world:
-		apply_match_stats(world, res, rng)
+		# World stats are applied after ET (see below) so ET goals/apps count.
+		pass
 	if not talk_applied.is_empty():
 		var tkey: String = str(talk_applied["side"])
 		var tg: int = int(res["home_goals"]) if tkey == "home" else int(res["away_goals"])
@@ -340,16 +342,29 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}, extra_
 	if extra_time and int(res["home_goals"]) == int(res["away_goals"]):
 		res["went_to_et"] = true
 		var et_rng = session["rng"]
-		# Build ET plans from the end-of-90 state (subs exhausted, tactics kept).
+		# Build ET plans from the end-of-90 state: carry forward the on-pitch
+		# XI (end_lineups), current tactics/instructions/weather, and exclude
+		# sent-off or injured players. Use the correct "ai_plan" key.
 		var et_plans = {}
+		var weather = res.get("weather", plans_in.get("weather", {}))
 		for key in ["home", "away"]:
+			var end_xi: Array = res.get("end_lineups", {}).get(key, [])
+			var end_set: Array = []
+			for pid in end_xi:
+				var pid_s: String = str(pid)
+				# Skip sent-off or injured players from ET.
+				var p = world.players.get(pid_s) if world != null else null
+				if p != null and int(p.injury_days) > 0:
+					continue
+				end_set.append(pid_s)
 			et_plans[key] = {
-				"lineup": res["lineups"][key],
+				"lineup": end_set,
 				"subs": [],
-				"instructions": {},
-				"tactics": {},
+				"instructions": plans_in.get(key, {}).get("instructions", {}).duplicate(true),
+				"tactics": plans_in.get(key, {}).get("tactics", {}).duplicate(true),
 				"stamina": res.get("stamina", {}),
-				"ai_plan": bool(plans_in.get(key, {}).get("ai", false)),
+				"weather": weather.duplicate(true),
+				"ai_plan": bool(plans_in.get(key, {}).get("ai_plan", false)),
 			}
 		# Period 3: home vs away, minute offset 90.
 		var et_first = S.new()
@@ -375,15 +390,80 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}, extra_
 			e["team"] = "away" if str(e["team"]) == "home" else "home"
 			res["events"].append(e)
 		res["events"].sort_custom(func(a, b): return float(a.get("minute", 0)) < float(b.get("minute", 0)))
-		# ET stats merge (swap et_r2 home/away to original home/away).
+		# ET stats merge (float-safe; swap et_r2 home/away to original home/away).
 		for side in ["home", "away"]:
 			var other: String = "away" if side == "home" else "home"
 			for k in et_r1["stats"][side].keys():
 				if k == "possession":
 					continue
-				res["stats"][side][k] = int(res["stats"][side].get(k, 0)) + int(et_r1["stats"][side].get(k, 0)) + int(et_r2["stats"][other].get(k, 0))
+				var v1: float = float(res["stats"][side].get(k, 0.0))
+				var v2: float = float(et_r1["stats"][side].get(k, 0.0))
+				var v3: float = float(et_r2["stats"][other].get(k, 0.0))
+				res["stats"][side][k] = snappedf(v1 + v2 + v3, 0.01)
+		res["stats"]["home"]["possession"] = int(round((float(res["stats"]["home"]["possession"]) + float(et_r1["stats"]["home"]["possession"]) + float(et_r2["stats"]["away"]["possession"])) / 3.0))
+		res["stats"]["away"]["possession"] = 100 - int(res["stats"]["home"]["possession"])
+		res["stats"]["home"]["xg"] = snappedf(float(res["stats"]["home"]["xg"]) + float(et_r1["stats"]["home"]["xg"]) + float(et_r2["stats"]["away"]["xg"]), 0.01)
+		res["stats"]["away"]["xg"] = snappedf(float(res["stats"]["away"]["xg"]) + float(et_r1["stats"]["away"]["xg"]) + float(et_r2["stats"]["home"]["xg"]), 0.01)
 		res["added_time_3"] = int(et_r1.get("added_time", 0))
 		res["added_time_4"] = int(et_r2.get("added_time", 0))
+		# Merge ET player stats into the combined result (float-safe for xG/xA).
+		var et_player_stats: Dictionary = {}
+		for pid in et_r1.get("player_stats", {}).keys():
+			et_player_stats[pid] = et_r1["player_stats"][pid].duplicate(true)
+		for pid in et_r2.get("player_stats", {}).keys():
+			var pid_s: String = str(pid)
+			var st2: Dictionary = et_r2["player_stats"][pid]
+			if not et_player_stats.has(pid_s):
+				et_player_stats[pid_s] = st2.duplicate(true)
+			else:
+				var dst: Dictionary = et_player_stats[pid_s]
+				dst["minutes"] = int(dst.get("minutes", 0)) + int(st2.get("minutes", 0))
+				var acts_src: Dictionary = st2.get("acts", {})
+				var acts_dst: Dictionary = dst.get("acts", {})
+				for ak in acts_src.keys():
+					if typeof(acts_src[ak]) == TYPE_INT or typeof(acts_src[ak]) == TYPE_FLOAT:
+						acts_dst[ak] = int(acts_dst.get(ak, 0)) + int(acts_src[ak])
+		res["player_stats"] = et_player_stats
+		# Merge ET timeline into the combined timeline.
+		var et_timeline_players: PackedFloat32Array = et_r1.get("timeline", {}).get("players", PackedFloat32Array())
+		var et_timeline_ball: PackedFloat32Array = et_r1.get("timeline", {}).get("ball", PackedFloat32Array())
+		var et_t2_players: PackedFloat32Array = et_r2.get("timeline", {}).get("players", PackedFloat32Array())
+		var et_t2_ball: PackedFloat32Array = et_r2.get("timeline", {}).get("ball", PackedFloat32Array())
+		var cur_tl: Dictionary = res.get("timeline", {})
+		var cur_players: PackedFloat32Array = cur_tl.get("players", PackedFloat32Array())
+		var cur_ball: PackedFloat32Array = cur_tl.get("ball", PackedFloat32Array())
+		cur_players.append_array(et_timeline_players)
+		cur_players.append_array(et_t2_players)
+		cur_ball.append_array(et_timeline_ball)
+		cur_ball.append_array(et_t2_ball)
+		cur_tl["players"] = cur_players
+		cur_tl["ball"] = cur_ball
+		cur_tl["ticks"] = int(cur_tl.get("ticks", 0)) + int(et_r1.get("timeline", {}).get("ticks", 0)) + int(et_r2.get("timeline", {}).get("ticks", 0))
+		res["timeline"] = cur_tl
+		# Merge ET subs and stamina.
+		var et_subs: Array = res.get("subs", []).duplicate(true)
+		for sub in et_r1.get("subs", []):
+			et_subs.append(sub.duplicate(true))
+		for sub in et_r2.get("subs", []):
+			var e: Dictionary = sub.duplicate(true)
+			# Swap out/in team labels for second ET period.
+			et_subs.append(e)
+		res["subs"] = et_subs
+		var et_stamina: Dictionary = res.get("stamina", {}).duplicate(true)
+		for pid in et_r1.get("stamina", {}).keys():
+			et_stamina[pid] = et_r1["stamina"][pid]
+		for pid in et_r2.get("stamina", {}).keys():
+			et_stamina[str(pid)] = et_r2["stamina"][pid]
+		res["stamina"] = et_stamina
+		# Update end_lineups to ET end-of-period state.
+		res["end_lineups"] = {"home": et_r1.get("end_lineups", {}).get("home", []), "away": et_r2.get("end_lineups", {}).get("away", [])}
+		# Merge ET plan history.
+		var et_plan_history: Array = res.get("plan_history", []).duplicate(true)
+		for ph in et_r1.get("plan_history", []):
+			et_plan_history.append(ph.duplicate(true))
+		for ph in et_r2.get("plan_history", []):
+			et_plan_history.append(ph.duplicate(true))
+		res["plan_history"] = et_plan_history
 		# Final result after extra time.
 		var is_draw: bool = int(res["home_goals"]) == int(res["away_goals"])
 		res["draw"] = is_draw
@@ -404,6 +484,9 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}, extra_
 				res["winner_name"] = away.name
 			res["draw"] = false
 			res["is_draw"] = false
+	# Apply world stats once, after ET (if any), so ET goals/apps count.
+	if not defer_world:
+		apply_match_stats(world, res, rng)
 	return res
 
 
