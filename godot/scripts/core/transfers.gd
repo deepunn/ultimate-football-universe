@@ -140,7 +140,7 @@ static func buy_player(world, buyer, player_id: String, career_or_loans = null) 
 	player.squad_number = _free_number(world, buyer)
 	player.morale = mini(100, int(player.morale) + 8)
 	_clear_listing(player)
-	_clear_installment_plan(player)
+	_clear_installment_plan(player, world, seller)
 	buyer.player_ids.append(player_id)
 	world.invalidate_strength(buyer.id)
 	return {"ok": true, "fee": fee, "player": player, "reason": ""}
@@ -190,7 +190,7 @@ static func sell_player(world, club, player_id: String, career_or_loans = null) 
 	player.squad_number = _free_number(world, buyer)
 	player.morale = maxi(30, int(player.morale) - 5)
 	_clear_listing(player)
-	_clear_installment_plan(player)
+	_clear_installment_plan(player, world, club)
 	club.player_ids.erase(player_id)
 	buyer.player_ids.append(player_id)
 	world.invalidate_strength(club.id)
@@ -251,10 +251,21 @@ static func _clear_listing(player) -> void:
 	player.transfer_listed_price = 0
 
 
-static func _clear_installment_plan(player) -> void:
-	## Reset any active installment plan so it cannot charge the wrong club after a transfer.
+static func _clear_installment_plan(player, world = null, selling_club = null) -> void:
+	## If a player transfers with an active installment plan, the selling club
+	## pays off the remaining balance to the original payee before the transfer.
 	if player == null:
 		return
+	if world != null and selling_club != null:
+		var remaining: int = int(player.fee_installments) - int(player.installments_paid)
+		if remaining > 0 and str(player.installment_payee_id) != "":
+			var due: int = int(player.installment_amount) * remaining
+			var payee = world.clubs.get(str(player.installment_payee_id))
+			if payee != null and int(selling_club.budget) >= due:
+				selling_club.budget -= due
+				payee.budget += due
+				world.invalidate_strength(selling_club.id)
+				world.invalidate_strength(payee.id)
 	player.fee_installments = 0
 	player.installments_paid = 0
 	player.installment_amount = 0
@@ -421,7 +432,7 @@ static func submit_bid(world, buyer, player_id: String, fee: int, wage_offer: in
 	player.contract_years = maxi(2, int(player.contract_years))
 	player.morale = mini(100, int(player.morale) + 8)
 	_clear_listing(player)
-	_clear_installment_plan(player)
+	_clear_installment_plan(player, world, seller)
 	buyer.player_ids.append(player_id)
 	world.invalidate_strength(buyer.id)
 	return {"status": "accepted", "ok": true, "fee": paid, "wage": wage_offer, "wage_demand": verdict["wage_demand"], "player": player, "reason": ""}
@@ -812,7 +823,7 @@ static func submit_bid_with_bonuses(world, buyer, player_id: String, bid: Dictio
 			seller.budget += fee
 			world.invalidate_strength(seller.id)
 		player.club_id = buyer.id
-		_clear_installment_plan(player)
+		_clear_installment_plan(player, world, seller)
 	player.squad_number = _free_number(world, buyer)
 	player.wage = wage_offer
 	player.contract_years = maxi(2, int(player.contract_years))
@@ -948,8 +959,8 @@ static func propose_exchange(world, buyer, seller, buyer_player_id: String,
 	seller.budget -= af_in
 	_clear_listing(sp)
 	_clear_listing(bp)
-	_clear_installment_plan(sp)
-	_clear_installment_plan(bp)
+	_clear_installment_plan(sp, world, seller)
+	_clear_installment_plan(bp, world, buyer)
 	sp.morale = mini(100, int(sp.morale) + 5)
 	bp.morale = mini(100, int(bp.morale) + 5)
 	world.invalidate_strength(buyer.id)
