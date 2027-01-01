@@ -38,6 +38,15 @@ const PENALTY_SHOOTOUT_KICKS := 5
 const PENALTY_SCORE_CHANCE := 0.76
 const PENALTY_SUDDEN_DEATH_CHANCE := 0.72
 
+# Referee personalities: affect card/foul thresholds.
+# "strict" shows cards more easily, "lenient" lets play flow, "balanced" is neutral.
+const REFEREE_PERSONALITIES := {
+	"strict": {"yellow_mult": 1.35, "red_mult": 1.25, "foul_tolerance": 0.85},
+	"lenient": {"yellow_mult": 0.75, "red_mult": 0.70, "foul_tolerance": 1.20},
+	"balanced": {"yellow_mult": 1.00, "red_mult": 1.00, "foul_tolerance": 1.00},
+}
+const REFEREE_NAMES := ["strict", "lenient", "balanced"]
+
 const ROLE_OF := {
 	"GK": "GK", "DC": "DEF", "DL": "DEF", "DR": "DEF", "DM": "MID",
 	"MC": "MID", "ML": "MID", "MR": "MID", "AMC": "ATT",
@@ -100,6 +109,7 @@ var _set_piece := ""
 var _set_piece_taker := -1
 var _set_piece_mate := -1
 var _weather := {}
+static var _referee: String = "balanced"  # strict / lenient / balanced
 var _injuries: Array = []
 var _instr_maps: Array = [{}, {}]   # side -> {player_id: instruction id}
 var _ai_instr_side := [false, false] # side -> AI owns the individual instructions
@@ -177,6 +187,7 @@ static func start_match(world, home, away, rng, plans_in: Dictionary = {}) -> Di
 	return {
 		"r1": r1, "pre": pre, "plans_in": plans_in.duplicate(true), "rng": rng,
 		"home": home, "away": away, "world": world,
+		"referee": _referee,
 	}
 
 
@@ -487,6 +498,53 @@ static func finish_match(session: Dictionary, user_plan: Dictionary = {}, extra_
 	# Apply world stats once, after ET (if any), so ET goals/apps count.
 	if not defer_world:
 		apply_match_stats(world, res, rng)
+	# --- Post-match tactical analysis ---------------------------------------
+	# Adds possession phases, attacking third entries, defensive duels,
+	# and referee info so the presentation layer can show a full match report.
+	var match_analysis: Dictionary = {}
+	match_analysis["referee"] = str(session.get("referee", "balanced"))
+	match_analysis["referee_personality"] = str(session.get("referee", "balanced"))
+	# Attacking third entries (pos.z > 52.5 means in attacking half for home)
+	var attacks_home: int = 0
+	var attacks_away: int = 0
+	for ev in res.get("events", []):
+		if str(ev.get("type", "")) in ["shot", "cross", "goal", "save", "penalty"]:
+			var pos_z: float = float(ev.get("z", 0.0))
+			var team: String = str(ev.get("team", ""))
+			if team == "home" and pos_z > 52.5:
+				attacks_home += 1
+			elif team == "away" and pos_z < 52.5:
+				attacks_away += 1
+	match_analysis["attacks_home"] = attacks_home
+	match_analysis["attacks_away"] = attacks_away
+	# Duels: tackles + interceptions + aerial duels (headers)
+	var duels_home: int = int(res["stats"]["home"].get("tackles", 0)) + int(res["stats"]["home"].get("interceptions", 0)) + int(res["stats"]["home"].get("aerial_duels", 0))
+	var duels_away: int = int(res["stats"]["away"].get("tackles", 0)) + int(res["stats"]["away"].get("interceptions", 0)) + int(res["stats"]["away"].get("aerial_duels", 0))
+	match_analysis["duels_home"] = duels_home
+	match_analysis["duels_away"] = duels_away
+	# Possession phases: count distinct possession spells per side
+	var possession_phases_home: int = 0
+	var possession_phases_away: int = 0
+	var last_poss_side: String = ""
+	for ev in res.get("events", []):
+		if str(ev.get("type", "")) in ["pass", "shot", "cross", "tackle", "interception", "foul"]:
+			var team: String = str(ev.get("team", ""))
+			if team != last_poss_side:
+				if team == "home":
+					possession_phases_home += 1
+				elif team == "away":
+					possession_phases_away += 1
+				last_poss_side = team
+	match_analysis["possession_phases_home"] = possession_phases_home
+	match_analysis["possession_phases_away"] = possession_phases_away
+	# Key moments: goals, penalties, red cards, injuries
+	var key_moments: Array = []
+	for ev in res.get("events", []):
+		var etype: String = str(ev.get("type", ""))
+		if etype in ["goal", "red", "penalty", "injury"]:
+			key_moments.append(ev.duplicate(true))
+	match_analysis["key_moments"] = key_moments
+	res["match_analysis"] = match_analysis
 	return res
 
 
@@ -815,6 +873,8 @@ static func _sum_stats(a: Dictionary, b: Dictionary) -> Dictionary:
 func _setup(home, away, half_plan: Dictionary = {}) -> void:
 	var wth = half_plan.get("weather", {})
 	_weather = wth if typeof(wth) == TYPE_DICTIONARY else {}
+	# Referee personality: chosen per match, affects card/foul thresholds.
+	_referee = REFEREE_NAMES[_rng.range_i(0, REFEREE_NAMES.size())]
 	_home_xi = []
 	_away_xi = []
 	# Reset per-half state so a reused instance starts clean.
@@ -2463,6 +2523,9 @@ func _foul(fouler, victim) -> void:
 	var own_goal := Vector2(0, -sign * HALF_L)
 	var penalty: bool = pos.distance_to(own_goal) < 13.0 and absf(pos.x) < 20.16
 	var card_chance: float = 0.07 if penalty else 0.20
+	# Referee personality: strict shows cards more easily, lenient lets play flow.
+	var ref_mult: Dictionary = REFEREE_PERSONALITIES.get(_referee, REFEREE_PERSONALITIES["balanced"])
+	card_chance *= ref_mult.get("yellow_mult", 1.0)
 	# Slightly more bookings as tension rises late in the match (realism, small).
 	var late_bonus: float = 0.0
 	if _minute >= 75:
