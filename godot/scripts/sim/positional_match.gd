@@ -1039,6 +1039,8 @@ func _empty_acts() -> Dictionary:
 	return {"pass_try": 0, "pass_ok": 0, "shots": 0, "goals": 0, "tackles": 0, "saves": 0, "conceded": 0}
 
 
+
+
 func _finalize_player(pl: Dictionary, end_minute: int) -> void:
 	## Records the minutes and actions for the current occupant of a slot once.
 	## A player who leaves early (substitution at 60') or is sent off keeps the
@@ -2172,6 +2174,9 @@ func _owner_decide(tick: int) -> void:
 			shoot_p = maxf(shoot_p, 0.20)
 		# Individual instruction tilts shot vs pass
 		shoot_p *= float(ins["shoot"])
+		# Clinical finisher trait: better conversion
+		if pl.has("traits") and pl.get("traits").has("clinical_finisher"):
+			shoot_p *= 1.15
 		# GK instruction: keepers don't shoot unless desperate
 		if pl["role"] == "GK":
 			shoot_p *= 0.15
@@ -2201,6 +2206,9 @@ func _owner_decide(tick: int) -> void:
 			pass_p *= 0.95  # protecting: safer passing
 		# Fatigued passers keep it shorter and safer: long risky passes drop off.
 		pass_p *= clampf(0.90 + stam * 0.10, 0.8, 1.0)
+		# Playmaker trait: better passing decisions
+		if pl.has("traits") and pl.get("traits").has("playmaker"):
+			pass_p *= 1.15
 		if _rng.chance(pass_p):
 			_pass(pl, pass_opt)
 			return
@@ -2482,6 +2490,9 @@ func _try_tackles(tick: int) -> void:
 		var in_own_box: bool = (op["pos"] as Vector2).distance_to(Vector2(0, -sign_def * HALF_L)) < 16.5
 		var attempt: float = 0.22 + float(press) * 0.035
 		attempt *= float(op.get("instr", {}).get("tackle", 1.0))
+		# Ball winner trait: better at winning tackles
+		if op.has("traits") and op.get("traits").has("ball_winner"):
+			attempt *= 1.15
 		var penalty_zone: bool = (op["pos"] as Vector2).distance_to(Vector2(0, -sign_def * HALF_L)) < 13.0 and absf((op["pos"] as Vector2).x) < 20.16
 		if in_own_box:
 			attempt *= 0.15
