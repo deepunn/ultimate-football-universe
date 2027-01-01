@@ -15,8 +15,8 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 
 	var cond_h: float = 0.88 + 0.12 * hs["condition"]
 	var cond_a: float = 0.88 + 0.12 * as_["condition"]
-	var tac_h: Dictionary = home.tactics
-	var tac_a: Dictionary = away.tactics
+	var tac_h: Dictionary = home.tactics.duplicate(true)
+	var tac_a: Dictionary = away.tactics.duplicate(true)
 
 	# Weather modifiers affect stamina, passing accuracy and shot accuracy.
 	var weather_mult_h: float = 1.0
@@ -58,6 +58,7 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 	var red_a := 0
 	var yellow_h := 0
 	var yellow_a := 0
+	var dismissed: Array = []
 	for side in ["home", "away"]:
 		var xi: Array = hs["xi"] if side == "home" else as_["xi"]
 		var yellows: int = rng.range_i(0, 3)
@@ -69,7 +70,6 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 		yellows = clampi(yellows, 0, 5)
 		var yellow_pool: Array = xi.duplicate()
 		var yellowed: Array = []
-		var dismissed: Array = []
 		for i in range(yellows):
 			if yellow_pool.is_empty():
 				yellow_pool = []
@@ -116,6 +116,16 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 				else:
 					red_a += 1
 
+	# Dismissed players cannot participate further in the match.
+	var active_home_xi: Array = []
+	var active_away_xi: Array = []
+	for pid in hs["xi"]:
+		if not dismissed.has(str(pid)):
+			active_home_xi.append(pid)
+	for pid in as_["xi"]:
+		if not dismissed.has(str(pid)):
+			active_away_xi.append(pid)
+
 	# A red card reduces chance creation and increases vulnerability.
 	var chance_mod_h: float = 1.0 - (0.18 * float(red_h)) + (0.08 * float(red_a))
 	var chance_mod_a: float = 1.0 - (0.18 * float(red_a)) + (0.08 * float(red_h))
@@ -159,7 +169,7 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 		# Base quality of this chance: positional/xG realism.
 		var base_xg: float = clampf(xg_h / maxf(float(chances_h), 1.0), 0.08, 0.45)
 		# Select shooter first so finishing skill can shape xG.
-		var shooter: String = _pick_scorer(world, hs["xi"], rng)
+		var shooter: String = _pick_scorer(world, active_home_xi, rng)
 		var shooter_finish: float = clampf(0.85 + float(world.players[shooter].attr("finishing")) / 100.0, 0.75, 1.25)
 		# Shot type matters: headers have lower xG than ground shots from same location.
 		var is_header: bool = rng.chance(0.25)
@@ -172,7 +182,7 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 		if roll < chance_xg:
 			home_goals += 1
 			stats["home"]["on_target"] += 1
-			var assist := _pick_assister(world, hs["xi"], shooter, rng)
+			var assist := _pick_assister(world, active_home_xi, shooter, rng)
 			if assist != "":
 				stats["home"]["xa"] = snappedf(float(stats["home"]["xa"]) + shot_xg, 0.01)
 			events.append({"minute": minute, "type": "goal", "team": "home", "player": shooter,
@@ -180,7 +190,7 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 		elif roll < chance_xg + save_base_h:
 			stats["home"]["on_target"] += 1
 			stats["away"]["saves"] = int(stats["away"]["saves"]) + 1
-			var gk_id: String = _pick_goalkeeper(world, as_["xi"])
+			var gk_id: String = _pick_goalkeeper(world, active_away_xi)
 			events.append({"minute": minute, "type": "save", "team": "away", "player": gk_id, "shooter": shooter, "assist": "", "x": px, "z": pz, "xg": shot_xg, "text": "Save"})
 		else:
 			events.append({"minute": minute, "type": "miss", "team": "home", "player": shooter, "assist": "", "x": px, "z": pz, "xg": shot_xg, "text": "Off target"})
@@ -196,7 +206,7 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 		var location_mult: float = clampf(pos_factor * central, 0.75, 1.0)
 		var base_xg: float = clampf(xg_a / maxf(float(chances_a), 1.0), 0.08, 0.45)
 		# Select shooter first so finishing skill can shape xG.
-		var shooter: String = _pick_scorer(world, as_["xi"], rng)
+		var shooter: String = _pick_scorer(world, active_away_xi, rng)
 		var shooter_finish: float = clampf(0.85 + float(world.players[shooter].attr("finishing")) / 100.0, 0.75, 1.25)
 		var is_header: bool = rng.chance(0.25)
 		var header_mult: float = 0.82 if is_header else 1.0
@@ -208,7 +218,7 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 		if roll < chance_xg:
 			away_goals += 1
 			stats["away"]["on_target"] += 1
-			var assist := _pick_assister(world, as_["xi"], shooter, rng)
+			var assist := _pick_assister(world, active_away_xi, shooter, rng)
 			if assist != "":
 				stats["away"]["xa"] = snappedf(float(stats["away"]["xa"]) + shot_xg, 0.01)
 			events.append({"minute": minute, "type": "goal", "team": "away", "player": shooter,
@@ -216,7 +226,7 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 		elif roll < chance_xg + save_base_a:
 			stats["away"]["on_target"] += 1
 			stats["home"]["saves"] = int(stats["home"]["saves"]) + 1
-			var gk_id: String = _pick_goalkeeper(world, hs["xi"])
+			var gk_id: String = _pick_goalkeeper(world, active_home_xi)
 			events.append({"minute": minute, "type": "save", "team": "home", "player": gk_id, "shooter": shooter, "assist": "", "x": px, "z": pz, "xg": shot_xg, "text": "Save"})
 		else:
 			events.append({"minute": minute, "type": "miss", "team": "away", "player": shooter, "assist": "", "x": px, "z": pz, "xg": shot_xg, "text": "Off target"})
@@ -285,13 +295,14 @@ static func simulate(world, home, away, rng, weather: Dictionary = {}) -> Dictio
 	# --- Penalty kicks ---
 	var pen_home: int = 0
 	var pen_away: int = 0
+	# Dismissed players cannot take or keep penalties.
+	var active_xi: Dictionary = {"home": active_home_xi, "away": active_away_xi}
 	for side in ["home", "away"]:
 		var pen_chance: float = clampf(0.05 + float((tac_h if side == "home" else tac_a).get("pressing", 3)) * 0.02, 0.03, 0.15)
 		if rng.chance(pen_chance):
-			var taker_side: Dictionary = hs if side == "home" else as_
-			var gk_side: Dictionary = as_ if side == "home" else hs
-			var taker: String = _pick_scorer(world, taker_side["xi"], rng)
-			var gk_id: String = _pick_goalkeeper(world, gk_side["xi"])
+			var other_side: String = "away" if side == "home" else "home"
+			var taker: String = _pick_scorer(world, active_xi[side], rng)
+			var gk_id: String = _pick_goalkeeper(world, active_xi[other_side])
 			var taker_fin: float = float(world.players[taker].attr("finishing")) if world.players.has(taker) else 50.0
 			var gk_ref: float = float(world.players[gk_id].attr("reflexes")) if world.players.has(gk_id) else 50.0
 			var save_chance: float = clampf(0.30 + float(gk_ref) / 200.0 - float(taker_fin) / 200.0, 0.15, 0.80)
@@ -515,3 +526,13 @@ static func _apply_player_stats(world, home_xi: Array, away_xi: Array, events: A
 				var gk = world.players[ev_player]
 				gk.season_stats["saves"] = int(gk.season_stats.get("saves", 0)) + 1
 				gk.career_stats["saves"] = int(gk.career_stats.get("saves", 0)) + 1
+		elif ev_type == "yellow":
+			if world.players.has(ev_player):
+				var ply = world.players[ev_player]
+				ply.season_stats["yellows"] = int(ply.season_stats.get("yellows", 0)) + 1
+				ply.career_stats["yellows"] = int(ply.career_stats.get("yellows", 0)) + 1
+		elif ev_type == "red":
+			if world.players.has(ev_player):
+				var ply = world.players[ev_player]
+				ply.season_stats["reds"] = int(ply.season_stats.get("reds", 0)) + 1
+				ply.career_stats["reds"] = int(ply.career_stats.get("reds", 0)) + 1
