@@ -176,6 +176,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 		if out_idx == 0 and str(np2.position) != "GK":
 			continue
 		subs2.append({"minute": minute, "out": o_id, "in": i_id})
+		lineup2[out_idx] = i_id
 		used_out[o_id] = true
 		used_in[i_id] = true
 
@@ -195,12 +196,10 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 			var repl = null
 			if idx_inj == 0:
 				# Goalkeeper must be replaced by a goalkeeper when possible.
+				# Do not fall back to a non-GK: an outfield player in goal is invalid.
 				repl = _best_for_slots(_available_bench(world, club, lineup2), ["GK"], used_in.keys())
 				if repl == null:
-					for cand in _available_bench(world, club, lineup2):
-						if not used_in.has(str(cand.id)):
-							repl = cand
-							break
+					continue
 			else:
 				var want: Array = [slot] if slot != "" else []
 				var out_p = world.players.get(inj_id)
@@ -239,6 +238,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 				continue
 			var minute2 := clampi(int(s.get("minute", 60)), 46, 90)
 			subs2.append({"minute": minute2, "out": out_id2, "in": in_id2})
+			lineup2[idx2] = in_id2
 			used_out[out_id2] = true
 			used_in[in_id2] = true
 		if diff <= -1:
@@ -271,6 +271,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 								used_count += 1
 							elif used_count + subs2.size() < MAX_SUBS:
 								subs2.append({"minute": (58 if diff <= -2 else 62), "out": o_id3, "in": i_id3})
+								lineup2[weak_idx] = i_id3
 								used_out[o_id3] = true
 								used_in[i_id3] = true
 		elif diff >= 1:
@@ -294,6 +295,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 							var i_id4: String = str(best_def.id)
 							if o_id4 != "" and i_id4 != "" and o_id4 != i_id4 and not used_out.has(o_id4) and not used_in.has(o_id4) and not used_in.has(i_id4) and not used_out.has(i_id4) and not lineup2.has(i_id4) and _club_has_player(club, i_id4):
 								subs2.append({"minute": (74 if diff == 1 else 68), "out": o_id4, "in": i_id4})
+								lineup2[weak_att] = i_id4
 								used_out[o_id4] = true
 								used_in[i_id4] = true
 		else:
@@ -321,6 +323,7 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 								var i_id5: String = str(best_rep.id)
 								if o_id5 != "" and i_id5 != "" and o_id5 != i_id5 and not used_out.has(o_id5) and not used_in.has(o_id5) and not used_in.has(i_id5) and not used_out.has(i_id5) and not lineup2.has(i_id5) and _club_has_player(club, i_id5):
 									subs2.append({"minute": 66, "out": o_id5, "in": i_id5})
+									lineup2[weak_mid] = i_id5
 									used_out[o_id5] = true
 									used_in[i_id5] = true
 
