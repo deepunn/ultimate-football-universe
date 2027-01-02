@@ -183,7 +183,7 @@ static func start_match(world, home, away, rng, plans_in: Dictionary = {}) -> Di
 		}
 	hp1["weather"] = plans_in.get("weather", {})
 	# Referee personality: chosen per match, affects card/foul thresholds.
-	_referee = REFEREE_NAMES[rng.range_i(0, REFEREE_NAMES.size())]
+	_referee = REFEREE_NAMES[absi(hash(home.id + away.id)) % REFEREE_NAMES.size()]
 	var first = S.new()
 	var r1: Dictionary = first.run_half(world, home, away, rng, 0, hp1)
 	return {

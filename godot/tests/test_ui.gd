@@ -12,11 +12,16 @@ const UITheme = preload("res://scripts/ui/ui.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
 const Media = preload("res://scripts/core/media.gd")
 const Boardroom = preload("res://scripts/core/boardroom.gd")
+const StadiumCommercial = preload("res://scripts/core/stadium_commercial.gd")
 const Talks = preload("res://scripts/core/talks.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
 const ModManager = preload("res://scripts/core/mod_manager.gd")
 const HeroBackdrop = preload("res://scripts/ui/hero_backdrop.gd")
 const ClubCrest = preload("res://scripts/ui/club_crest.gd")
+const Medical = preload("res://scripts/core/medical.gd")
+const ClubHistory = preload("res://scripts/core/club_history.gd")
+const StatsHistory = preload("res://scripts/core/stats_history.gd")
+const ClubManagement = preload("res://scripts/core/club_management.gd")
 
 var _passed := 0
 var _failed := 0
@@ -658,12 +663,56 @@ func _run() -> void:
 	await _frames(2)
 	_check(cs._content.get_child_count() >= 3, "finances tab renders")
 
+	# Club & Fans tab: commercial, supporter and partner-club panels.
+	cs._show_tab("commercial")
+	await _frames(2)
+	_check(cs._content.get_child_count() >= 6, "club & fans tab renders supporters, stadium, partners and events")
+	cs._on_set_ticket_price(20)
+	await _frames(2)
+	_check(StadiumCommercial.ticket_price(app.career) == 20 and cs._club_notice != "", "ticket price can be changed from the club & fans tab")
+	cs._on_set_ticket_price(10)
+	await _frames(2)
+	var mem_before: bool = StadiumCommercial.memberships_enabled(app.career)
+	cs._on_toggle_memberships()
+	await _frames(2)
+	_check(StadiumCommercial.memberships_enabled(app.career) != mem_before, "membership programme can be toggled from the club & fans tab")
+	cs._on_toggle_memberships()
+	await _frames(2)
+	_check(StadiumCommercial.memberships_enabled(app.career) == mem_before, "membership toggle can be reverted")
+
+	# Medical centre: workload report and rehab through core from the career.
+	var med_summary := Medical.summary(app.career.world, app.career)
+	_check(med_summary is Dictionary and med_summary.has("injured"), "medical summary is callable from career")
+	var wl := Medical.workload_report(app.career.world, app.career)
+	_check(wl is Array, "medical workload report returns an array")
+
+	# Club history: rivals and season archive render through core.
+	var rivals := ClubHistory.rivals(app.career.world, app.career)
+	_check(rivals.size() > 0, "club history rivals are available from career")
+	var hist_entry := ClubHistory.archive_season(app.career.world, app.career, app.career.league_table(), 1, str(app.career.current_club().name))
+	_check(hist_entry.has("position") and hist_entry.has("champion"), "season archive entry carries position and champion")
+	_check(int(ClubHistory.seasons(app.career).size()) >= 1, "club history seasons persist")
+
+	# Stats history: archive and comparison.
+	var stats_entry := StatsHistory.archive_season(app.career.world, app.career, app.career.league_table(), 1, str(app.career.current_club().name))
+	_check(stats_entry.has("pts") and stats_entry.has("position"), "stats history season entry carries points and position")
+	var comp := StatsHistory.compare(app.career, 1, 2)
+	_check(comp is Dictionary, "stats comparison returns a dictionary")
+
+	# Club management: chairman, board members and TD shortlist.
+	var chairman := ClubManagement.chairman(app.career)
+	_check(chairman.has("name") and str(chairman.get("name", "")) != "", "club management chairman is seeded")
+	var members := ClubManagement.board_members(app.career)
+	_check(members.size() == 4, "club management board members are seeded")
+	var cands := ClubManagement.td_candidates(app.career.world, app.career, 3)
+	_check(cands.size() > 0, "club management TD candidates are shortlisted")
+
 	# Smartphone apps.
 	cs._on_phone()
 	await _frames(2)
 	var ph = app.current_screen
 	_check(ph.get("_body") != null, "phone screen opens")
-	for phone_app in ["messages", "news", "bank", "calendar", "contacts", "social", "table", "settings"]:
+	for phone_app in ["messages", "news", "bank", "calendar", "contacts", "social", "table", "settings", "casino", "manager"]:
 		ph._open_app(phone_app)
 		await _frames(1)
 		_check(ph._body.get_child_count() > 0, "phone app %s renders content" % phone_app)

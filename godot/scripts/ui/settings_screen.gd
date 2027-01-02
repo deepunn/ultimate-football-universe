@@ -56,7 +56,7 @@ func _ready() -> void:
 		if is_instance_valid(root) and is_instance_valid(scroll):
 			root.custom_minimum_size.x = maxf(0.0, scroll.size.x)
 	)
-	var version_text := "v" + str(ProjectSettings.get_setting("application/config/version", "1.2.6")) + "  ·  Godot 4.8"
+	var version_text := "v" + str(ProjectSettings.get_setting("application/config/version", "1.3")) + "  ·  Godot 4.8"
 	if narrow:
 		var top_row := UI.hbox(8)
 		root.add_child(top_row)

@@ -18,10 +18,18 @@ const Cup = preload("res://scripts/core/cup.gd")
 const Continental = preload("res://scripts/core/continental.gd")
 const DbEditor = preload("res://scripts/core/db_editor.gd")
 const ModManager = preload("res://scripts/core/mod_manager.gd")
+const Medical = preload("res://scripts/core/medical.gd")
+const ClubHistory = preload("res://scripts/core/club_history.gd")
+const StatsHistory = preload("res://scripts/core/stats_history.gd")
+const ClubManagement = preload("res://scripts/core/club_management.gd")
 const Staff = preload("res://scripts/core/staff.gd")
 const Instructions = preload("res://scripts/core/instructions.gd")
 const PlayerRealism = preload("res://scripts/core/player_realism.gd")
 const YouthCompetitions = preload("res://scripts/core/youth_competitions.gd")
+const Fans = preload("res://scripts/core/fans.gd")
+const StadiumCommercial = preload("res://scripts/core/stadium_commercial.gd")
+const PartnerClubs = preload("res://scripts/core/partner_clubs.gd")
+const SpecialEvents = preload("res://scripts/core/special_events.gd")
 const Responsive = preload("res://scripts/ui/responsive.gd")
 const ClubCrest = preload("res://scripts/ui/club_crest.gd")
 
@@ -60,6 +68,7 @@ var _editor_selected := ""
 var _editor_notice := ""
 var _editor_fields := {}
 var _mods_notice := ""
+var _club_notice := ""
 
 
 func build(app) -> Control:
@@ -180,6 +189,7 @@ func _ready() -> void:
 	_add_nav(nav, "training", "Training")
 	_add_nav(nav, "finances", "Finances")
 	_add_nav(nav, "boardroom", "Boardroom")
+	_add_nav(nav, "commercial", "Club & Fans")
 	_add_nav(nav, "staff", "Staff")
 	_add_nav(nav, "table", "League Table")
 	_add_nav(nav, "media", "Media & Press")
@@ -311,6 +321,8 @@ func _show_tab(key: String) -> void:
 			_board_notice = ""
 		if key != "staff" and _tab == "staff":
 			_staff_notice = ""
+		if key != "commercial" and _tab == "commercial":
+			_club_notice = ""
 	_tab = key
 	_refresh_nav()
 	if _layout_mode == "phone" and _sidebar_panel != null:
@@ -332,6 +344,8 @@ func _show_tab(key: String) -> void:
 			_build_finances()
 		"boardroom":
 			_build_board()
+		"commercial":
+			_build_commercial()
 		"staff":
 			_build_staff()
 		"table":
@@ -843,7 +857,7 @@ func _show_player(player_id: String) -> void:
 	top.add_child(UI.label(I18N.tr2("PLAYER PROFILE", "OYUNCU PROFİLİ"), 22, UI.GOLD, true))
 	top.add_child(UI.spacer())
 	if p.club_id == _career.club_id:
-		var sell_info: Dictionary = Transfers.can_sell(_career.world, _career.current_club(), p.id)
+		var sell_info: Dictionary = Transfers.can_sell(_career.world, _career.current_club(), p.id, _career)
 		var sell_fee: int = int(sell_info.get("fee", Transfers.sell_fee(p)))
 		var sell_btn := UI.button(I18N.tr2("SELL · %s" % UI.money(sell_fee), "SAT · %s" % UI.money(sell_fee)), Callable(self, "_on_sell_player").bind(p.id), false, 42)
 		var sell_reason := ""
@@ -1157,7 +1171,7 @@ func _on_buy_player(player_id: String) -> void:
 		return
 	var seller = _career.world.clubs.get(p.club_id)
 	var seller_name: String = seller.name if seller != null else "Free agent"
-	var res: Dictionary = Transfers.buy_player(_career.world, club, player_id)
+	var res: Dictionary = Transfers.buy_player(_career.world, club, player_id, _career)
 	if res["ok"]:
 		_transfer_notice = "Signed %s from %s for %s." % [p.full_name(), seller_name, UI.money(int(res["fee"]))]
 		_career.add_news("Transfer: %s signed from %s for %s." % [p.full_name(), seller_name, UI.money(int(res["fee"]))])
@@ -1224,7 +1238,7 @@ func _on_sell_player(player_id: String) -> void:
 		_refresh_sidebar()
 		_show_tab("squad")
 		return
-	var res: Dictionary = Transfers.sell_player(_career.world, club, player_id)
+	var res: Dictionary = Transfers.sell_player(_career.world, club, player_id, _career)
 	if res["ok"]:
 		_transfer_notice = "Sold %s to %s for %s." % [p.full_name(), res["buyer"].name, UI.money(int(res["fee"]))]
 		_career.add_news("Transfer: %s sold to %s for %s." % [p.full_name(), res["buyer"].name, UI.money(int(res["fee"]))])
@@ -1275,7 +1289,7 @@ func _on_submit_bid() -> void:
 		return
 	var seller = _career.world.clubs.get(p.club_id)
 	var seller_name: String = seller.name if seller != null else "Free agent"
-	var res: Dictionary = Transfers.submit_bid(_career.world, club, _bid_player_id, _bid_fee, _bid_wage)
+	var res: Dictionary = Transfers.submit_bid(_career.world, club, _bid_player_id, _bid_fee, _bid_wage, _career)
 	match str(res.get("status", "rejected")):
 		"accepted":
 			var fee: int = int(res["fee"])
@@ -1597,7 +1611,7 @@ func _build_transfers() -> void:
 		var p = entry["player"]
 		var fee: int = int(entry["fee"])
 		var seller = _career.world.clubs.get(p.club_id)
-		var check: Dictionary = Transfers.can_buy(_career.world, club, p)
+		var check: Dictionary = Transfers.can_buy(_career.world, club, p, _career)
 		var row_panel := UI.panel(UI.SURFACE, 8, 10)
 		_content.add_child(row_panel)
 		var h := UI.hbox(10)
@@ -2025,6 +2039,269 @@ func _analytics_heatmap(title: String, grid: Array) -> PanelContainer:
 
 func fmt_num(v: float) -> String:
 	return "%.2f" % float(v)
+# ---------------------------------------------------------------- Club & Fans
+
+func _build_commercial() -> void:
+	var club = _career.current_club()
+	var head := UI.hbox(12)
+	_content.add_child(head)
+	head.add_child(UI.label(I18N.tr2("CLUB & FANS", "KULÜP VE TARAFTAR"), 26, UI.GOLD, true))
+	head.add_child(UI.label(I18N.tr2("Stadium commercial operations, supporter groups and partner clubs.", "Stadyum gelirleri, taraftar grupları ve iş ortağı kulüpler."), 14, UI.MUTED))
+	if _club_notice != "":
+		var notice_panel := UI.panel(UI.SURFACE2, 10, 12, UI.OUTLINE)
+		_content.add_child(notice_panel)
+		notice_panel.add_child(UI.wrapped_label(_club_notice, 15, UI.GOLD))
+
+	var bd: Dictionary = StadiumCommercial.matchday_breakdown(_career)
+	var sat: int = Fans.satisfaction(_career)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	_content.add_child(grid)
+	var fc := _stat_card(I18N.tr2("FAN SATISFACTION", "TARAFTAR MEMNUNİYETİ"), "%d%%" % sat, I18N.tr2("Fan confidence %d%%" % int(club.fan_confidence), "Taraftar güveni %%%d" % int(club.fan_confidence)))
+	(fc.get_child(0) as VBoxContainer).add_child(UI.progress(sat, UI.GREEN_LIGHT))
+	grid.add_child(fc)
+	grid.add_child(_stat_card(I18N.tr2("HOME ATTENDANCE", "İÇ SAHA SEYİRCİSİ"), "%d / %d" % [int(bd["attendance"]), int(bd["capacity"])], I18N.tr2("Ticket price €%d  ·  demand %d%%" % [int(bd["ticket_price"]), int(round(float(bd["occupancy"]) * 100.0))], "Bilet fiyatı €%d  ·  talep %%%d" % [int(bd["ticket_price"]), int(round(float(bd["occupancy"]) * 100.0))])))
+	grid.add_child(_stat_card(I18N.tr2("MATCHDAY REVENUE", "MAÇ GÜNÜ GELİRİ"), UI.money(int(bd["total"])), I18N.tr2("Gate %s + VIP %s + shop %s" % [UI.money(int(bd["gate"])), UI.money(int(bd["vip"])), UI.money(int(bd["shop"]))], "Gişe %s + VIP %s + mağaza %s" % [UI.money(int(bd["gate"])), UI.money(int(bd["vip"])), UI.money(int(bd["shop"]))])))
+
+	# Supporter groups and tifo.
+	_content.add_child(UI.label(I18N.tr2("SUPPORTER GROUPS", "TARAFTAR GRUPLARI"), 12, UI.MUTED, true))
+	var fan_panel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	_content.add_child(fan_panel)
+	var fv := UI.vbox(8)
+	fan_panel.add_child(fv)
+	var fstate: Dictionary = Fans.ensure(_career)
+	for g in fstate.get("groups", []):
+		if not (g is Dictionary):
+			continue
+		var grow := UI.hbox(10)
+		fv.add_child(grow)
+		var gl := UI.label(str(g.get("name", "")), 14, UI.TEXT, true)
+		gl.custom_minimum_size = Vector2(200, 0)
+		grow.add_child(gl)
+		var mood: int = clampi(int(g.get("mood", 50)), 0, 100)
+		var gbar := UI.progress(mood, UI.GOLD if mood >= 50 else UI.RED)
+		gbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grow.add_child(gbar)
+		var gv := UI.label("%d%%  ·  %s %d" % [mood, I18N.tr2("influence", "etki"), int(g.get("influence", 0))], 12, UI.MUTED)
+		gv.custom_minimum_size = Vector2(130, 0)
+		gv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		grow.add_child(gv)
+	var protests: Array = Fans.active_protests(_career)
+	if not protests.is_empty():
+		fv.add_child(UI.wrapped_label(I18N.tr2("Active protest: %s  ·  %d week(s) remaining" % [str(protests[0].get("reason", "Supporter protest")), int(protests[0].get("weeks_left", 0))], "Aktif protesto: %s  ·  %d hafta kaldı" % [str(protests[0].get("reason", "Taraf protestosu")), int(protests[0].get("weeks_left", 0))]), 13, UI.RED))
+	var tifo: Dictionary = Fans.active_tifo(_career)
+	if not tifo.is_empty():
+		fv.add_child(UI.label(I18N.tr2("Prepared display: %s (next home match)" % str(tifo.get("label", "Tifo")), "Hazırlanan gösteri: %s (sıradaki iç saha maçı)" % str(tifo.get("label", "Tifo"))), 13, UI.GOLD))
+	var tifo_row := UI.hbox(8)
+	fv.add_child(tifo_row)
+	for style in Fans.TIFO_STYLES.keys():
+		var tifodef: Dictionary = Fans.TIFO_STYLES[style]
+		var tbtn := UI.small_button("%s  ·  %s" % [str(tifodef["label"]), UI.money(int(tifodef["cost"]))], Callable(self, "_on_organize_tifo").bind(str(style)))
+		tbtn.disabled = not Fans.active_tifo(_career).is_empty() or sat < 50 or int(club.budget) < int(tifodef["cost"])
+		tifo_row.add_child(tbtn)
+
+	# Commercial facilities and ticket pricing.
+	_content.add_child(UI.label(I18N.tr2("STADIUM COMMERCIAL", "STADYUM TİCARİ ALANLARI"), 12, UI.MUTED, true))
+	var price_panel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	_content.add_child(price_panel)
+	var pv := UI.vbox(8)
+	price_panel.add_child(pv)
+	var ph := UI.hbox(10)
+	pv.add_child(ph)
+	ph.add_child(UI.label(I18N.tr2("TICKET PRICE", "BİLET FİYATI"), 12, UI.MUTED, true))
+	ph.add_child(UI.spacer())
+	ph.add_child(UI.label("€%d  ·  %s %d%%" % [StadiumCommercial.ticket_price(_career), I18N.tr2("demand", "talep"), int(round(StadiumCommercial.attendance_factor(_career) * 100.0))], 14, UI.GOLD, true))
+	var p_row := UI.hbox(8)
+	pv.add_child(p_row)
+	for price in [10, 20, 30, 50]:
+		var pb := UI.small_button("€%d" % price, Callable(self, "_on_set_ticket_price").bind(price))
+		pb.disabled = StadiumCommercial.ticket_price(_career) == price
+		p_row.add_child(pb)
+	var mem_on: bool = StadiumCommercial.memberships_enabled(_career)
+	p_row.add_child(UI.small_button(I18N.tr2("MEMBERSHIPS: ON", "ÜYELİK: AÇIK") if mem_on else I18N.tr2("MEMBERSHIPS: OFF", "ÜYELİK: KAPALI"), Callable(self, "_on_toggle_memberships")))
+	pv.add_child(UI.label(I18N.tr2("Membership income %s per home match  ·  operating costs %s per week" % [UI.money(int(bd["membership"])), UI.money(StadiumCommercial.operating_costs(_career))], "Üyelik geliri maç başına %s  ·  işletme gideri haftada %s" % [UI.money(int(bd["membership"])), UI.money(StadiumCommercial.operating_costs(_career))]), 12, UI.MUTED))
+
+	for key in StadiumCommercial.FACILITIES.keys():
+		var def: Dictionary = StadiumCommercial.FACILITIES[key]
+		var lv: int = StadiumCommercial.level(_career, key)
+		var check: Dictionary = StadiumCommercial.can_upgrade(_career, key)
+		var cost: int = int(check.get("cost", StadiumCommercial.upgrade_cost(_career, key)))
+		var fpanel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+		_content.add_child(fpanel)
+		var frow := UI.hbox(14)
+		fpanel.add_child(frow)
+		var fcol := UI.vbox(4)
+		fcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		frow.add_child(fcol)
+		var trow := UI.hbox(10)
+		fcol.add_child(trow)
+		trow.add_child(UI.label(str(def["label"]), 17, UI.TEXT, true))
+		trow.add_child(UI.label("Lv %d / %d" % [lv, StadiumCommercial.MAX_LEVEL], 13, UI.GOLD if lv > 0 else UI.MUTED, true))
+		fcol.add_child(UI.label(str(def["desc"]), 13, UI.MUTED))
+		if lv >= StadiumCommercial.MAX_LEVEL:
+			fcol.add_child(UI.label(I18N.tr2("Fully upgraded", "Tam geliştirildi"), 12, UI.GREEN_LIGHT))
+		elif not bool(check["ok"]):
+			fcol.add_child(UI.label(str(check["reason"]), 12, UI.RED))
+		else:
+			fcol.add_child(UI.label(I18N.tr2("Next level: %s  ·  +%s / week" % [UI.money(cost), UI.money(int(def.get("weekly_cost", 0)))], "Sonraki seviye: %s  ·  +%s / hafta" % [UI.money(cost), UI.money(int(def.get("weekly_cost", 0)))]), 12, UI.GREEN_LIGHT))
+		var ubtn := UI.button(I18N.tr2("UPGRADE  ·  %s" % UI.money(cost), "GELİŞTİR  ·  %s" % UI.money(cost)) if lv < StadiumCommercial.MAX_LEVEL else I18N.tr2("MAX LEVEL", "MAKS SEVİYE"), Callable(self, "_on_upgrade_commercial").bind(str(key)), false, 44)
+		ubtn.custom_minimum_size = Vector2(200, 44)
+		ubtn.disabled = not bool(check["ok"])
+		frow.add_child(ubtn)
+
+	# Partner clubs.
+	_content.add_child(UI.label(I18N.tr2("PARTNER CLUBS", "İŞ ORTAĞI KULÜPLER"), 12, UI.MUTED, true))
+	var active_partners: Array = PartnerClubs.active_partners(_career)
+	var ppanel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	_content.add_child(ppanel)
+	var ppv := UI.vbox(8)
+	ppanel.add_child(ppv)
+	if active_partners.is_empty():
+		ppv.add_child(UI.label(I18N.tr2("No active partnership agreements.", "Aktif ortaklık anlaşması yok."), 13, UI.MUTED))
+	else:
+		for item in active_partners:
+			var prow := UI.hbox(10)
+			ppv.add_child(prow)
+			var pcol := UI.vbox(2)
+			pcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			prow.add_child(pcol)
+			pcol.add_child(UI.label("%s  ·  %s" % [str(item.get("club_name", "")), str(item.get("kind_label", item.get("kind", "")))], 14, UI.TEXT, true))
+			pcol.add_child(UI.label(I18N.tr2("%d season(s) left  ·  %s / week" % [PartnerClubs.seasons_left(_career, item), UI.money(int(item.get("weekly_income", 0)))], "%d sezon kaldı  ·  %s / hafta" % [PartnerClubs.seasons_left(_career, item), UI.money(int(item.get("weekly_income", 0)))]), 12, UI.MUTED))
+			prow.add_child(UI.small_button(I18N.tr2("RENEW", "YENİLE"), Callable(self, "_on_partner_renew").bind(str(item.get("club_id", "")))))
+			prow.add_child(UI.small_button(I18N.tr2("END", "BİTİR"), Callable(self, "_on_partner_terminate").bind(str(item.get("club_id", "")))))
+	var cands: Array = PartnerClubs.candidates(_career.world, _career, 3)
+	if not cands.is_empty():
+		ppv.add_child(UI.divider())
+		ppv.add_child(UI.label(I18N.tr2("SHORTLISTED CLUBS", "KISA LİSTE"), 12, UI.MUTED, true))
+		for cand in cands:
+			var crow := UI.vbox(3)
+			ppv.add_child(crow)
+			crow.add_child(UI.label("%s  ·  %s %d" % [str(cand.get("club_name", "")), I18N.tr2("reputation", "itibar"), int(cand.get("reputation", 0))], 14, UI.TEXT, true))
+			var btns := UI.hbox(6)
+			crow.add_child(btns)
+			for kind in PartnerClubs.KINDS.keys():
+				var kdef: Dictionary = PartnerClubs.KINDS[kind]
+				var fee: int = int(cand.get("fees", {}).get(kind, PartnerClubs.setup_fee(_career, str(cand.get("club_id", "")), str(kind))))
+				var pbtn := UI.small_button("%s  %s" % [str(kdef["label"]), UI.money(fee)], Callable(self, "_on_partner_propose").bind(str(cand.get("club_id", "")), str(kind)))
+				pbtn.disabled = active_partners.size() >= PartnerClubs.MAX_ACTIVE or int(club.budget) < fee or int(club.board_confidence) < PartnerClubs.MIN_BOARD_CONFIDENCE
+				btns.add_child(pbtn)
+
+	if not _career.special_events.is_empty():
+		var epanel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+		_content.add_child(epanel)
+		var ev := UI.vbox(6)
+		epanel.add_child(ev)
+		ev.add_child(UI.label(I18N.tr2("RECENT CLUB EVENTS", "SON KULÜP OLAYLARI"), 12, UI.MUTED, true))
+		for entry in _career.special_events.slice(0, 8):
+			if entry is Dictionary:
+				ev.add_child(UI.wrapped_label("%s  ·  %s" % [str(entry.get("date", "")), str(entry.get("text", ""))], 12, UI.MUTED))
+
+	# ---------------------------------------------------------------- Medical centre (workload & rehab)
+	_content.add_child(UI.label(I18N.tr2("MEDICAL CENTRE", "TIBBI MERKEZ"), 12, UI.MUTED, true))
+	var mpanel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	_content.add_child(mpanel)
+	var mv := UI.vbox(6)
+	mpanel.add_child(mv)
+	var msum: Dictionary = Medical.summary(_career.world, _career)
+	mv.add_child(UI.label(I18N.tr2("Injured %d  ·  High workload risk %d  ·  Active treatments %d" % [
+		int(msum.get("injured", 0)), int(msum.get("high_risk", 0)), int(msum.get("treatments", 0))], "Yaralı %d  ·  Yüksek iş yükü riski %d  ·  Aktif tedavi %d" % [
+		int(msum.get("injured", 0)), int(msum.get("high_risk", 0)), int(msum.get("treatments", 0))]), 13, UI.MUTED))
+	var wl: Array = Medical.workload_report(_career.world, _career)
+	for row in wl.slice(0, 4):
+		if row is Dictionary:
+			var mrow := UI.hbox(8)
+			mv.add_child(mrow)
+			mrow.add_child(UI.label(str(row.get("name", "-")), 13, UI.TEXT, true))
+			mrow.add_child(UI.spacer())
+			mrow.add_child(UI.label(I18N.tr2("fitness %d  ·  risk %d%%" % [int(row.get("fitness", 0)), int(round(float(row.get("risk", 0)) * 100.0))], "form %d  ·  risk %%%d" % [int(row.get("fitness", 0)), int(round(float(row.get("risk", 0)) * 100.0))]), 12, UI.MUTED))
+
+	# ---------------------------------------------------------------- Club history (rivals & records)
+	_content.add_child(UI.label(I18N.tr2("CLUB HISTORY", "KULÜP TARİHÇESİ"), 12, UI.MUTED, true))
+	var hpanel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	_content.add_child(hpanel)
+	var hv := UI.vbox(6)
+	hpanel.add_child(hv)
+	var rivals: Array = ClubHistory.rivals(_career.world, _career)
+	var rival_names: Array = []
+	for r in rivals:
+		if r is Dictionary:
+			rival_names.append(str(r.get("club_name", "")))
+	hv.add_child(UI.label(I18N.tr2("Rivals: %s" % ", ".join(rival_names), "Rakip(ler): %s" % ", ".join(rival_names)), 13, UI.MUTED))
+	var rec: Dictionary = ClubHistory.records(_career)
+	hv.add_child(UI.label(I18N.tr2("Best finish %d  ·  Titles %d  ·  Highest points %d" % [
+		int(rec.get("best_finish", 0)), int(rec.get("titles", 0)), int(rec.get("highest_points", 0))], "En iyi sıralama %d  ·  Şampiyonluk %d  ·  En yüksek puan %d" % [
+		int(rec.get("best_finish", 0)), int(rec.get("titles", 0)), int(rec.get("highest_points", 0))]), 13, UI.MUTED))
+
+	# ---------------------------------------------------------------- Stats history (archived seasons)
+	_content.add_child(UI.label(I18N.tr2("STATS HISTORY", "İSTATİSTİK TARİHÇESİ"), 12, UI.MUTED, true))
+	var spanel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	_content.add_child(spanel)
+	var sv := UI.vbox(6)
+	spanel.add_child(sv)
+	var ssum: Dictionary = StatsHistory.summary(_career)
+	sv.add_child(UI.label(I18N.tr2("Seasons archived %d  ·  Best finish %d  ·  Titles %d" % [
+		int(ssum.get("seasons_archived", 0)), int(ssum.get("best_finish", 0)), int(ssum.get("titles", 0))], "Arşivlenen sezon %d  ·  En iyi sıralama %d  ·  Şampiyonluk %d" % [
+		int(ssum.get("seasons_archived", 0)), int(ssum.get("best_finish", 0)), int(ssum.get("titles", 0))]), 13, UI.MUTED))
+
+	# ---------------------------------------------------------------- Club management (chairman, board, TD)
+	_content.add_child(UI.label(I18N.tr2("CLUB MANAGEMENT", "KULÜP YÖNETİMİ"), 12, UI.MUTED, true))
+	var cpanel := UI.panel(UI.SURFACE, 12, 14, UI.OUTLINE)
+	_content.add_child(cpanel)
+	var cv := UI.vbox(6)
+	cpanel.add_child(cv)
+	var chairman: Dictionary = ClubManagement.chairman(_career)
+	cv.add_child(UI.label(I18N.tr2("Chairman: %s" % str(chairman.get("name", "-")), "Başkan: %s" % str(chairman.get("name", "-"))), 13, UI.MUTED))
+	var members: Array = ClubManagement.board_members(_career)
+	cv.add_child(UI.label(I18N.tr2("Board members: %d" % members.size(), "Yönetim üyesi: %d" % members.size()), 13, UI.MUTED))
+	var has_td: bool = ClubManagement.has_td(_career)
+	cv.add_child(UI.label(I18N.tr2("Technical director: %s" % (I18N.tr2("appointed", "atadı") if has_td else I18N.tr2("none", "yok")), "Teknik direktör: %s" % (I18N.tr2("atadı", "atadı") if has_td else I18N.tr2("yok", "yok"))), 13, UI.MUTED))
+
+
+func _on_organize_tifo(style: String) -> void:
+	var res: Dictionary = Fans.organize_tifo(_career, style)
+	_club_notice = str(res.get("text", "")) if bool(res.get("ok", false)) else str(res.get("reason", "Could not organise display."))
+	_show_tab("commercial")
+
+
+func _on_set_ticket_price(price: int) -> void:
+	var res: Dictionary = StadiumCommercial.set_ticket_price(_career, price)
+	_club_notice = I18N.tr2("Ticket price set to €%d." % price, "Bilet fiyatı €%d olarak ayarlandı." % price) if bool(res.get("ok", false)) else str(res.get("reason", "Ticket price rejected."))
+	_show_tab("commercial")
+
+
+func _on_toggle_memberships() -> void:
+	var enable: bool = not StadiumCommercial.memberships_enabled(_career)
+	var res: Dictionary = StadiumCommercial.set_memberships_enabled(_career, enable)
+	_club_notice = (I18N.tr2("Membership programme launched.", "Üyelik programı başlatıldı.") if enable else I18N.tr2("Membership programme closed.", "Üyelik programı kapatıldı.")) if bool(res.get("ok", false)) else str(res.get("reason", "Could not change memberships."))
+	_show_tab("commercial")
+
+
+func _on_upgrade_commercial(key: String) -> void:
+	var res: Dictionary = StadiumCommercial.upgrade_facility(_career, key)
+	_club_notice = str(res.get("text", "")) if bool(res.get("ok", false)) else str(res.get("reason", "Upgrade rejected."))
+	_show_tab("commercial")
+
+
+func _on_partner_propose(club_id: String, kind: String) -> void:
+	var res: Dictionary = PartnerClubs.propose(_career, club_id, kind, 2)
+	_club_notice = str(res.get("text", "")) if bool(res.get("ok", false)) else str(res.get("reason", "Partnership rejected."))
+	_show_tab("commercial")
+
+
+func _on_partner_renew(club_id: String) -> void:
+	var res: Dictionary = PartnerClubs.renew(_career, club_id, 2)
+	_club_notice = str(res.get("text", "")) if bool(res.get("ok", false)) else str(res.get("reason", "Renewal rejected."))
+	_show_tab("commercial")
+
+
+func _on_partner_terminate(club_id: String) -> void:
+	var res: Dictionary = PartnerClubs.terminate(_career, club_id)
+	_club_notice = str(res.get("text", "")) if bool(res.get("ok", false)) else str(res.get("reason", "Termination rejected."))
+	_show_tab("commercial")
+
+
 # ---------------------------------------------------------------- Table
 
 func _build_table() -> void:

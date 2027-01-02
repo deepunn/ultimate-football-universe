@@ -237,7 +237,6 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 				continue
 			var minute2 := clampi(int(s.get("minute", 60)), 46, 90)
 			subs2.append({"minute": minute2, "out": out_id2, "in": in_id2})
-			lineup2[idx2] = in_id2
 			used_out[out_id2] = true
 			used_in[in_id2] = true
 		if diff <= -1:
@@ -256,10 +255,10 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 			if best_att != null and used_count + subs2.size() < MAX_SUBS:
 				var weak_idx: int = _weakest_index(world, lineup2, slots, ["DEF", "MID"], used_out)
 				if weak_idx > 0:
-					var weak = world.players[lineup2[weak_idx]]
+					var weak = world.players.get(lineup2[weak_idx])
 					if weak != null and int(best_att.overall) + 4 >= int(weak.overall):
-						var o_id3: String = str(lineup2[weak_idx])
 						var i_id3: String = str(best_att.id)
+						var o_id3: String = str(lineup2[weak_idx])
 						if o_id3 != "" and i_id3 != "" and o_id3 != i_id3 and not used_out.has(o_id3) and not used_in.has(o_id3) and not used_in.has(i_id3) and not used_out.has(i_id3) and not lineup2.has(i_id3) and _club_has_player(club, i_id3):
 							if used_count < MAX_SUBS and ht_subs.size() < 2 and used_count + subs2.size() < MAX_SUBS:
 								# Half-time attacking switch when chasing feels natural.
@@ -283,10 +282,8 @@ static func halftime(world, club, side: String, goals_for: int, goals_against: i
 				var best_def = _best_for_slots(_available_bench(world, club, lineup2), ["DC", "DL", "DR", "DM", "MC"], used_in.keys())
 				var weak_att: int = _weakest_index(world, lineup2, slots, ["ATT"], used_out)
 				if best_def != null and weak_att > 0:
-					var weak2 = world.players[lineup2[weak_att]]
+					var weak2 = world.players.get(lineup2[weak_att])
 					if weak2 != null:
-						# Hold a narrow lead with a like-for-like quality defender;
-						# only shut up shop harder when clearly ahead.
 						var threshold: int = 8 if diff == 1 else 4
 						if int(best_def.overall) + threshold >= int(weak2.overall):
 							var o_id4: String = str(lineup2[weak_att])

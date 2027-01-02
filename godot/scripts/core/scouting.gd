@@ -1,5 +1,6 @@
 extends RefCounted
 const Staff = preload("res://scripts/core/staff.gd")
+const PartnerClubs = preload("res://scripts/core/partner_clubs.gd")
 ## Scouting: send scouts to watch transfer targets. After two match weeks a
 ## report arrives with estimated ability ranges; accuracy depends on scout
 ## quality and the player's age (younger players are harder to judge, so their
@@ -129,7 +130,7 @@ static func _make_report(world, career, player_id: String) -> Dictionary:
 	var seed_value: int = int(world.seed_value)
 	# Use a stable hash so report generation is deterministic across engine versions.
 	var rng = Rng.new(seed_value * 97 + _stable_hash(str(player_id)) * 31 + season * 17 + round_index * 7)
-	var q: int = clampi(int(career.scout_quality) + Staff.scouting_bonus(career), 20, 95)
+	var q: int = clampi(int(career.scout_quality) + Staff.scouting_bonus(career) + PartnerClubs.scouting_bonus(career), 20, 95)
 	var spread: int = maxi(1, int(round(6.0 - float(q) * 0.045)))
 	var overall: int = clampi(int(p.overall), 1, 99)
 	var potential: int = clampi(int(p.potential), overall, 99)

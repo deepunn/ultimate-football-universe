@@ -148,6 +148,7 @@ var _last_carrier_idx := -1
 var _font: Font
 var _scale := 10.0
 var _origin := Vector2.ZERO
+var _teto_easter_egg := false
 
 
 func setup(world, result: Dictionary) -> void:
@@ -161,6 +162,9 @@ func setup(world, result: Dictionary) -> void:
 	_away_alt = Color("111111")
 	var home = world.clubs.get(result.get("home_id", "")) if world != null else null
 	var away = world.clubs.get(result.get("away_id", "")) if world != null else null
+	# Kasane Teto Easter egg: a fan in a fixed tribune seat with a banner when
+	# Fenerbahçe play. Purely presentational and never changes match state.
+	_teto_easter_egg = _is_fenerbahce_club(home) or _is_fenerbahce_club(away)
 	if home != null:
 		_home_color = _hex(home.primary_color, _home_color)
 		_home_alt = _hex(home.secondary_color, Color.WHITE)
@@ -1015,6 +1019,7 @@ func _draw() -> void:
 	_draw_players()
 	_draw_ball()
 	_draw_weather()
+	_draw_teto_easter_egg()
 	_draw_overlay()
 	if _vignette_tex != null:
 		draw_texture_rect(_vignette_tex, bg, false)
@@ -1846,6 +1851,79 @@ func _draw_weather() -> void:
 			draw_circle(Vector2(x2, y2), fr, Color(0.95, 0.97, 1.0, 0.50 * snow))
 	if fog > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.82, 0.86, 0.90, 0.13 * fog))
+
+
+func _is_fenerbahce_club(club) -> bool:
+	if club == null:
+		return false
+	var nm: String = str(club.name).to_lower()
+	return nm.contains("fenerbah") or nm.contains("fenerbahce")
+
+
+func _draw_teto_easter_egg() -> void:
+	## Fixed-seat tribune fan (2.5D overlay drawn on the stand): red twin-tail
+	## hair, unique dark/red outfit and a Fenerbahçe scarf, next to the
+	## "ERDEM'İ SEVİYORUZ" banner. Drawn only on 2D match surface/presentation
+	## and does not touch simulation or result data.
+	if not _teto_easter_egg:
+		return
+	var tl := _screen(Vector2(-HALF_W, -HALF_L))
+	var br := _screen(Vector2(HALF_W, HALF_L))
+	var pitch := Rect2(tl, br - tl)
+	var banner_w := 184.0
+	var banner_h := 24.0
+	var base_x: float = clampf(pitch.position.x - 152.0, 10.0, maxf(10.0, size.x - banner_w - 52.0))
+	var base_y: float = clampf(pitch.position.y - 74.0, 10.0, maxf(10.0, size.y - 96.0))
+	if size.x <= 0.0 or size.y <= 0.0:
+		return
+	base_x = minf(base_x, maxf(10.0, size.x - banner_w - 16.0))
+	base_y = minf(base_y, maxf(10.0, size.y - 70.0))
+	var wave: float = 0.0 if reduced_motion else sin(_time * 3.0) * 1.5
+	# Fixed tribune seat.
+	var seat := Rect2(base_x, base_y + 36.0, 40.0, 34.0)
+	draw_rect(seat, Color(0.08, 0.11, 0.16, 0.92))
+	draw_rect(seat, Color(0.75, 0.80, 0.90, 0.45), false, 1.0)
+	draw_rect(Rect2(seat.position.x + 5.0, seat.position.y + 4.0, 30.0, 6.0), Color(0.42, 0.48, 0.60, 0.75))
+	# Teto chibi: red twin tails and ahoge, unique dark outfit with red trim.
+	var cx: float = base_x + 20.0
+	var cy: float = base_y + 52.0
+	var hair := Color(0.86, 0.18, 0.22)
+	var hair_dark := Color(0.55, 0.08, 0.12)
+	draw_circle(Vector2(cx - 12.0, cy + 2.0), 6.0, hair_dark)
+	draw_circle(Vector2(cx + 12.0, cy + 2.0), 6.0, hair_dark)
+	draw_circle(Vector2(cx - 10.0, cy), 4.8, hair)
+	draw_circle(Vector2(cx + 10.0, cy), 4.8, hair)
+	draw_circle(Vector2(cx - 13.0, cy + 11.0), 4.0, hair)
+	draw_circle(Vector2(cx + 13.0, cy + 11.0), 4.0, hair)
+	# Outfit / shoulders (dark uniform with red piping, not a club kit).
+	draw_rect(Rect2(cx - 11.0, cy + 10.0, 22.0, 12.0), Color(0.12, 0.13, 0.18))
+	draw_rect(Rect2(cx - 11.0, cy + 10.0, 3.0, 12.0), hair)
+	draw_rect(Rect2(cx + 8.0, cy + 10.0, 3.0, 12.0), hair)
+	# Face and hair cap.
+	draw_circle(Vector2(cx, cy + 1.0), 9.5, Color(0.97, 0.84, 0.76))
+	draw_rect(Rect2(cx - 9.0, cy - 9.0, 18.0, 5.5), hair)
+	draw_circle(Vector2(cx - 9.5, cy - 2.0), 4.0, hair)
+	draw_circle(Vector2(cx + 9.5, cy - 2.0), 4.0, hair)
+	draw_line(Vector2(cx - 2.0, cy - 11.0), Vector2(cx + 3.0, cy - 17.0), hair, 2.0)
+	draw_line(Vector2(cx + 3.0, cy - 17.0), Vector2(cx + 6.0, cy - 13.0), hair, 2.0)
+	# Eyes.
+	draw_circle(Vector2(cx - 3.5, cy + 0.5), 1.6, Color(0.12, 0.12, 0.18))
+	draw_circle(Vector2(cx + 3.5, cy + 0.5), 1.6, Color(0.12, 0.12, 0.18))
+	# Scarf: navy/yellow Fenerbahçe colours with red ends.
+	draw_rect(Rect2(cx - 11.0, cy + 8.0, 22.0, 4.0), Color(0.05, 0.12, 0.36))
+	draw_rect(Rect2(cx - 11.0, cy + 9.5, 22.0, 1.2), Color(1.0, 0.86, 0.12))
+	draw_rect(Rect2(cx - 12.0, cy + 8.0, 2.5, 5.0), hair)
+	# Banner "ERDEM'İ SEVİYORUZ" in the stand beside the fixed seat.
+	var bx: float = base_x + 46.0
+	var by: float = base_y + 36.0 + wave
+	var banner := Rect2(bx, by, banner_w, banner_h)
+	draw_rect(Rect2(banner.position.x + 2.0, banner.position.y + 3.0, banner_w, banner_h), Color(0, 0, 0, 0.45))
+	draw_rect(banner, Color(0.34, 0.06, 0.10, 0.94))
+	draw_rect(banner, Color(1.0, 0.85, 0.2, 0.95), false, 1.5)
+	draw_rect(Rect2(bx + banner_w - 24.0, by, 24.0, banner_h), Color(0.05, 0.12, 0.36, 0.95))
+	draw_rect(Rect2(bx + banner_w - 24.0, by + banner_h * 0.5 - 2.0, 24.0, 4.0), Color(1.0, 0.86, 0.12, 0.95))
+	if _font != null:
+		draw_string(_font, Vector2(bx + 9.0, by + 17.0), "ERDEM'İ SEVİYORUZ", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.90, 0.42, 0.98))
 
 
 func _draw_overlay() -> void:

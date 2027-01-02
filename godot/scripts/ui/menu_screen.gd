@@ -9,7 +9,7 @@ const WorldGenerator = preload("res://scripts/data/world_generator.gd")
 const I18N = preload("res://scripts/ui/i18n.gd")
 
 static func _version_text() -> String:
-	return "v" + str(ProjectSettings.get_setting("application/config/version", "1.2.6"))
+	return "v" + str(ProjectSettings.get_setting("application/config/version", "1.3"))
 
 var _app
 var _load_box: VBoxContainer

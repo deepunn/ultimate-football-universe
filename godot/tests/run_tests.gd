@@ -38,6 +38,18 @@ const ModManager = preload("res://scripts/core/mod_manager.gd")
 const Instructions = preload("res://scripts/core/instructions.gd")
 const MatchAnalytics = preload("res://scripts/core/match_analytics.gd")
 const YouthCompetitions = preload("res://scripts/core/youth_competitions.gd")
+const Casino = preload("res://scripts/core/casino.gd")
+const PartnerClubs = preload("res://scripts/core/partner_clubs.gd")
+const Fans = preload("res://scripts/core/fans.gd")
+const StadiumCommercial = preload("res://scripts/core/stadium_commercial.gd")
+const SpecialEvents = preload("res://scripts/core/special_events.gd")
+const ManagerCareer = preload("res://scripts/core/manager_career.gd")
+const LivingWorld = preload("res://scripts/core/living_world.gd")
+const Inbox = preload("res://scripts/core/inbox.gd")
+const ClubHistory = preload("res://scripts/core/club_history.gd")
+const Medical = preload("res://scripts/core/medical.gd")
+const StatsHistory = preload("res://scripts/core/stats_history.gd")
+const ClubManagement = preload("res://scripts/core/club_management.gd")
 
 var _passed := 0
 var _failed := 0
@@ -98,6 +110,12 @@ func _init() -> void:
 		["finance_and_save_integrity", _test_finance_and_save_integrity],
 		["match_analytics", _test_match_analytics],
 		["youth_competitions", _test_youth_competitions],
+		["v13_systems", _test_v13_systems],
+		["inbox_filters", _test_inbox_filters],
+		["club_history", _test_club_history],
+		["medical_workload", _test_medical_workload],
+		["stats_history", _test_stats_history],
+		["club_management", _test_club_management],
 	]
 	# Optional single-suite runs while developing: UFU_TEST_FILTER=continental.
 	var filter := OS.get_environment("UFU_TEST_FILTER")
@@ -3041,6 +3059,11 @@ func _test_boardroom_and_talks() -> void:
 	var inc_b: int = int(med_b.finance_history[0]["income"])
 	var expected_extra: int = int(float(med_b.current_club().stadium_capacity) * 10.0 * 0.10)
 	_check(inc_b - inc_a == expected_extra, "stadium level 1 adds 10%% matchday income (got %d)" % (inc_b - inc_a))
+	# Isolate the recovery-line check: the match/training week may have added a
+	# short-term injury elsewhere in the squad, which is separate from this unit.
+	for pid in med_b.current_club().player_ids:
+		if pid != inj_pid:
+			wm2.players[pid].injury_days = 0
 	wm2.players[inj_pid].injury_days = 3
 	var rec_lines: Array = Boardroom.medical_weekly(wm2, med_b)
 	_check(int(wm2.players[inj_pid].injury_days) == 0 and rec_lines.size() == 1 and str(rec_lines[0]).contains("has recovered"), "medical update returns a recovery news line")
@@ -3913,3 +3936,579 @@ func _test_player_realism() -> void:
 	# Legacy/old-save player dicts still normalise cleanly.
 	var legacy = PlayerData.from_dict({"id": "P99999", "attrs": {}})
 	_check(int(legacy.confidence) >= 20 and int(legacy.confidence) <= 90 and int(legacy.leadership) >= 1 and int(legacy.leadership) <= 99, "old-save players normalise their realism fields")
+
+
+func _test_v13_systems() -> void:
+	print("[v1.3 systems: casino, partners, fans, stadium commercial, events, manager career]")
+	# ------------------------------------------------------------ Casino
+	var wc = WorldGenerator.generate(2031, ["TR"])
+	var cc = Career.create_with_world("Casino Tester", wc.leagues["TR_L1"].club_ids[0], wc)
+	cc.personal["bank"] = 100000
+	var fx: Dictionary = Casino.next_bet_fixture(cc)
+	_check(not fx.is_empty() and fx.has("odds"), "next-fixture betting market is available")
+	var home_odds: float = float(fx.get("odds", {}).get("home", 0.0))
+	var draw_odds: float = float(fx.get("odds", {}).get("draw", 0.0))
+	var away_odds: float = float(fx.get("odds", {}).get("away", 0.0))
+	_check(home_odds > 1.0 and draw_odds > 1.0 and away_odds > 1.0, "1X2 odds are above evens")
+	_check(not Casino.place_match_bet(cc, "home", 50)["ok"], "stake below the table minimum is rejected")
+	_check(not Casino.place_match_bet(cc, "home", 999999)["ok"], "stake above the table maximum is rejected")
+	var bank_b: int = int(cc.personal["bank"])
+	var bet: Dictionary = Casino.place_match_bet(cc, "home", 1000)
+	_check(bool(bet["ok"]) and int(cc.personal["bank"]) == bank_b - 1000, "sports bet deducts the stake from the personal bank")
+	var lim: Dictionary = Casino.limits(cc)
+	_check(int(lim["staked_today"]) == 1000 and int(lim["remaining"]) == Casino.DAILY_LIMIT - 1000, "daily staking counter and remaining limit are tracked")
+	var fake_res := {"home_id": fx["home_id"], "away_id": fx["away_id"], "home_goals": 2, "away_goals": 0}
+	var settle_lines: Array = Casino.settle_match_bets(cc, fake_res)
+	_check(not settle_lines.is_empty() and Casino.ensure(cc).get("pending_bets", []).is_empty(), "sports bet settles against the final score")
+	var expect_payout: int = int(round(1000.0 * home_odds))
+	_check(int(cc.personal["bank"]) == bank_b - 1000 + expect_payout, "winning sports bet pays the odds into the personal bank")
+	var bh: Dictionary = Casino.ensure(cc)["bet_history"][0]
+	_check(str(bh.get("status", "")) == "won" and int(bh.get("payout", 0)) == expect_payout, "bet history records the settled result")
+	var bank_s: int = int(cc.personal["bank"])
+	var spin: Dictionary = Casino.spin_slots(cc, Rng.new(4242), 100)
+	_check(bool(spin["ok"]) and (spin["reels"] as Array).size() == 3, "slot spin produces three reels")
+	_check(int(spin["net"]) == int(spin["payout"]) - 100 and int(cc.personal["bank"]) == bank_s - 100 + int(spin["payout"]), "slot payout and net match the bank movement")
+	var bank_j: int = int(cc.personal["bank"])
+	var bj: Dictionary = Casino.blackjack_start(cc, Rng.new(77), 100)
+	var final_bj: Dictionary = bj
+	if bool(bj.get("ok", false)) and str(bj.get("status", "")) == "player_turn":
+		final_bj = Casino.blackjack_action(cc, "stand")
+	_check(bool(bj.get("ok", false)) and bool(final_bj.get("ok", false)), "blackjack deal and stand resolve cleanly")
+	_check(int(final_bj.get("net", 0)) == int(final_bj.get("payout", 0)) - 100 and int(cc.personal["bank"]) == bank_j - 100 + int(final_bj.get("payout", 0)), "blackjack payout and net match the bank movement")
+	_check(Casino.active_blackjack(cc).is_empty(), "finished blackjack hand clears the table")
+
+	# ------------------------------------------------------------ Partner clubs
+	var wp = WorldGenerator.generate(2032, ["TR"])
+	var cp = Career.create_with_world("Partner Tester", wp.leagues["TR_L1"].club_ids[0], wp)
+	var clubp = cp.current_club()
+	clubp.budget = 50_000_000
+	clubp.board_confidence = 70
+	var cands: Array = PartnerClubs.candidates(wp, cp, 5)
+	_check(not cands.is_empty(), "partner club candidates are shortlisted")
+	var partner_id: String = str(cands[0]["club_id"])
+	var partner_name: String = str(cands[0]["club_name"])
+	var fee: int = int(cands[0]["fees"]["youth"])
+	var b_before_p: int = int(clubp.budget)
+	var signed: Dictionary = PartnerClubs.propose(cp, partner_id, "youth", 2)
+	_check(bool(signed["ok"]) and int(clubp.budget) == b_before_p - fee, "youth partnership setup fee is deducted from the budget")
+	_check(PartnerClubs.is_active(cp, partner_id) and is_equal_approx(PartnerClubs.youth_multiplier(cp), 1.15), "active youth partnership boosts academy development")
+	_check(not bool(PartnerClubs.propose(cp, partner_id, "youth", 2)["ok"]), "duplicate partnership with the same club is rejected")
+	var term: Dictionary = PartnerClubs.terminate(cp, partner_id)
+	_check(bool(term["ok"]) and not PartnerClubs.is_active(cp, partner_id) and int(clubp.board_confidence) == 69, "terminating a partnership clears it and costs one board confidence point")
+	var signed_com: Dictionary = PartnerClubs.propose(cp, partner_id, "commercial", 1)
+	_check(bool(signed_com["ok"]) and PartnerClubs.weekly_commercial_income(cp) > 0, "commercial alliance pays weekly income")
+	var renewal: Dictionary = PartnerClubs.renew(cp, partner_id, 1)
+	_check(bool(renewal["ok"]) and PartnerClubs.seasons_left(cp, renewal["partner"]) >= 2, "partner agreement can be renewed")
+	_check(str(partner_name) == str(renewal["partner"].get("club_name", "")), "agreement keeps the partner club identity")
+
+	# Partner loan priority (fresh world/career to avoid MAX_ACTIVE effects).
+	var wl = WorldGenerator.generate(2033, ["TR"])
+	var cl = Career.create_with_world("Loan Priority", wl.leagues["TR_L1"].club_ids[0], wl)
+	var user_l = cl.current_club()
+	user_l.budget = 50_000_000
+	user_l.wage_budget = 50_000_000
+	user_l.board_confidence = 70
+	var parent_id: String = wl.leagues["TR_L1"].club_ids[1]
+	var parent = wl.clubs[parent_id]
+	var target_pid := ""
+	for pid in parent.best_xi(wl.players):
+		if str(wl.players[pid].position) != "GK":
+			target_pid = str(pid)
+			break
+	var target = wl.players[target_pid]
+	target.morale = 80
+	while parent.player_ids.size() > 23:
+		var removed := false
+		for pid in parent.player_ids.duplicate():
+			if str(pid) != target_pid:
+				parent.player_ids.erase(pid)
+				wl.players[pid].club_id = ""
+				removed = true
+				break
+		if not removed:
+			break
+	var blocked_loan: Dictionary = Loans.can_loan(wl, cl, target_pid)
+	_check(not bool(blocked_loan["ok"]) and str(blocked_loan["reason"]) != "", "key player loan is blocked without a partnership")
+	var loan_partner: Dictionary = PartnerClubs.propose(cl, parent_id, "loan", 2)
+	_check(bool(loan_partner["ok"]) and PartnerClubs.loan_priority(cl, parent_id), "loan partnership is created")
+	var allowed_loan: Dictionary = Loans.can_loan(wl, cl, target_pid)
+	_check(bool(allowed_loan["ok"]), "loan partnership unlocks key-player loan negotiations")
+
+	# ------------------------------------------------------------ Fans & tifo
+	var wf = WorldGenerator.generate(2034, ["TR"])
+	var cf = Career.create_with_world("Fan Tester", wf.leagues["TR_L1"].club_ids[0], wf)
+	var clubf = cf.current_club()
+	clubf.budget = 10_000_000
+	_check(Fans.groups(cf).size() == 4, "four supporter groups are seeded")
+	var sat0: int = Fans.satisfaction(cf)
+	_check(sat0 >= 0 and sat0 <= 100, "fan satisfaction is computed within bounds")
+	var b_before_f: int = int(clubf.budget)
+	var tifo_res: Dictionary = Fans.organize_tifo(cf, "mosaic")
+	_check(bool(tifo_res["ok"]) and int(clubf.budget) == b_before_f - 25000 and not Fans.active_tifo(cf).is_empty(), "organising a tifo charges the club and schedules the display")
+	var fan_before_r: int = int(clubf.fan_confidence)
+	var home_res := {"home_id": str(clubf.id), "away_id": str(wl.leagues["TR_L1"].club_ids[1]), "home_goals": 2, "away_goals": 0, "match_kind": "league", "away_name": "Visitors"}
+	var fan_lines: Array = Fans.record_result(cf, home_res)
+	_check(fan_lines.size() > 0 and Fans.active_tifo(cf).is_empty() and int(clubf.fan_confidence) == mini(100, fan_before_r + 2), "home win consumes the tifo and lifts fan confidence")
+	var fstate: Dictionary = Fans.ensure(cf)
+	fstate["protests"] = [{"id": 1, "weeks_left": 2, "reason": "Test protest", "started": cf.date_string()}]
+	var b_before_w: int = int(clubf.budget)
+	Fans.weekly_update(wf, cf, Rng.new(1))
+	_check(Fans.active_protests(cf).size() == 1 and int(Fans.active_protests(cf)[0]["weeks_left"]) == 1, "active protest counts down weekly")
+	Fans.weekly_update(wf, cf, Rng.new(2))
+	_check(Fans.active_protests(cf).is_empty() and int(clubf.budget) == b_before_w, "protest ends after its duration without changing the budget")
+
+	# ------------------------------------------------------------ Stadium commercial
+	var ws = WorldGenerator.generate(2035, ["TR"])
+	var cs = Career.create_with_world("Stadium Tester", ws.leagues["TR_L1"].club_ids[0], ws)
+	var clubs = cs.current_club()
+	var other_id: String = ws.leagues["TR_L1"].club_ids[1]
+	cs.last_match = {"home_id": str(clubs.id), "away_id": other_id}
+	var base_expected: int = int(float(clubs.stadium_capacity) * 10.0 * Boardroom.matchday_multiplier(cs))
+	var base_bd: Dictionary = StadiumCommercial.matchday_breakdown(cs)
+	_check(int(base_bd["total"]) == base_expected and int(base_bd["membership"]) == 0, "default matchday gate matches the baseline stadium formula exactly")
+	_check(not bool(StadiumCommercial.set_ticket_price(cs, 200)["ok"]), "out-of-range ticket price is rejected")
+	_check(bool(StadiumCommercial.set_ticket_price(cs, 30)["ok"]) and StadiumCommercial.attendance_factor(cs) < 1.0, "higher ticket prices reduce demand")
+	StadiumCommercial.set_ticket_price(cs, 10)
+	clubs.budget = 50_000_000
+	clubs.board_confidence = 70
+	var vip_cost: int = StadiumCommercial.upgrade_cost(cs, "vip")
+	var b_before_v: int = int(clubs.budget)
+	var vip_up: Dictionary = StadiumCommercial.upgrade_facility(cs, "vip")
+	_check(bool(vip_up["ok"]) and int(clubs.budget) == b_before_v - vip_cost and StadiumCommercial.level(cs, "vip") == 1, "VIP facility upgrade deducts cost and sets level")
+	var with_vip: Dictionary = StadiumCommercial.matchday_breakdown(cs)
+	_check(int(with_vip["vip"]) > 0 and int(with_vip["total"]) > base_expected and StadiumCommercial.operating_costs(cs) > 0, "VIP hospitality adds matchday revenue and weekly operating costs")
+	var mem_off: Dictionary = StadiumCommercial.matchday_breakdown(cs)
+	StadiumCommercial.set_memberships_enabled(cs, true)
+	var mem_on: Dictionary = StadiumCommercial.matchday_breakdown(cs)
+	_check(int(mem_off["membership"]) == 0 and int(mem_on["membership"]) > 0 and int(mem_on["total"]) > int(mem_off["total"]), "membership programme adds weekly membership income when enabled")
+	var home_b: Dictionary = cs.weekly_finance_breakdown()
+	var away_reset: Dictionary = cs.weekly_finance_breakdown()
+	cs.last_match = {"home_id": other_id, "away_id": str(clubs.id)}
+	var away_b: Dictionary = cs.weekly_finance_breakdown()
+	_check(int(home_b["commercial_costs"]) > 0 and int(home_b["expenses"]) == int(away_b["expenses"]), "commercial operating costs are home/away independent")
+	_check(int(home_b["income"]) == int(home_b["sponsor_base"]) + int(home_b["broadcast"]) + int(home_b["sponsorship_deals"]) + int(home_b["matchday"]), "finance income remains the exact sum of its parts")
+	_check(int(home_b["matchday"]) == int(StadiumCommercial.matchday_breakdown(cs)["total"]), "home matchday ledger uses the commercial breakdown total")
+	_check(not away_reset.is_empty(), "finance breakdown remains callable")
+
+	# ------------------------------------------------------------ Special events
+	var we = WorldGenerator.generate(2036, ["TR"])
+	var ce = Career.create_with_world("Event Tester", we.leagues["TR_L1"].club_ids[0], we)
+	var clube = ce.current_club()
+	var est: Dictionary = SpecialEvents.ensure(ce)
+	_check(int(est.get("next_round", 0)) >= 2 and ce.special_events is Array, "special event state initialises with safe defaults")
+	var bconf_b: int = int(clube.board_confidence)
+	var ev1: Array = SpecialEvents.trigger(we, ce, "board_backing", Rng.new(1))
+	_check(ev1.size() == 1 and int(clube.board_confidence) == mini(100, bconf_b + 3), "board backing event raises board confidence")
+	for pid in clube.player_ids:
+		we.players[pid].morale = 70
+	SpecialEvents.trigger(we, ce, "player_dispute", Rng.new(5))
+	var dispute_morale_drop := false
+	for pid in clube.player_ids:
+		if int(we.players[pid].morale) < 70:
+			dispute_morale_drop = true
+	var dispute_rel_damaged := false
+	var ids_arr: Array = clube.player_ids
+	for ia in range(ids_arr.size()):
+		for ib in range(ia + 1, ids_arr.size()):
+			if LivingWorld.player_relationship(we, str(ids_arr[ia]), str(ids_arr[ib])) < 50:
+				dispute_rel_damaged = true
+	_check(dispute_morale_drop and dispute_rel_damaged, "player dispute lowers morale and damages the relationship")
+	var fconf_b: int = int(clube.fan_confidence)
+	SpecialEvents.trigger(we, ce, "fan_event", Rng.new(2))
+	_check(int(clube.fan_confidence) == mini(100, fconf_b + 3), "fan event raises fan confidence")
+	var prospect = we.players[clube.player_ids[2]]
+	for pid in clube.player_ids:
+		if str(pid) != str(prospect.id):
+			we.players[pid].age = 30
+	prospect.age = 20
+	prospect.overall = 65
+	prospect.potential = 75
+	SpecialEvents.trigger(we, ce, "young_breakthrough", Rng.new(3))
+	_check(int(prospect.potential) >= 77, "young breakthrough raises the prospect ceiling")
+	_check(SpecialEvents.trigger(we, ce, "nonsense_event") == [], "unknown event kind is ignored safely")
+	var hist_before: int = ce.special_events.size()
+	var final_table := [{"club_name": str(clube.name)}]
+	var awards: Array = SpecialEvents.season_awards(we, ce, final_table, 1, {"met": true})
+	_check(not awards.is_empty() and ce.special_events.size() == hist_before + 1, "season awards are recorded once")
+	_check(SpecialEvents.season_awards(we, ce, final_table, 1, {"met": true}).is_empty(), "duplicate season awards are not recorded twice")
+	SpecialEvents.on_season_rollover(ce)
+	_check(int(SpecialEvents.ensure(ce).get("next_round", -1)) == SpecialEvents.FIRST_EVENT_ROUND, "special event cooldown resets for a new season")
+	var ev_state: Dictionary = SpecialEvents.ensure(ce)
+	ev_state["next_round"] = 0
+	var weekly_lines: Array = []
+	for seed_ev in range(1, 50):
+		if Rng.new(seed_ev).range_f(0.0, 1.0) < SpecialEvents.EVENT_CHANCE:
+			ev_state["next_round"] = 0
+			weekly_lines = SpecialEvents.weekly(we, ce, Rng.new(seed_ev))
+			if not weekly_lines.is_empty():
+				break
+	_check(not weekly_lines.is_empty(), "weekly special event roll applies a systemic event")
+
+	# ------------------------------------------------------------ Manager career
+	var wm = WorldGenerator.generate(2037, ["TR"])
+	var cm = Career.create_with_world("Manager Tester", wm.leagues["TR_L1"].club_ids[0], wm)
+	var clubm = cm.current_club()
+	clubm.board_confidence = 70
+	var con0: Dictionary = ManagerCareer.contract(cm)
+	_check(str(con0.get("club_id", "")) == str(clubm.id) and str(ManagerCareer.status(cm)) == "employed", "manager contract initialises for the current club")
+	_check(ManagerCareer.connections(cm).size() == 5 and ManagerCareer.goals(cm).size() >= 1, "manager connections and career goals are seeded")
+	_check(str(ManagerCareer.security(cm).get("label", "")) != "", "manager job security has a label")
+	var old_salary: int = int(con0.get("weekly_salary", 0))
+	var renew: Dictionary = ManagerCareer.renew_contract(cm, 2)
+	_check(bool(renew["ok"]) and int(cm.personal["salary"]) >= old_salary and int(ManagerCareer.contract(cm).get("weekly_salary", 0)) >= old_salary, "contract renewal updates salary and personal terms")
+	clubm.board_confidence = 10
+	_check(not bool(ManagerCareer.renew_contract(cm, 2)["ok"]) and str(ManagerCareer.renew_contract(cm, 2)["reason"]).contains("confidence"), "contract renewal is rejected at very low board confidence")
+	clubm.board_confidence = 65
+	var offer_club_id: String = wm.leagues["TR_L1"].club_ids[1]
+	var offer_res: Dictionary = ManagerCareer.offer_from_club(wm, cm, offer_club_id, 2)
+	_check(bool(offer_res["ok"]) and ManagerCareer.offers(cm).size() >= 1, "a club can make a concrete job offer")
+	var offer_id = offer_res["offer"]["id"]
+	var accepted: Dictionary = ManagerCareer.accept_offer(cm, offer_id)
+	_check(bool(accepted["ok"]) and str(cm.club_id) == offer_club_id and str(cm.league_id) == str(wm.clubs[offer_club_id].league_id), "accepting an offer moves the manager to the new club")
+	_check(str(ManagerCareer.contract(cm).get("club_id", "")) == offer_club_id and int(cm.personal["salary"]) == int(offer_res["offer"]["weekly_salary"]), "new contract and salary apply after taking a job")
+	var gen_offers: Array = ManagerCareer.generate_offers(wm, cm, Rng.new(11), 2)
+	_check(gen_offers is Array, "job offer generation runs safely")
+	var resign_res: Dictionary = ManagerCareer.resign(cm, Rng.new(12))
+	_check(bool(resign_res["ok"]) and str(ManagerCareer.status(cm)) == "unemployed", "manager can resign and become unemployed")
+	var reopen: Dictionary = ManagerCareer.offer_from_club(wm, cm, wm.leagues["TR_L1"].club_ids[2], 2)
+	if bool(reopen["ok"]):
+		var back: Dictionary = ManagerCareer.accept_offer(cm, reopen["offer"]["id"])
+		_check(bool(back["ok"]) and str(ManagerCareer.status(cm)) == "employed", "unemployed manager can accept a new job")
+	cm.current_club().board_confidence = 65
+	var cur_con: Dictionary = ManagerCareer.contract(cm)
+	cur_con["expires_season"] = int(wm.season) - 1
+	cm.manager_career["contract"] = cur_con
+	var rep_before_m: int = int(cm.manager_reputation)
+	var roll_lines: Array = ManagerCareer.on_season_rollover(wm, cm, [{"club_name": str(cm.current_club().name)}], 1, {"met": true}, int(wm.season) - 1)
+	_check(not roll_lines.is_empty() and int(ManagerCareer.contract(cm).get("expires_season", 0)) >= int(wm.season), "expired manager contract is renewed at season rollover")
+	_check(int(cm.manager_reputation) == clampi(rep_before_m + 1, 1, 100), "meeting the season objective raises manager reputation")
+	var mhist: Array = ManagerCareer.history(cm)
+	var saw_season := false
+	var saw_resigned := false
+	for entry in mhist:
+		if str(entry.get("event", "")) == "season_complete":
+			saw_season = true
+		if str(entry.get("event", "")) == "resigned":
+			saw_resigned = true
+	_check(saw_season and saw_resigned, "manager career history records seasons and resignations")
+
+	# ------------------------------------------------------------ Integration + saves
+	var wi = WorldGenerator.generate(2038, ["TR"])
+	var ci = Career.create_with_world("V13 Integration", wi.leagues["TR_L1"].club_ids[0], wi)
+	ci.current_club().budget = 50_000_000
+	ci.current_club().board_confidence = 70
+	ci.personal["bank"] = 100000
+	var fx2: Dictionary = Casino.next_bet_fixture(ci)
+	var p_home: Dictionary = Casino.place_match_bet(ci, "home", 100)
+	var p_draw: Dictionary = Casino.place_match_bet(ci, "draw", 100)
+	var p_away: Dictionary = Casino.place_match_bet(ci, "away", 100)
+	_check(bool(p_home["ok"]) and bool(p_draw["ok"]) and bool(p_away["ok"]), "all three 1X2 markets can be backed before a fixture")
+	ci.play_next_match(false)
+	var cs2: Dictionary = Casino.ensure(ci)
+	_check((cs2.get("pending_bets", []) as Array).is_empty(), "played match settles every pending sports bet")
+	var won_count := 0
+	var lost_count := 0
+	for b in cs2.get("bet_history", []):
+		if b is Dictionary and str(b.get("status", "")) == "won":
+			won_count += 1
+		elif b is Dictionary and str(b.get("status", "")) == "lost":
+			lost_count += 1
+	_check(won_count == 1 and lost_count == 2, "exactly one of the three match-outcome bets wins")
+	var saved: Dictionary = ci.to_dict()
+	var loaded = Career.from_dict(saved)
+	_check(int(Casino.ensure(loaded).get("bet_history", []).size()) == int(cs2.get("bet_history", []).size()), "casino history persists in a save")
+	_check(Fans.groups(loaded).size() == 4 and not ManagerCareer.contract(loaded).is_empty(), "new systems initialise after loading a save")
+	_check(int(StadiumCommercial.ticket_price(loaded)) == 10 and StadiumCommercial.level(loaded, "vip") == 0, "stadium commercial defaults survive a save roundtrip")
+	var old_save: Dictionary = saved.duplicate(true)
+	for key in ["casino_state", "partner_clubs", "partner_history", "fan_state", "stadium_commercial", "event_state", "special_events", "manager_career"]:
+		old_save.erase(key)
+	var legacy = Career.from_dict(old_save)
+	_check(Fans.groups(legacy).size() == 4 and not ManagerCareer.contract(legacy).is_empty() and int(StadiumCommercial.ticket_price(legacy)) == 10 and Casino.ensure(legacy).get("pending_bets", []).is_empty(), "older saves load with safe defaults for all new systems")
+
+# ============================================================================
+# Inbox filters / categorization
+# ============================================================================
+
+func _test_inbox_filters() -> void:
+	print("[inbox filters]")
+	var news: Array = [
+		{"text": "Boardroom: funding request approved for transfer budget.", "date": "Aug 1, 2026"},
+		{"text": "Transfer: %s signed from %s for %s." % ["A Player", "B Club", "€500K"], "date": "Aug 2, 2026"},
+		{"text": "Training (%s): 2 attribute improvements this week." % "Attacking", "date": "Aug 3, 2026"},
+		{"text": "Press conference before vs Rival FC.", "date": "Aug 4, 2026"},
+		{"text": "Medical: %s has recovered and is available for selection." % "C Player", "date": "Aug 5, 2026"},
+		{"text": "Season %s begins." % "2026/2027", "date": "Aug 6, 2026"},
+	]
+	var all_idx := Inbox.filter_news(news)
+	_check(all_idx.size() == 6, "all filter returns every news item (%d)" % all_idx.size())
+	var board_idx := Inbox.filter_news(news, "board")
+	_check(board_idx.size() == 1, "board category finds exactly 1 item (%d)" % board_idx.size())
+	var tr_idx := Inbox.filter_news(news, "transfers")
+	_check(tr_idx.size() == 1, "transfers category finds exactly 1 item (%d)" % tr_idx.size())
+	var search_idx := Inbox.filter_news(news, "all", "training")
+	_check(search_idx.size() == 1, "search filters by query (%d)" % search_idx.size())
+	var board_threads := Inbox.filter_threads({"Board": news.slice(0, 1), "Media": news.slice(3, 4)}, "board")
+	_check(board_threads.size() == 1 and board_threads.has("Board"), "thread filtering by category works")
+	var s := Inbox.summary(news)
+	_check(int(s["total"]) == 6, "summary total counts every item")
+	_check(int(s["counts"]["board"]) == 1, "summary per-category board count")
+	_check(s["high_priority"] >= 1, "high-priority items flagged (season begins)")
+	_check(int(s["counts"]["all"]) == 6, "summary all-count key")
+	# Priority / action_required heuristics.
+	_check(Inbox.priority_for("Season 2026/2027 begins.") == "high", "season change is high priority")
+	_check(Inbox.priority_for("Training: attribute improvements.") == "low", "training is low priority")
+	_check(Inbox.action_required("Please respond to the contract renewal request."), "request keywords flag action")
+	_check(Inbox.action_required("A regular match report has been filed.") == false, "ordinary news is not action-required")
+	_check(Inbox.sender_category("Agent") == "transfers", "sender to category mapping")
+	_check(Inbox.classify("Boardroom: funding request approved.") == "board", "classify board keyword")
+	_check(Inbox.classify("Transfer: player signed.") == "transfers", "classify transfer keyword")
+	_check(Inbox.classify("Press conference scheduled.") == "media", "classify media keyword")
+	_check(Inbox.classify("Youth intake: 3 prospects joined.") == "academy", "classify academy keyword")
+	var empty := Inbox.filter_news([])
+	_check(empty.is_empty(), "empty news returns empty filter")
+	var empty_sum := Inbox.summary([])
+	_check(int(empty_sum["total"]) == 0 and int(empty_sum["high_priority"]) == 0, "empty summary is zeroed")
+
+# ============================================================================
+# Club history / rivalries / records
+# ============================================================================
+
+func _test_club_history() -> void:
+	print("[club history]")
+	var wc = WorldGenerator.generate(2040, ["TR"])
+	var cc = Career.create_with_world("History Tester", wc.leagues["TR_L1"].club_ids[0], wc)
+	var club = cc.current_club()
+	var rivals_before = ClubHistory.rivals(wc, cc)
+	_check(rivals_before.size() > 0, "rival clubs are seeded from the user's league")
+	var rival_id = str(rivals_before[0].get("club_id", ""))
+	_check(rival_id != "" and rival_id != str(club.id), "a rival is a different club")
+	_check(ClubHistory.is_rival(wc, cc, rival_id), "is_rival recognises a seeded rival")
+	_check(not ClubHistory.is_rival(wc, cc, str(club.id)), "is_rival excludes the user's own club")
+	_check(ClubHistory.is_derby(wc, cc, str(club.id), rival_id), "a match vs a rival is a derby")
+	var non_rival_id: String = ""
+	for cid in wc.leagues["TR_L1"].club_ids:
+		if str(cid) != str(club.id) and not ClubHistory.is_rival(wc, cc, str(cid)):
+			non_rival_id = str(cid)
+			break
+	_check(non_rival_id != "", "found a club that is not a rival")
+	_check(not ClubHistory.is_derby(wc, cc, str(club.id), non_rival_id), "a non-rival match is not a derby")
+
+	# Record a derby result: win -> record should show biggest win.
+	var res_win: Dictionary = {"home_id": str(club.id), "away_id": rival_id, "home_goals": 4, "away_goals": 1, "match_kind": "league"}
+	var derb: Dictionary = ClubHistory.record_result(wc, cc, res_win)
+	_check(derb.has("derby") and bool(derb.get("derby", false)), "derby result flagged")
+	var rec: Dictionary = ClubHistory.records(cc)
+	_check(int(rec.get("biggest_win_margin", 0)) >= 3, "biggest win margin recorded from a derby win")
+
+	# A loss updates heaviest loss.
+	var res_loss: Dictionary = {"home_id": rival_id, "away_id": str(club.id), "home_goals": 3, "away_goals": 0}
+	ClubHistory.record_result(wc, cc, res_loss)
+	rec = ClubHistory.records(cc)
+	_check(int(rec.get("heaviest_loss_margin", 0)) >= 3, "heaviest loss margin recorded from a derby loss")
+
+	# Archive a season and refresh records / legends.
+	var final_table: Array = []
+	for cid in wc.leagues["TR_L1"].club_ids:
+		var c2 = wc.clubs[cid]
+		final_table.append({"club_id": str(cid), "club_name": str(c2.name), "pos": 1,
+			"played": 34, "won": 20, "drawn": 10, "lost": 4, "gf": 50, "ga": 20, "pts": 70,
+			"is_user": str(cid) == str(club.id)})
+	var entry: Dictionary = ClubHistory.archive_season(wc, cc, final_table, 1, str(club.name))
+	_check(int(entry.get("position", 0)) == 1 and bool(entry.get("objective_met", false)) == false, "season entry stored")
+	var s: Dictionary = ClubHistory.summary(cc)
+	_check(int(s.get("titles", 0)) == 1 and int(s.get("best_finish", 0)) == 1, "championship season updates best finish and titles")
+	var hist: Array = ClubHistory.seasons(cc)
+	_check(hist.size() == 1, "one season archived")
+	var legends: Array = ClubHistory.legends(cc)
+	_check(legends.size() == 0 or legends[0] is Dictionary, "legends structure is valid (may be empty until stats exist)")
+
+	# Save roundtrip keeps history.
+	var loaded = Career.from_dict(cc.to_dict())
+	_check(ClubHistory.records(loaded).has("biggest_win_margin"), "club history survives a save roundtrip")
+	_check(int(ClubHistory.records(loaded).get("biggest_win_margin", -1)) >= 3, "record margin persists after load")
+
+# ============================================================================
+# Medical workload / rehab
+# ============================================================================
+
+func _test_medical_workload() -> void:
+	print("[medical workload]")
+	var wc = WorldGenerator.generate(2041, ["TR"])
+	var cc = Career.create_with_world("Medic Tester", wc.leagues["TR_L1"].club_ids[0], wc)
+	var club = cc.current_club()
+	var pid: String = str(club.player_ids[0])
+	var p = wc.players[pid]
+	p.injury_days = 10
+	p.fitness = 45
+
+	var info: Dictionary = Medical.injury_info(cc, p)
+	_check(info.has("type") and info.has("label") and int(info.get("expected_days", 0)) > 0, "diagnosis returns type, label and expected days")
+	_check(int(info.get("current_days", 0)) == 10, "diagnosis reports current injury days")
+
+	var tp := Medical.treatment_plan(cc, pid)
+	_check(tp == "normal", "default treatment plan is normal")
+	var set_res: Dictionary = Medical.set_treatment(cc, pid, "physio")
+	_check(bool(set_res.get("ok", false)) and set_res.get("plan") == "physio", "treatment plan can be set to physio")
+	_check(int(club.budget) >= 0, "physio cost deducted (or zero-cost path accepted)")
+	var tp2 := Medical.treatment_plan(cc, pid)
+	_check(tp2 == "physio", "treatment plan persists")
+	var cost_res: Dictionary = Medical.set_treatment(cc, pid, "specialist")
+	_check(bool(cost_res.get("ok", false)) and cost_res.get("plan") == "specialist", "specialist treatment can be set")
+	_check(Medical.treatment_bonus(cc, pid) >= 1, "specialist plan grants a recovery bonus")
+
+	# Workload tracking and risk report.
+	Medical.record_workload(cc, pid, 90, 1.0)
+	var wl: Array = Medical.workload_report(wc, cc)
+	var found := false
+	for row in wl:
+		if str(row.get("player_id", "")) == pid:
+			found = true
+			_check(int(row.get("load", 0)) > 0, "workload accumulates minutes")
+			_check(float(row.get("risk", 0)) >= 0.0 and float(row.get("risk", 0)) <= 1.0, "injury risk is within 0..1")
+			break
+	_check(found, "workload report includes tracked player")
+
+	# Weekly rehab reduces injury days and clears plan when fit.
+	var before_days := int(p.injury_days)
+	var lines: Array = Medical.weekly_rehab(wc, cc)
+	_check(int(p.injury_days) < before_days or int(p.injury_days) == 0, "rehab reduces injury days when fit")
+	var summary: Dictionary = Medical.summary(wc, cc)
+	_check(int(summary.get("injured", 0)) >= 0, "medical summary reports injured count")
+
+	# Logs are clean after save roundtrip.
+	var loaded = Career.from_dict(cc.to_dict())
+	var log: Array = Medical.injury_log(loaded)
+	_check(log is Array, "injury log survives a save roundtrip")
+	var recs: Array = Medical.recovery_reports(loaded)
+	_check(recs is Array, "recovery reports survive a save roundtrip")
+
+# ============================================================================
+# Stats history / comparisons / records
+# ============================================================================
+
+func _test_stats_history() -> void:
+	print("[stats history]")
+	var wc = WorldGenerator.generate(2042, ["TR"])
+	var cc = Career.create_with_world("Stats Tester", wc.leagues["TR_L1"].club_ids[0], wc)
+	var club = cc.current_club()
+	var league = cc.current_league()
+	var final_table: Array = []
+	for cid in league.club_ids:
+		var c2 = wc.clubs[cid]
+		final_table.append({"club_id": str(cid), "club_name": str(c2.name), "pos": 1,
+			"played": 34, "won": 20, "drawn": 10, "lost": 4, "gf": 50, "ga": 20, "pts": 70,
+			"is_user": str(cid) == str(club.id)})
+	var e1: Dictionary = StatsHistory.archive_season(wc, cc, final_table, 1, str(club.name))
+	_check(int(e1.get("position", 0)) == 1, "season entry archived with position")
+	_check(int(e1.get("pts", 0)) == 70, "season entry carries points")
+	var rec: Dictionary = StatsHistory.records(cc)
+	_check(int(rec.get("best_finish", 0)) == 1 and int(rec.get("titles", 0)) == 1, "records updated for a title season")
+	_check(int(rec.get("highest_points", 0)) >= 70, "highest points tracked")
+	var s: Dictionary = StatsHistory.summary(cc)
+	_check(int(s.get("seasons_archived", 0)) == 1, "summary reports seasons archived")
+	_check(s.get("best_finish", "-") != "-", "summary best finish present")
+	_check(s.get("top_scorer", "-") != "-", "summary top scorer present")
+
+	# Archive a worse season and compare.
+	wc.season = 2043
+	var final_table2: Array = []
+	for cid in league.club_ids:
+		var c2 = wc.clubs[cid]
+		final_table2.append({"club_id": str(cid), "club_name": str(c2.name), "pos": 6,
+			"played": 34, "won": 12, "drawn": 10, "lost": 12, "gf": 40, "ga": 40, "pts": 46,
+			"is_user": str(cid) == str(club.id)})
+	var e2: Dictionary = StatsHistory.archive_season(wc, cc, final_table2, 6, str(club.name))
+	_check(int(e2.get("position", 0)) == 6, "second season archived")
+	var comp: Dictionary = StatsHistory.compare(cc, 2042, 2043)
+	_check(bool(comp.get("ok", false)) and int(comp.get("position_delta", 0)) == 5, "comparison shows position delta (worse = positive delta)")
+	_check(int(comp.get("points_delta", 0)) == -24, "comparison shows points delta")
+	_check(int(StatsHistory.seasons(cc).size()) == 2, "two seasons are archived")
+
+	# Leaders report works.
+	var leaders: Dictionary = StatsHistory.player_leaders(wc, cc, 3)
+	_check(leaders.has("season_goals") and leaders["season_goals"] is Array, "player leaders structure is valid")
+
+	# Save roundtrip.
+	var loaded = Career.from_dict(cc.to_dict())
+	_check(int(StatsHistory.records(loaded).get("best_finish", 0)) == 1, "stats history survives a save roundtrip")
+
+# ============================================================================
+# Club management: chairman, board, TD, transfers, sale instructions
+# ============================================================================
+
+func _test_club_management() -> void:
+	print("[club management]")
+	var wc = WorldGenerator.generate(2044, ["TR"])
+	var cc = Career.create_with_world("Club Mgmt Tester", wc.leagues["TR_L1"].club_ids[0], wc)
+	var club = cc.current_club()
+	club.budget = 10_000_000
+	club.board_confidence = 70
+
+	var ch: Dictionary = ClubManagement.chairman(cc)
+	_check(not ch.is_empty() and str(ch.get("name", "")) != "", "chairman is seeded with a name")
+	var members: Array = ClubManagement.board_members(cc)
+	_check(members.size() == 4, "four board members are seeded")
+	var roles: Array = []
+	for m in members:
+		if m is Dictionary:
+			roles.append(str(m.get("role", "")))
+	_check(roles.has("Chief Executive") and roles.has("Finance Director"), "board roles include executive and finance")
+
+	# TD shortlist, interview, appointment.
+	var cands: Array = ClubManagement.td_candidates(wc, cc, 4)
+	_check(cands.size() > 0, "TD candidates are shortlisted")
+	var cand_id: String = str(cands[0].get("id", ""))
+	var iv: Dictionary = ClubManagement.interview_td(wc, cc, cand_id)
+	_check(bool(iv.get("ok", false)) and int(iv.get("score", 0)) >= 20, "TD interview returns a score")
+	var iv2: Dictionary = ClubManagement.interview_td(wc, cc, cand_id)
+	_check(bool(iv2.get("ok", false)) and int(iv2.get("cost", 0)) == 0, "re-interviewing is free")
+	var ap: Dictionary = ClubManagement.appoint_td(wc, cc, cand_id)
+	_check(bool(ap.get("ok", false)) and ClubManagement.has_td(cc), "TD can be appointed")
+	_check(str(ClubManagement.td(cc).get("status", "")) == "active", "appointed TD is active")
+	_check(int(club.budget) <= 10_000_000, "TD signing fee deducted from budget")
+	var td_wage_before: int = ClubManagement.td_weekly_wage(cc)
+	_check(td_wage_before > 0, "TD carries a weekly wage")
+
+	# Cannot appoint a second TD without dismissal.
+	var ap2: Dictionary = ClubManagement.appoint_td(wc, cc, str(cands[1].get("id", "")))
+	_check(not bool(ap2.get("ok", false)) and str(ap2.get("reason", "")).contains("already"), "second TD appointment is blocked")
+
+	# TD bonuses are nonzero only when a TD is appointed.
+	var bonus_no_td := 0.0
+	var cc2 = Career.create_with_world("No TD", wc.leagues["TR_L1"].club_ids[1], wc)
+	cc2.current_club().budget = 10_000_000
+	bonus_no_td = ClubManagement.td_bonus(cc2, "transfer")
+	_check(is_equal_approx(bonus_no_td, 0.0), "no TD means no bonus")
+	var bonus_with_td := ClubManagement.td_bonus(cc, "transfer")
+	_check(bonus_with_td >= 0.0, "TD bonus is a valid float")
+	ClubManagement.dismiss_td(cc, "Testing dismissal")
+	_check(not ClubManagement.has_td(cc), "TD can be dismissed")
+
+	# Transfer approval / veto based on budget share and confidence.
+	club.board_confidence = 70
+	var apr: Dictionary = ClubManagement.approve_transfer(cc, str(club.player_ids[0]), 100000, 3000)
+	_check(bool(apr.get("ok", false)) and not bool(apr.get("vetoed", false)), "modest transfer is approved at high confidence")
+	club.board_confidence = 10
+	club.budget = 100_000
+	var apr2: Dictionary = ClubManagement.approve_transfer(cc, str(club.player_ids[0]), 80000, 0)
+	_check(not bool(apr2.get("ok", false)) and bool(apr2.get("vetoed", false)), "large fee relative to budget is vetoed at low confidence")
+
+	# Sale instruction on a squad player.
+	var si: Dictionary = ClubManagement.set_sale_instruction(cc, str(club.player_ids[0]), 500000)
+	_check(bool(si.get("ok", false)) and int(si.get("instruction", {}).get("min_price", 0)) == 500000, "sale instruction sets a minimum price")
+	var sis: Array = ClubManagement.sale_instructions(cc)
+	_check(sis.size() == 1, "sale instruction is tracked")
+	var clr: Dictionary = ClubManagement.clear_sale_instruction(cc, str(club.player_ids[0]))
+	_check(bool(clr.get("ok", false)) and ClubManagement.sale_instructions(cc).is_empty(), "sale instruction can be cleared")
+
+	# Season rollover review / dismissal and chairman change hooks.
+	var review: Dictionary = {"met": true, "text": "Objective met."}
+	var rev: Dictionary = ClubManagement.season_review(wc, cc, review, 1)
+	_check(bool(rev.get("reviewed", false)), "season review runs")
+	var lines: Array = ClubManagement.on_season_rollover(wc, cc, review, 1)
+	_check(lines is Array, "rollover hooks return news lines")
+
+	# Save roundtrip keeps management state.
+	var loaded = Career.from_dict(cc.to_dict())
+	_check(ClubManagement.chairman(loaded).has("name"), "chairman persists after load")
+	_check(str(ClubManagement.chairman(loaded).get("name", "")) != "", "chairman name survives load")

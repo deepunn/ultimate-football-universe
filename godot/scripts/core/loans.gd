@@ -8,6 +8,7 @@ extends RefCounted
 ## so he can be selected, trained and played normally.
 
 const Transfers = preload("res://scripts/core/transfers.gd")
+const PartnerClubs = preload("res://scripts/core/partner_clubs.gd")
 
 const MAX_LOANS := 5
 
@@ -147,12 +148,14 @@ static func can_loan(world, career, player_id: String) -> Dictionary:
 	if Transfers.wage_bill(world, club) + wage > int(club.wage_budget):
 		base["reason"] = "Wage budget exceeded (need %s/wk for %s)." % [Transfers._short_money(wage), p.full_name()]
 		return base
-	# The parent club keeps players in its strongest XI unless it has enough depth.
-	if parent_squad_size < 24 and parent.best_xi(world.players).has(pid):
+	# The parent club keeps players in its strongest XI unless it has enough
+	# depth or an active partner-club agreement grants loan priority.
+	var partner_priority: bool = PartnerClubs.loan_priority(career, str(parent.id))
+	if not partner_priority and parent_squad_size < 24 and parent.best_xi(world.players).has(pid):
 		base["reason"] = "%s see %s as a key player and will not loan him out." % [parent.name, p.full_name()]
 		return base
 	# Players who are settled and playing regularly are harder to prise away on loan.
-	if int(p.morale) >= 70 and parent_squad_size < 26 and parent.best_xi(world.players).has(pid):
+	if not partner_priority and int(p.morale) >= 70 and parent_squad_size < 26 and parent.best_xi(world.players).has(pid):
 		base["reason"] = "%s is settled at %s and not available for loan right now." % [p.full_name(), parent.name]
 		return base
 	base["ok"] = true

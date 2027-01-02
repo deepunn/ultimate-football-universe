@@ -68,7 +68,9 @@ jobs:
         working-directory: godot
         run: |
           ls -lh build/ufu-debug.apk
-          "$ANDROID_HOME"/build-tools/*/aapt dump badging build/ufu-debug.apk | head -n 3
+          "$ANDROID_HOME"/build-tools/*/aapt dump badging build/ufu-debug.apk | head -n 3 | tee /tmp/badging.txt
+          grep -q "versionCode='130'" /tmp/badging.txt
+          grep -q "versionName='1.3'" /tmp/badging.txt
           "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs build/ufu-debug.apk | head -n 4
           sha256sum build/ufu-debug.apk
 
@@ -109,7 +111,7 @@ jobs:
 
             **Install:** download the APK below, allow "install unknown apps" for your file manager/browser, and open it.
 
-            **What is in this build:** real football world database (124 countries, 166 leagues, 2,517 clubs, 62,915 players), new career flow, dashboard, squad, tactics, transfers, league table, 2D/2.5D live match with touchline controls, half-time/full-time flow, compact saves with checksum + backup, and season rollover. See `FEATURE_COMPLETION_MATRIX.md` and `PROJECT_STATUS.md` in the repository for the honest, verified status.
+            **What is in this build:** real football world database (159 countries, 275 leagues, 5,390 clubs, 110,196 players), new career flow, dashboard, squad, tactics, transfers, league table, 2.5D live match with touchline controls, half-time/full-time flow, compact saves with checksum + backup, season rollover, plus the v1.3 systems: casino/betting, partner clubs, supporter groups and tifo, stadium commercial management, special events, and manager career offers/contracts. See `FEATURE_COMPLETION_MATRIX.md` and `PROJECT_STATUS.md` in the repository for the honest, verified status.
 
             **Verified before release:** headless core + UI smoke tests pass in CI; APK checked with aapt + apksigner.
 

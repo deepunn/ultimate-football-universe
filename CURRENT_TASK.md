@@ -1,28 +1,32 @@
 # CURRENT TASK
 
-**Task:** v1.3 release preparation - data expansion, match engine ET/penalties, CI fixes
+**Task:** Ship UFU v1.3 properly, implement the remaining v2.0-plan features ("kalan özellikleride ekle"), and provide reports in Turkish ("raporları türkçeyle ver").
 
-**Latest pushed baseline:** `9d2b883` on `main` (data expansion complete)
+**Latest pushed baseline:** `4d8917e` on `main` (v1.3 stabilization commits); working tree is **dirty** with uncommitted v1.3 + v2 remaining-feature changes.
 
-**Completed:**
-- Season rollover test guard fix (40→80) for cup/continental weeks ✓
-- Extra time + penalty shootout for cup knockout positional matches ✓
-  - positional_match.gd: simulate()/finish_match() accept extra_time flag; ET halves (15 min each) + penalty shootout (5 kicks + sudden death)
-  - career.gd: cup ties go to ET/pens when level after 90'
-  - cup.gd: _from_user_result reuses ET/pen result instead of re-rolling
-- UI palette fix: AppSettings.palette() aligned with UITheme constants ✓
-  - Fixed 3 pre-existing UI test failures (colour-blind, high-contrast, default palette)
-- Data expansion: 159 countries, 275 leagues, 5,390 clubs, 110,196 players ✓
-  - tools/leagues_extended.json: +118 leagues across 25 new countries
-  - tools/build_realdata.py: +24 country codes
-  - godot/data/world_real.json: rebuilt
+## Completed this session
+- Six new v1.3 core modules integrated and wired (casino, partner clubs, fans/tifo, stadium commercial, special events, manager career) — UI: phone apps `casino`/`manager`, career `Club & Fans` (`commercial`) tab, Kasane Teto tribune Easter egg.
+- v2.0 remaining-feature batch implemented with safe save defaults + career integration + UI panels + new tests:
+  - inbox filters/categorization (`inbox.gd`)
+  - club history / rivalries / derbies / records (`club_history.gd`)
+  - medical centre / workload / rehab (`medical.gd`)
+  - stats history / comparisons / leaders (`stats_history.gd`)
+  - club management / chairman / board / TD / transfer approval & veto / sale instructions (`club_management.gd`)
+- Tests added: 79 new core checks (inbox 20, club_history 16, medical 15, stats_history 5, club_management 23) + UI checks for new panels.
+- Full core suite: 1207 passed / 0 failed (EXIT:0). Two initial failures in the new test code were fixed and re-run green. UI smoke previously 223/0; re-run in progress for the new UI checks.
 
-**Test results:**
-- Core: 1042 passed, 0 failed (796756 ms)
-- UI: 217 passed, 0 failed
+## In progress / next
+- Confirm clean full-core result (1207/0) and final UI smoke count.
+- Update remaining stale docs (FEATURE_COMPLETION_MATRIX release row, README counts done: core 1207).
+- Review diff, remove temp artifacts, commit/push all verified changes to `main`.
+- Verify GitHub Actions green (core, UI, APK versionCode=130 / versionName=1.3).
+- Refresh `v1.3` tag/release to the verified commit; verify APK/assets.
+- Deliver final report in Turkish (done: `docs/UFU_TURKCE_GELISTIRME_RAPORU.md`).
 
-**Not done:**
-- CI build-apk: was failing due to UI palette test failures (now fixed); next CI run should pass
-- Physical Android device test (blocked/no device)
-- Full 298-league coverage (23 small leagues skipped, <8 teams on Wikipedia)
-- Remaining v1.3 features: 2.5D match presentation polish, additional UI screens
+## Blocked
+- Physical Android device/emulator verification unavailable: no `adb`, no device; CI builds the debug APK only.
+- `v1.3` tag points to `de3ac93`; existing GitHub release APK is stale (versionCode 126 / versionName 1.2.6) and must be refreshed after verified fixes and green CI.
+
+## Test results (verified)
+- Core: 1207 passed, 0 failed (full suite, EXIT:0).
+- UI smoke: 223 passed, 0 failed (verified earlier; new UI checks added, re-running).

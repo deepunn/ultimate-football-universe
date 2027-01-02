@@ -6,6 +6,9 @@ extends Control
 const UI = preload("res://scripts/ui/ui.gd")
 const SaveSystem = preload("res://scripts/core/save_system.gd")
 const I18N = preload("res://scripts/ui/i18n.gd")
+const Casino = preload("res://scripts/core/casino.gd")
+const ManagerCareer = preload("res://scripts/core/manager_career.gd")
+const Rng = preload("res://scripts/core/rng.gd")
 
 const APPS := [
 	{"id": "messages", "label": "Messages", "color": "43A047", "icon": "✉"},
@@ -16,6 +19,8 @@ const APPS := [
 	{"id": "social", "label": "Social", "color": "0288D1", "icon": "@"},
 	{"id": "table", "label": "League Table", "color": "546E7A", "icon": "#"},
 	{"id": "settings", "label": "Settings", "color": "616161", "icon": "⚙"},
+	{"id": "casino", "label": "Casino", "color": "6A1B9A", "icon": "♠"},
+	{"id": "manager", "label": "Manager", "color": "00838F", "icon": "★"},
 ]
 
 var _app
@@ -26,6 +31,9 @@ var _current := "home"
 var _thread_from := ""
 var _read_threads: Dictionary = {}
 var _pending_delete_slot: int = -1
+var _casino_notice := ""
+var _manager_notice := ""
+var _resign_armed := false
 
 
 func build(app) -> Control:
@@ -206,6 +214,12 @@ func _open_app(id: String) -> void:
 		"settings":
 			_title.text = I18N.t("SETTINGS")
 			_build_settings()
+		"casino":
+			_title.text = I18N.tr2("CASINO", "KUMARHANE")
+			_build_casino()
+		"manager":
+			_title.text = I18N.tr2("MANAGER CAREER", "MENAJER KARİYERİ")
+			_build_manager_career()
 
 
 func _on_exit() -> void:
@@ -795,9 +809,217 @@ func _build_settings() -> void:
 		else:
 			row.add_child(UI.label(I18N.tr2("Slot %d  ·  empty" % int(slot["slot"]), "Slot %d  ·  boş" % int(slot["slot"])), 12, UI.MUTED))
 	_body.add_child(UI.divider())
-	var version_text := "v" + str(ProjectSettings.get_setting("application/config/version", "1.2.6"))
+	var version_text := "v" + str(ProjectSettings.get_setting("application/config/version", "1.3"))
 	_body.add_child(UI.label("Ultimate Football World · %s · Godot 4.8" % version_text, 12, UI.MUTED))
 	_body.add_child(UI.wrapped_label(I18N.tr2("Data attribution: club and squad data derived from Wikipedia (CC BY-SA 4.0). No API keys or secrets are shipped with the game.", "Veri atfı: kulüp ve kadro verileri Wikipedia'dan türetilmiştir (CC BY-SA 4.0). Oyunla birlikte herhangi bir API anahtarı veya gizli bilgi gönderilmez."), 12, UI.MUTED))
+
+
+# ------------------------------------------------------------------ casino app
+
+func _ui_rng(tag: String) -> Rng:
+	var date_s: String = str(_career.date_string()) if _career != null else ""
+	var seed_v: int = absi(int(Time.get_ticks_usec())) + absi(hash(tag + date_s))
+	return Rng.new(seed_v)
+
+
+func _build_casino() -> void:
+	var bank := int(_career.personal.get("bank", 0))
+	var lim: Dictionary = Casino.limits(_career)
+	var card := UI.panel(UI.SURFACE2, 14, 12, UI.GOLD)
+	_body.add_child(card)
+	var cv := UI.vbox(4)
+	card.add_child(cv)
+	cv.add_child(UI.label(I18N.tr2("PERSONAL BANK", "KİŞİSEL BANKA"), 11, UI.MUTED, true))
+	cv.add_child(UI.label(UI.money(bank), 26, UI.GOLD, true))
+	cv.add_child(UI.label(I18N.tr2("Daily stake €%d / €%d  ·  remaining €%d" % [int(lim["staked_today"]), int(lim["daily_limit"]), int(lim["remaining"])], "Günlük bahis €%d / €%d  ·  kalan €%d" % [int(lim["staked_today"]), int(lim["daily_limit"]), int(lim["remaining"])]), 12, UI.MUTED))
+	if _casino_notice != "":
+		_body.add_child(UI.wrapped_label(_casino_notice, 13, UI.GOLD))
+	var stake: int = clampi(1000, Casino.MIN_STAKE, mini(Casino.MAX_STAKE, mini(bank, int(lim["remaining"]))))
+	var can_stake: bool = bank >= Casino.MIN_STAKE and int(lim["remaining"]) >= Casino.MIN_STAKE
+
+	# Sports betting on the next fixture.
+	_body.add_child(UI.label(I18N.tr2("MATCH BETTING  ·  STAKE €%d" % stake, "MAÇ BAHİSİ  ·  MİKTAR €%d" % stake), 12, UI.MUTED, true))
+	var fx: Dictionary = Casino.next_bet_fixture(_career)
+	if fx.is_empty():
+		_body.add_child(UI.label(I18N.tr2("No upcoming fixture to bet on.", "Bahis yapılacak maç yok."), 13, UI.MUTED))
+	else:
+		var matchup := UI.label("%s vs %s" % [str(fx["home_name"]), str(fx["away_name"])], 15, UI.TEXT, true)
+		_body.add_child(matchup)
+		var odds_map: Dictionary = fx.get("odds", {})
+		for market in ["home", "draw", "away"]:
+			var label_text := str(fx["home_name"]) if market == "home" else (I18N.tr2("Draw", "Beraberlik") if market == "draw" else str(fx["away_name"]))
+			var btn := UI.small_button("%s  @ %.2f" % [label_text, float(odds_map.get(market, 0.0))], Callable(self, "_on_casino_bet").bind(market, stake))
+			btn.disabled = not can_stake
+			btn.custom_minimum_size = Vector2(0, 38)
+			_body.add_child(btn)
+	var pending_state := Casino.ensure(_career)
+	var pending: Array = pending_state.get("pending_bets", [])
+	if not pending.is_empty():
+		_body.add_child(UI.label(I18N.tr2("PENDING BETS", "BEKLEYEN BAHİSLER"), 12, UI.MUTED, true))
+		for b in pending.slice(0, 5):
+			if b is Dictionary:
+				_body.add_child(UI.wrapped_label("%s vs %s  ·  %s  ·  €%d @ %.2f" % [str(b.get("home_name", "")), str(b.get("away_name", "")), str(b.get("market", "")), int(b.get("stake", 0)), float(b.get("odds", 0.0))], 13, UI.TEXT))
+
+	# Slots and blackjack.
+	_body.add_child(UI.divider())
+	_body.add_child(UI.label(I18N.tr2("CASINO FLOOR", "KUMARHANE SALONU"), 12, UI.MUTED, true))
+	var slots_btn := UI.small_button(I18N.tr2("SPIN SLOTS  ·  €%d" % stake, "SLOT ÇEVİR  ·  €%d" % stake), Callable(self, "_on_casino_slots").bind(stake))
+	slots_btn.disabled = not can_stake
+	_body.add_child(slots_btn)
+	var hand: Dictionary = Casino.active_blackjack(_career)
+	if hand.is_empty():
+		var bj_btn := UI.small_button(I18N.tr2("DEAL BLACKJACK  ·  €%d" % stake, "BLACKJACK DAĞIT  ·  €%d" % stake), Callable(self, "_on_casino_blackjack_start").bind(stake))
+		bj_btn.disabled = not can_stake
+		_body.add_child(bj_btn)
+	else:
+		_body.add_child(UI.label(I18N.tr2("Blackjack hand in progress  ·  stake €%d" % int(hand.get("bet", 0)), "Blackjack eli devam ediyor  ·  €%d" % int(hand.get("bet", 0))), 13, UI.GOLD, true))
+		var acts := UI.hbox(6)
+		_body.add_child(acts)
+		acts.add_child(UI.small_button(I18N.tr2("HIT", "KART AL"), Callable(self, "_on_casino_blackjack_action").bind("hit")))
+		acts.add_child(UI.small_button(I18N.tr2("STAND", "DUR"), Callable(self, "_on_casino_blackjack_action").bind("stand")))
+		acts.add_child(UI.small_button(I18N.tr2("DOUBLE", "KATLA"), Callable(self, "_on_casino_blackjack_action").bind("double")))
+
+	var history: Array = pending_state.get("history", []) if pending_state.get("history") is Array else []
+	if not history.is_empty():
+		_body.add_child(UI.divider())
+		_body.add_child(UI.label(I18N.tr2("RECENT CASINO HISTORY", "SON KUMARHANE GEÇMİŞİ"), 12, UI.MUTED, true))
+		for h in history.slice(0, 8):
+			if h is Dictionary:
+				_body.add_child(UI.label("%s  ·  %s" % [str(h.get("date", "")), str(h.get("detail", ""))], 12, UI.MUTED))
+
+
+func _on_casino_bet(market: String, stake: int) -> void:
+	var res: Dictionary = Casino.place_match_bet(_career, market, stake)
+	if bool(res.get("ok", false)):
+		_casino_notice = I18N.tr2("Bet placed: €%d at %.2f." % [stake, float(res.get("odds", 0.0))], "Bahis oynandı: €%d @ %.2f." % [stake, float(res.get("odds", 0.0))])
+	else:
+		_casino_notice = str(res.get("reason", "Bet rejected."))
+	_open_app("casino")
+
+
+func _on_casino_slots(stake: int) -> void:
+	var res: Dictionary = Casino.spin_slots(_career, _ui_rng("slots"), stake)
+	_casino_notice = str(res.get("detail", res.get("reason", "")))
+	if bool(res.get("ok", false)) and int(res.get("payout", 0)) > 0:
+		_career.add_news("Casino: %s" % str(res.get("detail", "")))
+	_open_app("casino")
+
+
+func _on_casino_blackjack_start(stake: int) -> void:
+	var res: Dictionary = Casino.blackjack_start(_career, _ui_rng("blackjack"), stake)
+	_casino_notice = str(res.get("detail", res.get("reason", "")))
+	if bool(res.get("ok", false)) and str(res.get("status", "player_turn")) != "player_turn":
+		_career.add_news("Casino: %s" % str(res.get("detail", "")))
+	_open_app("casino")
+
+
+func _on_casino_blackjack_action(action: String) -> void:
+	var res: Dictionary = Casino.blackjack_action(_career, action)
+	_casino_notice = str(res.get("detail", res.get("reason", "")))
+	if bool(res.get("ok", false)) and str(res.get("status", "player_turn")) != "player_turn":
+		_career.add_news("Casino: %s" % str(res.get("detail", "")))
+	_open_app("casino")
+
+
+# ------------------------------------------------------------------ manager career app
+
+func _build_manager_career() -> void:
+	var st: Dictionary = ManagerCareer.ensure(_career)
+	var status: String = str(st.get("status", "employed"))
+	var con: Dictionary = ManagerCareer.contract(_career)
+	var sec: Dictionary = ManagerCareer.security(_career)
+	var head_card := UI.panel(UI.SURFACE2, 14, 12, UI.GOLD)
+	_body.add_child(head_card)
+	var hv := UI.vbox(4)
+	head_card.add_child(hv)
+	hv.add_child(UI.label(I18N.tr2("MANAGER STATUS", "MENAJER DURUMU"), 11, UI.MUTED, true))
+	hv.add_child(UI.label((I18N.tr2("EMPLOYED", "ÇALIŞIYOR") if status != "unemployed" else I18N.tr2("UNEMPLOYED", "İŞSİZ")), 18, UI.GREEN_LIGHT if status != "unemployed" else UI.GOLD, true))
+	hv.add_child(UI.label("%s  ·  %s" % [str(con.get("club_name", "")), str(sec.get("label", ""))], 13, UI.TEXT))
+	hv.add_child(UI.label(I18N.tr2("Salary %s / week  ·  contract expires season %d" % [UI.money(int(con.get("weekly_salary", 0))), int(con.get("expires_season", 0))], "Maaş %s / hafta  ·  sözleşme sezon %d" % [UI.money(int(con.get("weekly_salary", 0))), int(con.get("expires_season", 0))]), 12, UI.MUTED))
+	if _manager_notice != "":
+		_body.add_child(UI.wrapped_label(_manager_notice, 13, UI.GOLD))
+	var actions := UI.hbox(6)
+	_body.add_child(actions)
+	actions.add_child(UI.small_button(I18N.tr2("FIND OFFERS", "TEKLİF ARA"), Callable(self, "_on_manager_find_offers")))
+	actions.add_child(UI.small_button(I18N.tr2("RENEW", "YENİLE"), Callable(self, "_on_manager_renew")))
+	if status != "unemployed":
+		actions.add_child(UI.small_button(I18N.tr2("CONFIRM RESIGN" if _resign_armed else "RESIGN", "İSTİFAYI ONAYLA" if _resign_armed else "İSTİFA"), Callable(self, "_on_manager_resign")))
+
+	_body.add_child(UI.label(I18N.tr2("CAREER GOALS", "KARİYER HEDEFLERİ"), 12, UI.MUTED, true))
+	for goal in ManagerCareer.goals(_career):
+		if goal is Dictionary:
+			_body.add_child(UI.label("• %s  ·  %s" % [str(goal.get("label", "")), str(goal.get("status", ""))], 14, UI.TEXT))
+
+	_body.add_child(UI.label(I18N.tr2("JOB OFFERS", "İŞ TEKLİFLERİ"), 12, UI.MUTED, true))
+	var offers: Array = ManagerCareer.offers(_career)
+	if offers.is_empty():
+		_body.add_child(UI.label(I18N.tr2("No offers on the table.", "Masada teklif yok."), 13, UI.MUTED))
+	for offer in offers:
+		if not (offer is Dictionary):
+			continue
+		var row := UI.panel(UI.SURFACE, 10, 8, UI.OUTLINE)
+		_body.add_child(row)
+		var rv := UI.vbox(3)
+		row.add_child(rv)
+		rv.add_child(UI.label(str(offer.get("club_name", "")), 15, UI.TEXT, true))
+		rv.add_child(UI.label(I18N.tr2("Reputation %d  ·  %s/week  ·  %d seasons" % [int(offer.get("reputation", 0)), UI.money(int(offer.get("weekly_salary", 0))), int(offer.get("seasons", 2))], "İtibar %d  ·  %s/hafta  ·  %d sezon" % [int(offer.get("reputation", 0)), UI.money(int(offer.get("weekly_salary", 0))), int(offer.get("seasons", 2))]), 12, UI.MUTED))
+		rv.add_child(UI.small_button(I18N.tr2("ACCEPT OFFER", "TEKLİFİ KABUL ET"), Callable(self, "_on_manager_accept").bind(offer.get("id", 0))))
+
+	_body.add_child(UI.label(I18N.tr2("CONNECTIONS", "BAĞLANTILAR"), 12, UI.MUTED, true))
+	for conn in ManagerCareer.connections(_career):
+		if conn is Dictionary:
+			_body.add_child(UI.label("%s  ·  %s  (trust %d)" % [str(conn.get("role", "")), str(conn.get("name", "")), int(conn.get("trust", 0))], 13, UI.MUTED))
+
+	var hist: Array = ManagerCareer.history(_career)
+	if not hist.is_empty():
+		_body.add_child(UI.divider())
+		_body.add_child(UI.label(I18N.tr2("CAREER HISTORY", "KARİYER GEÇMİŞİ"), 12, UI.MUTED, true))
+		for entry in hist.slice(0, 8):
+			if entry is Dictionary:
+				_body.add_child(UI.wrapped_label("%s  ·  %s  ·  %s" % [str(entry.get("date", "")), str(entry.get("event", "")).replace("_", " "), str(entry.get("club_name", ""))], 12, UI.MUTED))
+	var evs: Array = _career.special_events if _career.special_events is Array else []
+	if not evs.is_empty():
+		_body.add_child(UI.divider())
+		_body.add_child(UI.label(I18N.tr2("CLUB & CAREER EVENTS", "KULÜP VE KARİYER OLAYLARI"), 12, UI.MUTED, true))
+		for ev in evs.slice(0, 6):
+			if ev is Dictionary:
+				_body.add_child(UI.wrapped_label(str(ev.get("text", "")), 12, UI.MUTED))
+
+
+func _on_manager_find_offers() -> void:
+	var added: Array = ManagerCareer.generate_offers(_career.world, _career, _ui_rng("offers"), 3)
+	_manager_notice = I18N.tr2("%d new offer(s) received." % added.size(), "%d yeni teklif alındı." % added.size()) if not added.is_empty() else I18N.tr2("No new offers right now.", "Şu anda yeni teklif yok.")
+	_resign_armed = false
+	_open_app("manager")
+
+
+func _on_manager_renew() -> void:
+	var res: Dictionary = ManagerCareer.renew_contract(_career, 2)
+	_manager_notice = I18N.tr2("Contract renewed.", "Sözleşme yenilendi.") if bool(res.get("ok", false)) else str(res.get("reason", "Renewal rejected."))
+	_resign_armed = false
+	_open_app("manager")
+
+
+func _on_manager_resign() -> void:
+	if not _resign_armed:
+		_resign_armed = true
+		_manager_notice = I18N.tr2("Press resign again to confirm leaving your club.", "Kulübünden ayrılmayı onaylamak için tekrar istifa düğmesine bas.")
+		_open_app("manager")
+		return
+	_resign_armed = false
+	var res: Dictionary = ManagerCareer.resign(_career, _ui_rng("resign"))
+	_manager_notice = str(res.get("text", res.get("reason", "")))
+	_open_app("manager")
+
+
+func _on_manager_accept(offer_id) -> void:
+	var res: Dictionary = ManagerCareer.accept_offer(_career, offer_id)
+	if bool(res.get("ok", false)):
+		_manager_notice = I18N.tr2("New job accepted.", "Yeni iş kabul edildi.")
+	else:
+		_manager_notice = str(res.get("reason", "Offer unavailable."))
+	_resign_armed = false
+	_open_app("manager")
 
 
 func _on_delete_slot(slot: int) -> void:

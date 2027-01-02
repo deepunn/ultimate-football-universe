@@ -28,6 +28,17 @@ const Staff = preload("res://scripts/core/staff.gd")
 const Instructions = preload("res://scripts/core/instructions.gd")
 const MatchAnalytics = preload("res://scripts/core/match_analytics.gd")
 const PlayerRealism = preload("res://scripts/core/player_realism.gd")
+const Casino = preload("res://scripts/core/casino.gd")
+const PartnerClubs = preload("res://scripts/core/partner_clubs.gd")
+const Fans = preload("res://scripts/core/fans.gd")
+const StadiumCommercial = preload("res://scripts/core/stadium_commercial.gd")
+const SpecialEvents = preload("res://scripts/core/special_events.gd")
+const ManagerCareer = preload("res://scripts/core/manager_career.gd")
+const Inbox = preload("res://scripts/core/inbox.gd")
+const ClubHistory = preload("res://scripts/core/club_history.gd")
+const Medical = preload("res://scripts/core/medical.gd")
+const StatsHistory = preload("res://scripts/core/stats_history.gd")
+const ClubManagement = preload("res://scripts/core/club_management.gd")
 
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -88,6 +99,18 @@ var mod_overrides := {}   # transient: applied mod layer (recomputed at load)
 var mod_logos := {}       # transient: club_id -> logo image path from mods
 var country_coeffs := {}  # country_code -> [[season, points], ...] (last 5 seasons)
 var instructions := {}    # player_id -> individual instruction id (Instructions.CATALOG)
+var casino_state := {}
+var partner_clubs: Array = []
+var partner_history: Array = []
+var fan_state := {}
+var stadium_commercial := {}
+var event_state := {}
+var special_events: Array = []
+var manager_career := {}
+var club_management := {}
+var club_history := {}
+var medical_state := {}
+var stats_history := {}
 var _pending_match := {}
 
 
@@ -129,6 +152,16 @@ func _init_backroom() -> void:
 	FreeAgents.ensure_pool(world, self, Rng.new(world.seed_value * 43 + world.season * 101 + 11))
 	Cup.ensure_season(world, self)
 	Continental.ensure_season(world, self)
+	Casino.ensure(self)
+	PartnerClubs.ensure(self)
+	Fans.ensure(self)
+	StadiumCommercial.ensure(self)
+	SpecialEvents.ensure(self)
+	ManagerCareer.ensure(self)
+	ClubHistory.ensure(self)
+	Medical.ensure(self)
+	StatsHistory.ensure(self)
+	ClubManagement.ensure(self)
 
 
 func ensure_youth_intake(force: bool) -> void:
@@ -847,7 +880,7 @@ func _weekly_scouting_youth() -> void:
 	for line in Scouting.advance(world, self):
 		_add_news(str(line))
 	var rng = Rng.new(world.seed_value * 83 + world.season * 1877 + current_league().round_index * 43 + 9)
-	for line in Youth.weekly(world, self, rng, Boardroom.youth_multiplier(self) * Staff.youth_multiplier(self)):
+	for line in Youth.weekly(world, self, rng, Boardroom.youth_multiplier(self) * Staff.youth_multiplier(self) * PartnerClubs.youth_multiplier(self)):
 		_add_news(str(line))
 	# Youth competition matches: U19 squads play weekly league matches.
 	for line in YouthCompetitions.advance_week(world, self, rng):
@@ -857,6 +890,15 @@ func _weekly_scouting_youth() -> void:
 		_add_news(str(line))
 	# Living world: AI manager dismissals, ownership events, relationship decay.
 	for line in LivingWorld.weekly_living_world(world, self, rng):
+		_add_news(str(line))
+	# Supporters and systemic special events use dedicated deterministic RNGs so
+	# existing weekly systems keep their exact RNG sequence.
+	var round_now: int = int(current_league().round_index)
+	var fan_rng = Rng.new(world.seed_value * 103 + world.season * 2113 + round_now * 67 + 23)
+	for line in Fans.weekly_update(world, self, fan_rng):
+		_add_news(str(line))
+	var event_rng = Rng.new(world.seed_value * 107 + world.season * 2237 + round_now * 71 + 29)
+	for line in SpecialEvents.weekly(world, self, event_rng):
 		_add_news(str(line))
 
 
@@ -870,6 +912,11 @@ func _weekly_squad_care() -> void:
 	for line in Boardroom.medical_weekly(world, self):
 		_add_news(str(line))
 	for line in Staff.medical_weekly(world, self):
+		_add_news(str(line))
+	# Medical centre: rehab plans, injury recovery, workload tracking.
+	for line in Medical.weekly_rehab(world, self):
+		_add_news(str(line))
+	for line in Medical.weekly_workload(world, self):
 		_add_news(str(line))
 
 
@@ -887,24 +934,28 @@ func weekly_finance_breakdown(sponsorship_total: int = -1) -> Dictionary:
 	var is_home: bool = not last_match.is_empty() and str(last_match.get("home_id", "")) == club_id
 	var matchday: int = 0
 	if is_home:
-		matchday = int(float(club.stadium_capacity) * 10.0 * Boardroom.matchday_multiplier(self))
-	var deals_income: int = sponsorship_total if sponsorship_total >= 0 else Boardroom.sponsorship_income_total(self)
+		# At the default €10 ticket, full demand and no commercial upgrades this
+		# equals capacity * 10 * Boardroom.matchday_multiplier(self) exactly.
+		matchday = int(StadiumCommercial.matchday_breakdown(self).get("total", 0))
+	var deals_income: int = sponsorship_total if sponsorship_total >= 0 else (Boardroom.sponsorship_income_total(self) + PartnerClubs.weekly_commercial_income(self))
 	var debt_info: Dictionary = Boardroom.debt_level(self)
 	var debt_interest: int = int(debt_info.get("weekly_interest", 0))
 	var staff_wages: int = Staff.weekly_wage(self)
 	var stadium_upkeep: int = int(club.stadium_capacity) * 2
+	var commercial_costs: int = StadiumCommercial.operating_costs(self)
 	var total_income: int = sponsor_base + broadcast + matchday + deals_income
-	var expenses: int = wages + staff_wages + stadium_upkeep + debt_interest
+	var expenses: int = wages + staff_wages + stadium_upkeep + debt_interest + commercial_costs
 	return {"sponsor_base": sponsor_base, "broadcast": broadcast, "matchday": matchday, "is_home": is_home,
 		"sponsorship_deals": deals_income, "wages": wages, "staff_wages": staff_wages,
 		"stadium_upkeep": stadium_upkeep, "debt_interest": debt_interest,
+		"commercial_costs": commercial_costs,
 		"income": total_income, "expenses": expenses, "net": total_income - expenses}
 
 
 func _weekly_finances() -> void:
 	var club = current_club()
 	# Advance sponsorship deals by one week and credit them once, through the ledger.
-	var deals_income: int = Boardroom.apply_sponsorship_income(self)
+	var deals_income: int = Boardroom.apply_sponsorship_income(self) + PartnerClubs.weekly_commercial_income(self)
 	var b: Dictionary = weekly_finance_breakdown(deals_income)
 	var total_income: int = int(b["income"])
 	var expenses: int = int(b["expenses"])
@@ -968,6 +1019,10 @@ func _record_result(res: Dictionary) -> void:
 		club.board_confidence = maxi(0, club.board_confidence - 1)
 		club.fan_confidence = maxi(0, club.fan_confidence - 1)
 	manager_reputation = clampi(manager_reputation + (2 if ours > theirs else (-1 if ours < theirs else 0)), 1, 100)
+	for line in Casino.settle_match_bets(self, res):
+		_add_news(str(line))
+	for line in Fans.record_result(self, res):
+		_add_news(str(line))
 
 
 func _cup_match_report(res: Dictionary) -> String:
@@ -1108,6 +1163,8 @@ func start_next_season(skip_preseason: bool = false, fast_forward: bool = false)
 		board_request_round = -10
 		player_promises = {}
 		transfer_requests = {}
+		SpecialEvents.on_season_rollover(self)
+		Fans.on_season_rollover(self)
 		# Return loanees (small loop, required by UI test).
 		for line in Loans.return_all(world, self):
 			_add_news(str(line))
@@ -1146,6 +1203,13 @@ func start_next_season(skip_preseason: bool = false, fast_forward: bool = false)
 	var review: Dictionary = Media.review_objective(self, final_table, user_pos)
 	season_archive.append({"season": world.season, "champion": champion, "user_position": user_pos,
 		"objective_met": bool(review["met"]), "objective_target": int(review["target_pos"])})
+	# Archive season history and records (new v2 systems, safe defaults; world.season
+	# still holds the just-completed season here).
+	ClubHistory.archive_season(world, self, final_table, user_pos, champion)
+	StatsHistory.archive_season(world, self, final_table, user_pos, champion)
+	var completed_season: int = int(world.season)
+	for line in SpecialEvents.season_awards(world, self, final_table, user_pos, review):
+		_add_news(str(line))
 	# Clear international duty at season boundary before world rollover resets rounds.
 	for line in NationalTeams.clear_duty_for_season_boundary(world):
 		_add_news(str(line))
@@ -1202,6 +1266,15 @@ func start_next_season(skip_preseason: bool = false, fast_forward: bool = false)
 	# guaranteed to be back at their parent club at the end of rollover,
 	# even if AI preseason activity moved them elsewhere.
 	for line in Loans.return_all(world, self):
+		_add_news(str(line))
+	SpecialEvents.on_season_rollover(self)
+	Fans.on_season_rollover(self)
+	for line in PartnerClubs.on_season_rollover(world, self):
+		_add_news(str(line))
+	for line in ManagerCareer.on_season_rollover(world, self, final_table, user_pos, review, completed_season):
+		_add_news(str(line))
+	# Board review / chairman change and possible dismissal-on-failure (club management).
+	for line in ClubManagement.on_season_rollover(world, self, review, user_pos):
 		_add_news(str(line))
 
 func advance_calendar_days(n: int) -> void:
@@ -1275,6 +1348,18 @@ func to_dict() -> Dictionary:
 		"club_sponsorships": club_sponsorships.duplicate(true),
 		"stadium_projects": stadium_projects.duplicate(true),
 		"youth_league": youth_league.duplicate(true),
+		"casino_state": casino_state.duplicate(true),
+		"partner_clubs": partner_clubs.duplicate(true),
+		"partner_history": partner_history.duplicate(true),
+		"fan_state": fan_state.duplicate(true),
+		"stadium_commercial": stadium_commercial.duplicate(true),
+		"event_state": event_state.duplicate(true),
+		"special_events": special_events.duplicate(true),
+		"manager_career": manager_career.duplicate(true),
+		"club_management": club_management.duplicate(true),
+		"club_history": club_history.duplicate(true),
+		"medical_state": medical_state.duplicate(true),
+		"stats_history": stats_history.duplicate(true),
 	}
 
 
@@ -1369,4 +1454,38 @@ static func from_dict(d: Dictionary):
 	Continental.ensure_season(c.world, c)
 	# Reconcile international duty rosters after load (handles save/load round boundaries).
 	NationalTeams.reconcile_duty_rosters(c.world, c)
+	var cs_raw = d.get("casino_state", {})
+	c.casino_state = (cs_raw as Dictionary).duplicate(true) if cs_raw is Dictionary else {}
+	var pc_raw = d.get("partner_clubs", [])
+	c.partner_clubs = (pc_raw as Array).duplicate(true) if pc_raw is Array else []
+	var ph_raw = d.get("partner_history", [])
+	c.partner_history = (ph_raw as Array).duplicate(true) if ph_raw is Array else []
+	var fs_raw = d.get("fan_state", {})
+	c.fan_state = (fs_raw as Dictionary).duplicate(true) if fs_raw is Dictionary else {}
+	var sc_raw = d.get("stadium_commercial", {})
+	c.stadium_commercial = (sc_raw as Dictionary).duplicate(true) if sc_raw is Dictionary else {}
+	var es_raw = d.get("event_state", {})
+	c.event_state = (es_raw as Dictionary).duplicate(true) if es_raw is Dictionary else {}
+	var se_raw = d.get("special_events", [])
+	c.special_events = (se_raw as Array).duplicate(true) if se_raw is Array else []
+	var mc_raw = d.get("manager_career", {})
+	c.manager_career = (mc_raw as Dictionary).duplicate(true) if mc_raw is Dictionary else {}
+	Casino.ensure(c)
+	PartnerClubs.ensure(c)
+	Fans.ensure(c)
+	StadiumCommercial.ensure(c)
+	SpecialEvents.ensure(c)
+	ManagerCareer.ensure(c)
+	var cm_raw = d.get("club_management", {})
+	c.club_management = (cm_raw as Dictionary).duplicate(true) if cm_raw is Dictionary else {}
+	var ch_raw = d.get("club_history", {})
+	c.club_history = (ch_raw as Dictionary).duplicate(true) if ch_raw is Dictionary else {}
+	var ms_raw = d.get("medical_state", {})
+	c.medical_state = (ms_raw as Dictionary).duplicate(true) if ms_raw is Dictionary else {}
+	var sh_raw = d.get("stats_history", {})
+	c.stats_history = (sh_raw as Dictionary).duplicate(true) if sh_raw is Dictionary else {}
+	ClubManagement.ensure(c)
+	Medical.ensure(c)
+	StatsHistory.ensure(c)
+	ClubHistory.ensure(c)
 	return c
